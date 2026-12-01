@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { RuleError, currentUser, repo, useDb, type BookingView } from "@/lib/db/repo";
-import { formatDateTime } from "@/lib/format";
+import { RuleError, currentUser, nowOf, refundEligibility, repo, useDb, type BookingView } from "@/lib/db/repo";
+import { formatDate, formatDateTime, formatPeso } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
@@ -64,7 +64,16 @@ export function CancelView({ id }: { id: string }) {
         </>
       );
     }
-    return <RefundForm v={v} />;
+    const eligible = refundEligibility(v.trip.c, nowOf(db));
+    if (eligible.kind !== "eligible")
+      return (
+        <Gate back={back} backLabel="Booking details" icon="ban" title={eligible.kind === "non_refundable" ? "This package is non-refundable" : "The refund window has closed"} action={<ButtonLink href={back} variant="secondary">Keep my booking</ButtonLink>}>
+          {eligible.kind === "non_refundable"
+            ? `You have paid ${formatPeso(v.paid)}. ${v.trip.organizer.brand} set this package as non-refundable, so cancelling now won't bring a refund. Their policy: ${v.trip.c.refundPolicy}`
+            : `Refunds on this package were open until ${formatDate(eligible.deadline)} (${v.trip.c.refundDaysBefore} days before departure). Their policy: ${v.trip.c.refundPolicy} You can still message ${v.trip.organizer.brand} if something came up.`}
+        </Gate>
+      );
+    return <RefundForm v={v} deadline={eligible.deadline} />;
   }
 
   const submitted = v.payments.some((p) => p.status === "submitted");
@@ -167,7 +176,7 @@ function CancelForm({ v }: { v: BookingView }) {
   );
 }
 
-function RefundForm({ v }: { v: BookingView }) {
+function RefundForm({ v, deadline }: { v: BookingView; deadline: string | null }) {
   const db = useDb();
   const user = db ? currentUser(db) : null;
   const b = v.booking;
@@ -195,9 +204,9 @@ function RefundForm({ v }: { v: BookingView }) {
       <BookingPageHead v={v} title="Cancel and ask for a refund" />
       <form noValidate onSubmit={submit} className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10" aria-label="Refund request">
         <div className="space-y-5">
-          <Notice tone="info" icon="refund" title="This is a refund request, not an instant cancel">
-            Your booking is confirmed and you have paid <Money amount={v.paid} />. {v.trip.organizer.brand} decides under the refund policy
-            below, then sends any refund to you directly and records it here. If you disagree, an admin can review it.
+          <Notice tone="ok" icon="refund" title="You are eligible for a refund">
+            You have paid <Money amount={v.paid} />{deadline ? <>, and refunds on this package are open until {formatDate(deadline)}</> : null}. Send the request and {v.trip.organizer.brand} processes
+            the refund on their side, sends it to you directly and records it here. If you disagree, an admin can review it.
           </Notice>
           <section aria-labelledby="pol-h" className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
             <h2 id="pol-h" className="text-lg font-bold">

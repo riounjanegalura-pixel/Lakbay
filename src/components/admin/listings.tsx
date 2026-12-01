@@ -249,6 +249,7 @@ function FullSummary({ c }: { c: PackageContent }) {
           </Section>
         </div>
         <Section title="Refund policy">
+          <p className="font-semibold text-ink">{c.refundable === false ? "Non-refundable once paid" : c.refundDaysBefore !== undefined ? `Refundable up to ${c.refundDaysBefore} days before departure` : "Refundable until departure"}</p>
           <p className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{c.refundPolicy || "—"}</p>
         </Section>
       </div>
@@ -299,6 +300,8 @@ export const FIELD_LABEL: Record<keyof PackageContent, string> = {
   downPaymentPerSeat: "Down payment per joiner",
   balanceDueDate: "Balance due",
   refundPolicy: "Refund policy",
+  refundable: "Refundable",
+  refundDaysBefore: "Refund window",
   photos: "Photos",
 };
 
@@ -383,6 +386,10 @@ function FieldValue({ field, value }: { field: keyof PackageContent; value: Pack
       return <span className="font-mono tabular">{formatPeso(value as number)}</span>;
     case "totalSlots":
       return <span className="font-mono tabular">{value as number}</span>;
+    case "refundable":
+      return <span>{value === false ? "Non-refundable once paid" : "Refundable until a cut-off"}</span>;
+    case "refundDaysBefore":
+      return value === undefined ? <span>Any time before the trip</span> : <span className="font-mono tabular">{value as number} days before departure</span>;
     case "minSlots":
       return value ? <span className="font-mono tabular">{value as number}</span> : <span>No minimum</span>;
     case "startDate":

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useId } from "react";
 import {
   bookingView,
   MIN_ALERT_DAYS,
@@ -17,6 +17,7 @@ import {
 import { formatDate, formatDateRange, formatDateTime, formatPeso } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip, StatusChip } from "@/components/ui/chip";
+import { Field, Input } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { BackTo } from "@/components/bookings/booking-frame";
@@ -133,6 +134,7 @@ export function DepartureDetail({ id }: { id: string }) {
 function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
   const flash = useFlash();
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [overdueFor, setOverdueFor] = useState<Joiner | null>(null);
   const row = organizerPackages(ctx.db, ctx.user.id).find((r) => r.pkg.id === id);
 
@@ -284,6 +286,12 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
               <Icon name="megaphone" size={16} />
               Post an announcement
             </ButtonLink>
+            {!ended ? (
+              <Button variant="secondary" size="sm" onClick={() => setRescheduleOpen(true)} aria-haspopup="dialog">
+                <Icon name="calendar" size={16} />
+                Reschedule
+              </Button>
+            ) : null}
             <ButtonLink href={`/organizer/packages/${pkg.id}`} variant="quiet" size="sm">
               Edit package
             </ButtonLink>
@@ -348,6 +356,22 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
       ) : null}
 
       {live && !ended ? (
+        <section aria-labelledby="rs-h" className="mt-10 rounded-lg border border-line p-4 sm:p-5">
+          <h2 id="rs-h" className="text-lg font-bold">
+            Reschedule this departure
+          </h2>
+          <p className="mt-1 max-w-[62ch] text-ink-2">
+            For a typhoon, a road closure or anything that stops the trip on its date. Pick new dates and tell joiners why. Each joiner then accepts the new
+            dates or cancels for a full refund. No admin approval needed.
+          </p>
+          <Button variant="secondary" className="mt-3 max-sm:w-full" onClick={() => setRescheduleOpen(true)} aria-haspopup="dialog">
+            <Icon name="calendar" size={18} />
+            Reschedule this departure
+          </Button>
+        </section>
+      ) : null}
+
+      {live && !ended ? (
         <section aria-labelledby="dz-h" className="mt-10 rounded-lg border border-danger/25 p-4 sm:p-5">
           <h2 id="dz-h" className="text-lg font-bold">
             Cancel this departure
@@ -361,6 +385,26 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
           </Button>
         </section>
       ) : null}
+
+      <RescheduleDialog
+        open={rescheduleOpen}
+        onClose={() => setRescheduleOpen(false)}
+        pkgName={c.name}
+        startDate={c.startDate}
+        endDate={c.endDate}
+        today={manilaToday(ctx.now)}
+        people={affectedPeople}
+        bookings={affected.length}
+        onConfirm={(startDate, endDate, reason) => {
+          repo.rescheduleDeparture({ packageId: pkg.id, organizerId: ctx.user.id, startDate, endDate, reason });
+          setRescheduleOpen(false);
+          flash.show(
+            <>
+              Departure moved to {formatDateRange(startDate, endDate)}. {affectedPeople} {affectedPeople === 1 ? "joiner was" : "joiners were"} asked to accept the new dates or cancel for a full refund.
+            </>,
+          );
+        }}
+      />
 
       <ReasonDialog
         open={cancelOpen}
@@ -449,6 +493,90 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
         ) : null}
       </ReasonDialog>
     </>
+  );
+}
+
+/** New dates plus a required reason. The data layer checks the dates and throws a RuleError to show here. */
+function RescheduleDialog({
+  open,
+  onClose,
+  pkgName,
+  startDate,
+  endDate,
+  today,
+  people,
+  bookings,
+  onConfirm,
+}: {
+  open: boolean;
+  onClose: () => void;
+  pkgName: string;
+  startDate: string;
+  endDate: string;
+  today: string;
+  people: number;
+  bookings: number;
+  onConfirm: (startDate: string, endDate: string, reason: string) => void;
+}) {
+  const [start, setStart] = useState(startDate);
+  const [end, setEnd] = useState(endDate);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setStart(startDate);
+      setEnd(endDate);
+    }
+  }
+  const id = useId();
+  // Moving the start keeps the trip the same length.
+  const moveStart = (next: string) => {
+    if (next && start && end && end >= start) {
+      const days = Math.round((new Date(`${end}T00:00:00Z`).getTime() - new Date(`${start}T00:00:00Z`).getTime()) / 86_400_000);
+      const d = new Date(`${next}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + days);
+      setEnd(d.toISOString().slice(0, 10));
+    }
+    setStart(next);
+  };
+  return (
+    <ReasonDialog
+      open={open}
+      onClose={onClose}
+      title="Reschedule this departure"
+      description={`${pkgName} · now ${formatDateRange(startDate, endDate)}`}
+      label="Reason for moving the trip"
+      hint="Required. Every joiner sees it, for example “Typhoon warning on the departure date”."
+      missingMessage="Give joiners a reason for moving the trip."
+      confirmLabel="Move the trip"
+      confirmIcon="calendar"
+      confirmVariant="primary"
+      onConfirm={(reason) => onConfirm(start, end, reason)}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id={`${id}-start`} label="New start date">
+          {(ids) => <Input {...ids} type="date" min={today} value={start} onChange={(e) => moveStart(e.target.value)} />}
+        </Field>
+        <Field id={`${id}-end`} label="New end date" hint="Follows the start date. Change it if the trip length changes.">
+          {(ids) => <Input {...ids} type="date" min={start || today} value={end} onChange={(e) => setEnd(e.target.value)} />}
+        </Field>
+      </div>
+      <ul className="space-y-1.5">
+        <li className="flex gap-2">
+          <Icon name="bell" size={18} className="mt-0.5 flex-none text-ink-3" />
+          <span>
+            <strong className="text-ink">
+              {people} {people === 1 ? "joiner" : "joiners"}
+            </strong>{" "}
+            on {bookings} {bookings === 1 ? "booking" : "bookings"} are told and choose: accept the new dates, or cancel for a full refund.
+          </span>
+        </li>
+        <li className="flex gap-2">
+          <Icon name="calendar" size={18} className="mt-0.5 flex-none text-ink-3" />
+          <span>The balance due date moves by the same number of days. The admin is told. The change is live at once.</span>
+        </li>
+      </ul>
+    </ReasonDialog>
   );
 }
 

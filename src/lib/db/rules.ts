@@ -141,7 +141,26 @@ export const APPROVAL_FIELDS: (keyof PackageContent)[] = [
   "balanceDueDate",
   "inclusions",
   "refundPolicy",
+  "refundable",
+  "refundDaysBefore",
 ];
+
+export type RefundEligibility =
+  | { kind: "non_refundable" }
+  /** `deadline` is the last Manila date to ask (YYYY-MM-DD), or null when there is no window. */
+  | { kind: "eligible"; deadline: string | null }
+  | { kind: "closed"; deadline: string };
+
+/** Can a traveler with money paid ask for a refund today, by what the package says? */
+export function refundEligibility(c: PackageContent, now: Date): RefundEligibility {
+  if (c.refundable === false) return { kind: "non_refundable" };
+  const days = c.refundDaysBefore;
+  if (days === undefined || days === null || !c.startDate) return { kind: "eligible", deadline: null };
+  const d = new Date(`${c.startDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - days);
+  const deadline = d.toISOString().slice(0, 10);
+  return now.getTime() <= endOfDay(deadline).getTime() ? { kind: "eligible", deadline } : { kind: "closed", deadline };
+}
 
 export function needsApproval(before: PackageContent, after: PackageContent): boolean {
   return APPROVAL_FIELDS.some((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));

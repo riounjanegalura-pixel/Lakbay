@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { bookingView, reportsForAdmin, repo, type DbState, type ReportRow } from "@/lib/db/repo";
+import { bookingView, reportEvidence, reportsForAdmin, repo, type DbState, type ReportRow } from "@/lib/db/repo";
 import { formatDateRange, formatDateTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Chip, StatusChip } from "@/components/ui/chip";
@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { EmptyState } from "@/components/ui/surface";
 import { PageHead, ReasonDialog, useFlash } from "@/components/organizer/kit";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
+import { EvidenceBlock } from "./evidence";
 
 /**
  * Reports and disputes as one simple list: open first (oldest at the top, the
@@ -96,6 +97,7 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
                 <p className="mt-1 text-[0.9375rem] text-ink-2 [overflow-wrap:anywhere]">
                   <span className="font-semibold text-ink">Resolution:</span> {r.report.resolution}
                 </p>
+                <Evidence db={ctx.db} row={r} headingLevel={3} />
               </li>
             ))}
           </ul>
@@ -182,6 +184,7 @@ function ReportCard({ db, row, first, onResolve }: { db: DbState; row: ReportRow
           <blockquote className="mt-0.5 whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{r.reason}</blockquote>
         </>
       )}
+      <Evidence db={db} row={row} />
       <div className="mt-4">
         <Button variant={first ? "primary" : "secondary"} className="max-sm:w-full" onClick={onResolve} aria-haspopup="dialog">
           <Icon name="check" size={18} />
@@ -190,6 +193,13 @@ function ReportCard({ db, row, first, onResolve }: { db: DbState; row: ReportRow
       </div>
     </li>
   );
+}
+
+/** Read-only proof for a booking dispute (payments, history, the direct thread). Listing reports have none, so nothing shows. */
+function Evidence({ db, row, headingLevel }: { db: DbState; row: ReportRow; headingLevel?: 3 | 4 }) {
+  const evidence = row.report.bookingId ? reportEvidence(db, row.report.id) : null;
+  if (!evidence) return null;
+  return <EvidenceBlock evidence={evidence} organizer={row.trip?.organizer.brand} headingLevel={headingLevel} />;
 }
 
 /** A traveler's dispute about a booking: the organizer may reply once, so the admin sees both sides. */

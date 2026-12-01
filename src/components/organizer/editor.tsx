@@ -15,7 +15,7 @@ import {
 import { formatDate, formatPeso } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { SubmitBar } from "@/components/ui/submit-bar";
 import { EmptyState, Notice } from "@/components/ui/surface";
@@ -44,6 +44,8 @@ interface Form {
   totalSlots: string;
   minSlots: string;
   refundPolicy: string;
+  refundable: boolean;
+  refundDaysBefore: string;
 }
 type Key = Exclude<keyof Form, "itinerary"> | "itinerary";
 
@@ -66,6 +68,8 @@ function fromContent(c: PackageContent): Form {
     totalSlots: c.totalSlots ? String(c.totalSlots) : "",
     minSlots: c.minSlots ? String(c.minSlots) : "",
     refundPolicy: c.refundPolicy,
+    refundable: c.refundable !== false,
+    refundDaysBefore: c.refundDaysBefore !== undefined ? String(c.refundDaysBefore) : "",
   };
 }
 
@@ -89,6 +93,8 @@ function toContent(f: Form, photos: string[]): PackageContent {
     downPaymentPerSeat: num(f.downPaymentPerSeat),
     balanceDueDate: f.balanceDueDate,
     refundPolicy: f.refundPolicy.trim(),
+    // Unset means refundable with no window, so an untouched package compares equal.
+    ...(!f.refundable ? { refundable: false } : f.refundDaysBefore.trim() ? { refundable: true, refundDaysBefore: num(f.refundDaysBefore) } : {}),
     photos,
   };
 }
@@ -108,11 +114,13 @@ const LABEL: Record<keyof PackageContent, string> = {
   downPaymentPerSeat: "Down payment",
   balanceDueDate: "Balance due date",
   refundPolicy: "Refund policy",
+  refundable: "Refundable",
+  refundDaysBefore: "Refund window",
   photos: "Photos",
 };
 
 /** DOM order, for "focus the first problem". */
-const ORDER: Key[] = ["name", "destination", "meetingPoint", "startDate", "endDate", "balanceDueDate", "itinerary", "inclusions", "exclusions", "pricePerSeat", "downPaymentPerSeat", "totalSlots", "minSlots", "refundPolicy"];
+const ORDER: Key[] = ["name", "destination", "meetingPoint", "startDate", "endDate", "balanceDueDate", "itinerary", "inclusions", "exclusions", "pricePerSeat", "downPaymentPerSeat", "totalSlots", "minSlots", "refundable", "refundDaysBefore", "refundPolicy"];
 const fieldId = (k: Key) => (k === "itinerary" ? "f-day-0-title" : `f-${k}`);
 
 /** The 11 things an admin needs before a package can go live (exclusions and photos are optional). */
@@ -148,6 +156,7 @@ function problems(f: Form, opts: { full: boolean; minSlots: number }): Partial<R
   if (!e.downPaymentPerSeat && down > 0 && price > 0 && down > price) e.downPaymentPerSeat = `The down payment can't be more than the price (${formatPeso(price)}).`;
   if (!e.totalSlots && f.totalSlots.trim() && slots < Math.max(1, opts.minSlots))
     e.totalSlots = opts.minSlots > 0 ? `${opts.minSlots} slots are already booked. Total slots can't go below that.` : "A trip needs at least 1 slot.";
+  if (f.refundable && !whole(f.refundDaysBefore)) e.refundDaysBefore = "Enter a whole number of days, like 14, or leave it empty.";
   if (!whole(f.minSlots)) e.minSlots = "Enter a whole number of joiners, like 6, or leave it empty.";
   const min = num(f.minSlots);
   if (!e.minSlots && f.minSlots.trim() && min < 1) e.minSlots = "Enter at least 1, or leave it empty for no minimum.";
@@ -462,6 +471,19 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
               </Section>
 
               <Section title="Refund policy" note={published ? "Refund policy changes need admin approval." : undefined}>
+                <Field id="f-refundable" label="Can joiners get a refund?" hint="Joiners who have paid see this when they try to cancel.">
+                  {(ids) => (
+                    <Select {...ids} value={form.refundable ? "yes" : "no"} onChange={(e) => set("refundable", e.target.value === "yes")}>
+                      <option value="yes">Refundable until a cut-off</option>
+                      <option value="no">Non-refundable once paid</option>
+                    </Select>
+                  )}
+                </Field>
+                {form.refundable ? (
+                  <Field id="f-refundDaysBefore" label="Refund window (days before departure)" hint="A joiner who cancels at least this many days before departure can ask for a refund. Empty means any time before the trip." error={shown("refundDaysBefore")}>
+                    {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.refundDaysBefore} onChange={(e) => set("refundDaysBefore", e.target.value)} onBlur={blur("refundDaysBefore")} />}
+                  </Field>
+                ) : null}
                 <Field id="f-refundPolicy" label="Refund policy" hint="Plain words joiners agree to when they book. Say what happens if you cancel, too." error={shown("refundPolicy")}>
                   {(ids) => <Textarea {...ids} rows={4} value={form.refundPolicy} onChange={(e) => set("refundPolicy", e.target.value)} onBlur={blur("refundPolicy")} />}
                 </Field>

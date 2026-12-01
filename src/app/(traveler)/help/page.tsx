@@ -146,6 +146,10 @@ export default function HelpPage() {
             <strong>Report a problem with this booking</strong> for a dispute with the organizer. An admin reviews every report and you are notified of
             the outcome.
           </p>
+          <p>
+            Before resolving a dispute, an admin can read the payments on the booking and the messages between you and the organizer. They can only
+            read them, not change them.
+          </p>
         </Section>
 
         <Section id="accounts" title="Your account in this demo">

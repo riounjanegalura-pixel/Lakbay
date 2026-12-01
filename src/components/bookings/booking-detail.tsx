@@ -3,23 +3,23 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  bookingReports,
   bookingView,
   currentUser,
   repo,
   reviewOf,
   useDb,
+  type Report,
   type Review,
   type BookingView,
   type NextActionKind,
-  type PaymentKind,
   type TimelineEvent,
-  type TimelineKind,
 } from "@/lib/db/repo";
 import { formatDate, formatDateTime, formatDateRange, formatPeso } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { errorText } from "@/components/organizer/kit";
-import { StatusChip, Chip, type Tone } from "@/components/ui/chip";
+import { StatusChip, Chip } from "@/components/ui/chip";
 import { Countdown } from "@/components/ui/countdown";
 import { cx } from "@/components/ui/cx";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -31,34 +31,7 @@ import { ReportAction } from "@/components/reports/report-dialog";
 import { ReviewQuote } from "@/components/ui/rating";
 import { BookingProgress, dateChangeOpen, journeyOf } from "./booking-progress";
 import { REFUND_STATUS, RefundChip } from "./refund-chip";
-
-const EVENT: Record<TimelineKind, { title: string; icon: IconName; tone: Tone }> = {
-  requested: { title: "Request sent", icon: "ticket", tone: "info" },
-  approved: { title: "Approved by the organizer", icon: "check", tone: "ok" },
-  declined: { title: "Declined by the organizer", icon: "x", tone: "danger" },
-  receipt_submitted: { title: "Receipt uploaded", icon: "upload", tone: "info" },
-  receipt_verified: { title: "Payment verified", icon: "check", tone: "ok" },
-  receipt_rejected: { title: "Receipt rejected", icon: "alert", tone: "danger" },
-  expired: { title: "Hold expired", icon: "hourglass", tone: "neutral" },
-  cancelled: { title: "Booking cancelled", icon: "ban", tone: "neutral" },
-  completed: { title: "Trip completed", icon: "flag", tone: "info" },
-  overdue: { title: "Balance overdue", icon: "alert", tone: "danger" },
-  refund_requested: { title: "Refund requested", icon: "refund", tone: "warn" },
-  refund_approved: { title: "Refund approved", icon: "refund", tone: "ok" },
-  refund_rejected: { title: "Refund declined", icon: "refund", tone: "danger" },
-  refund_recorded: { title: "Refund recorded", icon: "refund", tone: "ok" },
-  dates_changed: { title: "Trip dates changed", icon: "calendar", tone: "warn" },
-  dates_accepted: { title: "New dates accepted", icon: "check", tone: "ok" },
-  dates_declined: { title: "New dates declined", icon: "ban", tone: "neutral" },
-};
-
-const KIND_LABEL: Record<PaymentKind, string> = { full: "Full payment", down: "Down payment", balance: "Balance" };
-const REASON_PREFIX: Partial<Record<TimelineKind, string>> = {
-  declined: "Reason",
-  receipt_rejected: "Reason",
-  cancelled: "Reason",
-  refund_rejected: "Reason",
-};
+import { EVENT, KIND_LABEL, eventNote } from "./booking-labels";
 
 const CTA: Partial<Record<NextActionKind, string>> = {
   pay: "Pay and upload the receipt",
@@ -234,6 +207,7 @@ export function BookingDetail({ id }: { id: string }) {
         ) : null}
         <DateAnswer v={v} userId={user.id} />
         {dateChangeOpen(v) && v.nextAction.kind === "respond_dates" ? null : <NextActionCard v={v} review={review} />}
+        <YourReports reports={bookingReports(db, b.id)} />
       </div>
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-12">
@@ -424,7 +398,7 @@ function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
             The trip dates changed
           </h2>
           <p className="mt-1 text-ink-2">
-            {org} moved this trip and an admin approved it. Accept the new dates to keep your booking, or cancel and get a full refund of what you paid.
+            {dc.reason ? <>{org} moved this trip: {dc.reason}. </> : <>{org} moved this trip and an admin approved it. </>}Accept the new dates to keep your booking, or cancel and get a full refund of what you paid.
           </p>
           <dl className="mt-4 grid gap-3 rounded-md border border-line bg-paper p-3.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
             <div>
@@ -602,17 +576,92 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
   );
 }
 
+/**
+ * Where the traveler's reports about this booking stand, so the outcome lives on the booking and
+ * not only in a notification. The "report resolved" notification links to #report; the data loads
+ * after the first paint, so the browser's own jump to the hash misses it and this scrolls once.
+ */
+function YourReports({ reports }: { reports: Report[] }) {
+  const ref = useRef<HTMLElement>(null);
+  const has = reports.length > 0;
+  useEffect(() => {
+    if (has && window.location.hash === "#report") ref.current?.scrollIntoView({ block: "start" });
+  }, [has]);
+  if (!has) return null;
+  return (
+    <section ref={ref} id="report" aria-labelledby="report-h" className="scroll-mt-6">
+      <h2 id="report-h" className="mb-3 text-xl font-bold">
+        {reports.length === 1 ? "Your report" : "Your reports"}
+      </h2>
+      <ul className="space-y-3">
+        {reports.map((r) => (
+          <li key={r.id} className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {r.status === "resolved" ? (
+                <Chip tone="ok" icon="check">
+                  Resolved
+                </Chip>
+              ) : (
+                <Chip tone="info" icon="clock">
+                  Open
+                </Chip>
+              )}
+              <p className="text-sm text-ink-3">
+                Sent{" "}
+                <time dateTime={r.createdAt} className="font-mono tabular">
+                  {formatDateTime(r.createdAt)}
+                </time>
+              </p>
+            </div>
+            <ReportPart label="Your reason">{r.reason}</ReportPart>
+            {r.organizerReply ? (
+              <ReportPart label="Organizer replied" at={r.organizerRepliedAt}>
+                {r.organizerReply}
+              </ReportPart>
+            ) : null}
+            {r.status === "resolved" ? (
+              r.resolution ? (
+                <ReportPart label="Admin's resolution" at={r.resolvedAt}>
+                  {r.resolution}
+                </ReportPart>
+              ) : null
+            ) : (
+              <p className="mt-3 flex items-start gap-2 text-sm text-ink-2">
+                <Icon name="info" size={16} className="mt-0.5 flex-none text-harbor" />
+                <span>An admin will read this. You will get a notification when it is resolved.</span>
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ReportPart({ label, at, children }: { label: string; at?: string; children: ReactNode }) {
+  return (
+    <div className="mt-3 border-l-2 border-line-2 pl-3">
+      <p className="text-sm font-semibold text-ink-3">
+        {label}
+        {at ? (
+          <span className="font-normal">
+            {" "}
+            ·{" "}
+            <time dateTime={at} className="font-mono tabular">
+              {formatDateTime(at)}
+            </time>
+          </span>
+        ) : null}
+      </p>
+      <p className="mt-0.5 whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{children}</p>
+    </div>
+  );
+}
+
 function timelineItems(v: BookingView): TimelineItem[] {
   return v.booking.timeline.map((e, i) => {
     const meta = EVENT[e.kind];
-    const prefix = REASON_PREFIX[e.kind];
-    let note: ReactNode = e.note ? (prefix ? `${prefix}: ${e.note}` : e.note) : null;
-    if (e.kind === "expired" && !e.note) note = expiredWhy(v);
-    // Date notes are stored as "YYYY-MM-DD to YYYY-MM-DD": show them the way dates read everywhere else.
-    if ((e.kind === "dates_changed" || e.kind === "dates_accepted") && e.note) {
-      const text = e.note.replace(/\d{4}-\d{2}-\d{2}/g, (d) => formatDate(d));
-      note = e.kind === "dates_changed" ? `Start date ${text.replace(" to ", " moved to ")}` : `New dates: ${text}`;
-    }
+    const note = e.kind === "expired" && !e.note ? expiredWhy(v) : eventNote(e);
     return {
       id: `${e.kind}-${i}`,
       title: meta.title,

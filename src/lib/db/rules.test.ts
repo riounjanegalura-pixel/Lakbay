@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   requestRefund,
+  rescheduleDeparture,
+  respondToDateChange,
   approveBooking,
   cancelBooking,
   declineBooking,
@@ -10,7 +12,7 @@ import {
   submitReceipt,
   verifyReceipt,
 } from "./actions";
-import { HOLD_MS, bookingTotal, canOrganizerCancelOverdue, endOfDay, GRACE_MS, isOverdue, slotsLeft } from "./rules";
+import { HOLD_MS, bookingTotal, canOrganizerCancelOverdue, endOfDay, GRACE_MS, isOverdue, refundEligibility, slotsLeft } from "./rules";
 import { createSeed } from "./seed";
 import { bookingView } from "./selectors";
 import { RuleError, type DbState } from "./types";
@@ -248,5 +250,90 @@ describe("refund request", () => {
     const ana = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
     expect(() => requestRefund(s, { bookingId: ana.id, travelerId: "u_ana", reason: " " }, NOW)).toThrow(/why/i);
     expect(() => requestRefund(s, { bookingId: ana.id, travelerId: "u_ben", reason: "x" }, NOW)).toThrow(/not your/i);
+  });
+});
+
+describe("refund eligibility by package terms", () => {
+  const base = fresh().packages[0].content;
+  const at = (days: number) => new Date(new Date(`${base.startDate}T00:00:00+08:00`).getTime() - days * 86_400_000);
+
+  it("is non-refundable when the package says so, whenever you ask", () => {
+    expect(refundEligibility({ ...base, refundable: false }, at(60)).kind).toBe("non_refundable");
+  });
+
+  it("is eligible until N days before departure, then closed", () => {
+    const c = { ...base, refundable: true, refundDaysBefore: 30 };
+    expect(refundEligibility(c, at(45))).toMatchObject({ kind: "eligible" });
+    expect(refundEligibility(c, at(30.5))).toMatchObject({ kind: "eligible" });
+    expect(refundEligibility(c, at(20)).kind).toBe("closed");
+  });
+
+  it("is eligible any time when no window is set (older packages)", () => {
+    const legacy = { ...base };
+    delete legacy.refundable;
+    delete legacy.refundDaysBefore;
+    expect(refundEligibility(legacy, at(1))).toEqual({ kind: "eligible", deadline: null });
+  });
+
+  it("requestRefund refuses a non-refundable package and a closed window, and accepts an open one", () => {
+    const s = fresh();
+    const ana = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
+    const setTerms = (terms: object) => {
+      const c = structuredClone(s);
+      const pkg = c.packages.find((p) => p.id === ana.packageId)!;
+      Object.assign(pkg.content, { refundable: undefined, refundDaysBefore: undefined }, terms);
+      return c;
+    };
+    const ask = (c: DbState) => requestRefund(c, { bookingId: ana.id, travelerId: "u_ana", reason: "Change of plans" }, NOW);
+    expect(() => ask(setTerms({ refundable: false }))).toThrow(/non-refundable/i);
+    expect(() => ask(setTerms({ refundable: true, refundDaysBefore: 9999 }))).toThrow(/window/i);
+    expect(ask(setTerms({ refundable: true, refundDaysBefore: 0 })).refunds.some((r) => r.bookingId === ana.id)).toBe(true);
+  });
+});
+
+describe("organizer reschedule (natural disaster)", () => {
+  const bookedPkg = (s: DbState) => {
+    const b = s.bookings.find((x) => x.status === "confirmed" && s.packages.find((p) => p.id === x.packageId)?.status === "published")!;
+    return { b, pkg: s.packages.find((p) => p.id === b.packageId)! };
+  };
+  const plus = (date: string, d: number) => new Date(new Date(`${date}T00:00:00Z`).getTime() + d * 86_400_000).toISOString().slice(0, 10);
+
+  it("moves the dates at once, shifts the balance due date, and asks each booked traveler", () => {
+    const s = fresh();
+    const { b, pkg } = bookedPkg(s);
+    const c = pkg.content;
+    const next = rescheduleDeparture(s, { packageId: pkg.id, organizerId: pkg.organizerId, startDate: plus(c.startDate, 30), endDate: plus(c.endDate, 30), reason: "Typhoon" }, NOW);
+    const after = next.packages.find((p) => p.id === pkg.id)!;
+    expect(after.content.startDate).toBe(plus(c.startDate, 30));
+    expect(after.content.balanceDueDate).toBe(plus(c.balanceDueDate, 30));
+    expect(after.pendingEdit).toBeNull();
+    const nb = next.bookings.find((x) => x.id === b.id)!;
+    expect(nb.dateChange).toMatchObject({ status: "open", reason: "Typhoon", oldStart: c.startDate, newStart: plus(c.startDate, 30) });
+    expect(next.notifications.some((n) => n.userId === b.travelerId && /dates changed/i.test(n.title))).toBe(true);
+  });
+
+  it("lets a traveler accept, or decline with a full refund of what they paid", () => {
+    const s = fresh();
+    const { b, pkg } = bookedPkg(s);
+    const c = pkg.content;
+    const moved = rescheduleDeparture(s, { packageId: pkg.id, organizerId: pkg.organizerId, startDate: plus(c.startDate, 30), endDate: plus(c.endDate, 30), reason: "Typhoon" }, NOW);
+    const accepted = respondToDateChange(moved, { bookingId: b.id, travelerId: b.travelerId, accept: true }, NOW);
+    expect(accepted.bookings.find((x) => x.id === b.id)!.balanceDueDate).toBe(plus(c.balanceDueDate, 30));
+    const declined = respondToDateChange(moved, { bookingId: b.id, travelerId: b.travelerId, accept: false }, NOW);
+    expect(declined.bookings.find((x) => x.id === b.id)!.status).toBe("cancelled");
+    expect(declined.refunds.find((r) => r.bookingId === b.id)?.status).toBe("approved");
+  });
+
+  it("needs a reason, valid future dates, different dates, and the organizer's own live trip", () => {
+    const s = fresh();
+    const { pkg } = bookedPkg(s);
+    const c = pkg.content;
+    const go = (o: object, who = pkg.organizerId) => () =>
+      rescheduleDeparture(s, { packageId: pkg.id, organizerId: who, startDate: plus(c.startDate, 10), endDate: plus(c.endDate, 10), reason: "Typhoon", ...o }, NOW);
+    expect(go({ reason: " " })).toThrow(/reason/i);
+    expect(go({ endDate: plus(c.startDate, 5) })).toThrow(/before the start/i);
+    expect(go({ startDate: "2026-11-01", endDate: "2026-11-03" })).toThrow(/future/i);
+    expect(go({ startDate: c.startDate, endDate: c.endDate })).toThrow(/current dates/i);
+    expect(go({}, "u_ben")).toThrow();
   });
 });

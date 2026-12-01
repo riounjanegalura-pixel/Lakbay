@@ -11,6 +11,7 @@ import {
   MIN_ALERT_DAYS,
   nextRequiredPayment,
   nowOf,
+  refundEligibility,
   slotsLeft,
   startOfDay,
   verifiedPaid,
@@ -444,6 +445,9 @@ export function requestRefund(state: DbState, input: { bookingId: string; travel
   if (s.refunds.some((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved")))
     throw new RuleError("A refund request is already open.");
   if (!input.reason.trim()) throw new RuleError("Tell the organizer why you are cancelling.");
+  const eligible = refundEligibility(pkg.content, now);
+  if (eligible.kind === "non_refundable") throw new RuleError("This package is non-refundable, so a refund can't be requested.");
+  if (eligible.kind === "closed") throw new RuleError("The refund window for this package has closed.");
   s.refunds.push({
     id: nextId(s, "rf"),
     bookingId: b.id,
@@ -922,6 +926,74 @@ export function reviewOrganizer(
   return s;
 }
 
+/** People who already booked did not agree to new dates: they accept, or cancel with a full refund. */
+function offerDateChange(s: DbState, pkg: Package, before: PackageContent, now: Date, reason?: string) {
+  pkg.minAlertAt = undefined;
+  for (const b of s.bookings.filter((x) => x.packageId === pkg.id && (x.status === "pending" || x.status === "awaiting_payment" || x.status === "confirmed"))) {
+    b.dateChange = {
+      oldStart: before.startDate,
+      oldEnd: before.endDate,
+      newStart: pkg.content.startDate,
+      newEnd: pkg.content.endDate,
+      offeredAt: iso(now),
+      status: "open",
+      ...(reason ? { reason } : {}),
+    };
+    log(b, "dates_changed", "organizer", now, reason ? `${before.startDate} to ${pkg.content.startDate}. ${reason}` : `${before.startDate} to ${pkg.content.startDate}`);
+    notify(
+      s,
+      b.travelerId,
+      "The trip dates changed",
+      `${pkg.content.name} moved to ${pkg.content.startDate}${reason ? ` (${reason})` : ""}. Accept the new dates, or cancel for a full refund.`,
+      `/bookings/${b.id}`,
+      now,
+    );
+  }
+}
+
+const addDays = (date: string, days: number) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * The organizer moves a live departure (a typhoon, a closed road). It takes effect at once, no admin wait:
+ * every booked traveler is protected because they accept the new dates or cancel for a full refund.
+ * The balance due date moves with the trip. The admins are told.
+ */
+export function rescheduleDeparture(
+  state: DbState,
+  input: { packageId: string; organizerId: string; startDate: string; endDate: string; reason: string },
+  now = nowOf(state),
+): DbState {
+  const s = clone(state);
+  const pkg = ownPackage(s, input.packageId, input.organizerId);
+  if (pkg.status !== "published") throw new RuleError("Only a published departure can be rescheduled.");
+  if (now.getTime() > endOfDay(pkg.content.endDate).getTime()) throw new RuleError("This trip has already ended.");
+  if (pkg.pendingEdit) throw new RuleError("An edit is waiting for admin review. Wait for the decision first.");
+  const reason = input.reason.trim();
+  if (!reason) throw new RuleError("Give joiners a reason for moving the trip.");
+  if (!input.startDate || !input.endDate) throw new RuleError("Pick the new start and end dates.");
+  if (input.endDate < input.startDate) throw new RuleError("The end date can't be before the start date.");
+  if (startOfDay(input.startDate).getTime() <= now.getTime()) throw new RuleError("The new start date must be in the future.");
+  const before = pkg.content;
+  if (input.startDate === before.startDate && input.endDate === before.endDate) throw new RuleError("Those are the current dates. Pick different ones.");
+
+  // The balance keeps its distance from departure, but never lands in the past or on/after the new start.
+  const shiftDays = Math.round((new Date(`${input.startDate}T00:00:00Z`).getTime() - new Date(`${before.startDate}T00:00:00Z`).getTime()) / 86_400_000);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(now);
+  let balance = before.balanceDueDate ? addDays(before.balanceDueDate, shiftDays) : before.balanceDueDate;
+  if (balance && balance < today) balance = today;
+  if (balance && balance >= input.startDate) balance = addDays(input.startDate, -1);
+
+  pkg.content = { ...before, startDate: input.startDate, endDate: input.endDate, balanceDueDate: balance };
+  offerDateChange(s, pkg, before, now, reason);
+  for (const u of s.users.filter((x) => x.role === "admin"))
+    notify(s, u.id, "Departure rescheduled", `${pkg.content.name} moved to ${input.startDate}: ${reason}`, "/admin/listings", now);
+  return s;
+}
+
 /** Approves a new package (pending_review → published) or a waiting edit (pendingEdit becomes the public version). */
 export function approvePackage(state: DbState, input: { adminId: string; packageId: string }, now = nowOf(state)): DbState {
   const s = clone(state);
@@ -946,22 +1018,7 @@ export function approvePackage(state: DbState, input: { adminId: string; package
     pkg.content = pkg.pendingEdit; // existing bookings keep their snapshots
     pkg.pendingEdit = null;
     pkg.reviewNote = undefined;
-    if (datesChanged(before, pkg.content)) {
-      // People who already booked did not agree to the new dates: they accept, or cancel with a full refund.
-      pkg.minAlertAt = undefined;
-      for (const b of s.bookings.filter((x) => x.packageId === pkg.id && (x.status === "pending" || x.status === "awaiting_payment" || x.status === "confirmed"))) {
-        b.dateChange = {
-          oldStart: before.startDate,
-          oldEnd: before.endDate,
-          newStart: pkg.content.startDate,
-          newEnd: pkg.content.endDate,
-          offeredAt: iso(now),
-          status: "open",
-        };
-        log(b, "dates_changed", "organizer", now, `${before.startDate} to ${pkg.content.startDate}`);
-        notify(s, b.travelerId, "The trip dates changed", `${pkg.content.name} moved to ${pkg.content.startDate}. Accept the new dates, or cancel for a full refund.`, `/bookings/${b.id}`, now);
-      }
-    }
+    if (datesChanged(before, pkg.content)) offerDateChange(s, pkg, before, now);
     notify(s, pkg.organizerId, "Edit approved", `Your changes to ${pkg.content.name} are live. New bookings use the new details.`, `/organizer/packages/${pkg.id}`, now);
     return s;
   }
@@ -1067,9 +1124,16 @@ export function resolveReport(state: DbState, input: { adminId: string; reportId
   if (!input.resolution.trim()) throw new RuleError("Write a resolution note.");
   r.status = "resolved";
   r.resolution = input.resolution.trim();
-  notify(s, r.reporterId, "Your report was resolved", r.resolution, "/notifications", now);
+  r.resolvedAt = iso(now);
+  const reporter = s.users.find((u) => u.id === r.reporterId);
+  // Take the reporter to the booking itself, where the outcome now shows too.
+  const reporterHref = r.bookingId && reporter?.role === "traveler" ? `/bookings/${r.bookingId}` : "/notifications";
+  notify(s, r.reporterId, "Your report was resolved", r.resolution, reporterHref, now);
   const other = disputeOtherParty(s, r);
-  if (other) notify(s, other, "A dispute about your booking was resolved", r.resolution, "/notifications", now);
+  if (other) {
+    const otherIsTraveler = s.users.find((u) => u.id === other)?.role === "traveler";
+    notify(s, other, "A dispute about your booking was resolved", r.resolution, otherIsTraveler && r.bookingId ? `/bookings/${r.bookingId}` : "/organizer/disputes", now);
+  }
   return s;
 }
 

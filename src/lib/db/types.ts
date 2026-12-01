@@ -84,6 +84,10 @@ export interface PackageContent {
   /** Manila calendar date, before departure */
   balanceDueDate: string;
   refundPolicy: string;
+  /** false = non-refundable once money is paid. Unset counts as refundable. */
+  refundable?: boolean;
+  /** Refund requests are accepted until this many days before departure. Unset = any time before. */
+  refundDaysBefore?: number;
   photos: string[];
 }
 
@@ -166,6 +170,8 @@ export interface DateChange {
   offeredAt: string;
   status: "open" | "accepted" | "declined";
   respondedAt?: string;
+  /** Set when the organizer rescheduled (for example after a typhoon). Absent for an admin-approved edit. */
+  reason?: string;
 }
 
 export interface Payment {
@@ -254,6 +260,8 @@ export interface Report {
   /** The organizer's one reply to a booking dispute a traveler filed (before the admin resolves it). */
   organizerReply?: string;
   organizerRepliedAt?: string;
+  /** When the admin resolved it. Older reports may not have it. */
+  resolvedAt?: string;
   createdAt: string;
 }
 

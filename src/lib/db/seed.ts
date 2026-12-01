@@ -39,6 +39,8 @@ function content(
     down: number;
     slots: number;
     refund: string;
+    refundable?: boolean;
+    refundDaysBefore?: number;
   },
 ): PackageContent {
   return {
@@ -55,6 +57,8 @@ function content(
     downPaymentPerSeat: c.down,
     balanceDueDate: dateIn(base, c.start - 7),
     refundPolicy: c.refund,
+    ...(c.refundable === false ? { refundable: false } : {}),
+    ...(c.refundDaysBefore !== undefined ? { refundable: true, refundDaysBefore: c.refundDaysBefore } : {}),
     photos: [],
   };
 }
@@ -106,9 +110,9 @@ export function createSeed(now: Date = new Date()): DbState {
   ];
 
   const standardRefund =
-    "Full refund of verified payments if you cancel 14 or more days before departure. 50% from 7 to 13 days. No refund within 6 days. If the organizer cancels, you get a full refund.";
+    "Full refund of verified payments if you cancel 14 or more days before departure. No refund after that. If the organizer cancels, you get a full refund.";
   const refundStrict =
-    "Down payment is non-refundable once approved. Balance is refunded in full if you cancel 10 or more days before departure. If the organizer cancels, you get a full refund.";
+    "Non-refundable. Once your payment is verified it is not returned if you cancel. If the organizer cancels, you get a full refund.";
 
   const mk = (
     id: string,
@@ -149,6 +153,7 @@ export function createSeed(now: Date = new Date()): DbState {
         down: 3000,
         slots: 12,
         refund: standardRefund,
+        refundDaysBefore: 14,
       }),
     ),
     mk(
@@ -173,6 +178,7 @@ export function createSeed(now: Date = new Date()): DbState {
         down: 4000,
         slots: 10,
         refund: standardRefund,
+        refundDaysBefore: 14,
       }),
     ),
     mk(
@@ -197,6 +203,7 @@ export function createSeed(now: Date = new Date()): DbState {
         down: 6000,
         slots: 8,
         refund: refundStrict,
+        refundable: false,
       }),
     ),
     mk(
@@ -220,6 +227,7 @@ export function createSeed(now: Date = new Date()): DbState {
         down: 1500,
         slots: 14,
         refund: standardRefund,
+        refundDaysBefore: 14,
       }),
     ),
     mk(
@@ -243,6 +251,7 @@ export function createSeed(now: Date = new Date()): DbState {
         down: 2000,
         slots: 10,
         refund: standardRefund,
+        refundDaysBefore: 14,
       }),
     ),
     mk(
@@ -265,6 +274,7 @@ export function createSeed(now: Date = new Date()): DbState {
         down: 1000,
         slots: 12,
         refund: standardRefund,
+        refundDaysBefore: 14,
       }),
     ),
     mk(
@@ -289,6 +299,7 @@ export function createSeed(now: Date = new Date()): DbState {
         down: 3000,
         slots: 10,
         refund: standardRefund,
+        refundDaysBefore: 14,
       }),
     ),
     mk(
@@ -313,6 +324,7 @@ export function createSeed(now: Date = new Date()): DbState {
         down: 4500,
         slots: 10,
         refund: standardRefund,
+        refundDaysBefore: 14,
       }),
     ),
     mk(
@@ -336,6 +348,7 @@ export function createSeed(now: Date = new Date()): DbState {
         down: 2000,
         slots: 12,
         refund: standardRefund,
+        refundDaysBefore: 14,
       }),
     ),
     mk(

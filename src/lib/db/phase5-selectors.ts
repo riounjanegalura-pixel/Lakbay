@@ -8,8 +8,10 @@ import type {
   Organizer,
   Package,
   PackageContent,
+  Payment,
   Report,
   Review,
+  TimelineEvent,
   User,
 } from "./types";
 
@@ -191,7 +193,7 @@ export interface FieldChange {
 }
 
 export function changedFields(before: PackageContent, after: PackageContent): FieldChange[] {
-  const keys = Object.keys(after) as (keyof PackageContent)[];
+  const keys = [...new Set([...Object.keys(after), ...Object.keys(before)])] as (keyof PackageContent)[];
   return keys
     .filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]))
     .map((field) => ({ field, before: before[field], after: after[field] }));
@@ -271,6 +273,34 @@ export function organizerDisputes(s: DbState, organizerId: string): ReportRow[] 
 /** Disputes still waiting for this organizer's reply (open, no reply yet). Drives the nav badge. */
 export function disputesAwaitingReply(s: DbState, organizerId: string): number {
   return organizerDisputes(s, organizerId).filter((r) => r.report.status === "open" && !r.report.organizerReply).length;
+}
+
+/** What an admin may read before resolving a booking dispute. Read-only; never the booking's group chat. */
+export interface DisputeEvidence {
+  payments: Payment[];
+  timeline: TimelineEvent[];
+  /** The direct thread between this traveler and the organizer about the trip, oldest first. */
+  messages: { message: Message; author: User }[];
+}
+
+export function reportEvidence(s: DbState, reportId: string): DisputeEvidence | null {
+  const r = s.reports.find((x) => x.id === reportId);
+  const b = r?.bookingId ? s.bookings.find((x) => x.id === r.bookingId) : undefined;
+  if (!r || !b) return null;
+  const channel = `dm:${b.packageId}:${b.travelerId}`;
+  return {
+    payments: s.payments.filter((p) => p.bookingId === b.id).sort((x, y) => x.submittedAt.localeCompare(y.submittedAt)),
+    timeline: [...b.timeline].sort((x, y) => x.at.localeCompare(y.at)),
+    messages: s.messages
+      .filter((m) => m.channel === channel)
+      .sort((x, y) => x.createdAt.localeCompare(y.createdAt))
+      .map((message) => ({ message, author: userOf(s, message.authorId) })),
+  };
+}
+
+/** Reports filed about one booking (newest first), so the booking itself shows where they stand. */
+export function bookingReports(s: DbState, bookingId: string): Report[] {
+  return s.reports.filter((r) => r.bookingId === bookingId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export function reportsForAdmin(s: DbState): { open: ReportRow[]; resolved: ReportRow[] } {

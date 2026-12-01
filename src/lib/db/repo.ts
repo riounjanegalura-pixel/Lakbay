@@ -13,7 +13,7 @@ export * from "./selectors";
 export * from "./organizer-selectors";
 export * from "./phase5-selectors";
 export * from "./types";
-export { nowOf, graceEndsAt, missingForPublish, needsApproval, APPROVAL_FIELDS } from "./rules";
+export { nowOf, graceEndsAt, refundEligibility, missingForPublish, needsApproval, APPROVAL_FIELDS } from "./rules";
 export { emptyContent, dmChannel, groupChannel } from "./actions";
 export { ILLUSTRATIVE_NOTE } from "./seed";
 export {
@@ -80,6 +80,7 @@ export const repo = {
   },
   savePackage: wrap((s, input: { packageId: string; organizerId: string; content: PackageContent }) => actions.savePackage(s, input)),
   submitPackageForReview: wrap((s, input: { packageId: string; organizerId: string }) => actions.submitPackageForReview(s, input)),
+  rescheduleDeparture: wrap((s, input: { packageId: string; organizerId: string; startDate: string; endDate: string; reason: string }) => actions.rescheduleDeparture(s, input)),
   cancelDeparture: wrap((s, input: { packageId: string; organizerId: string; reason: string }) => actions.cancelDeparture(s, input)),
   approveRefund: wrap((s, input: { refundId: string; organizerId: string; amount?: number; note?: string }) => actions.approveRefund(s, input)),
   rejectRefund: wrap((s, input: { refundId: string; organizerId: string; reason: string }) => actions.rejectRefund(s, input)),
