@@ -1,0 +1,413 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
+import { pendingListings, repo, type FieldChange, type ListingRow, type PackageContent } from "@/lib/db/repo";
+import { formatDate, formatDateRange, formatPeso, tripDays } from "@/lib/format";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
+import { cx } from "@/components/ui/cx";
+import { Icon } from "@/components/ui/icon";
+import { EmptyState, Money, Notice } from "@/components/ui/surface";
+import { DayByDay } from "@/components/trips/trip-detail";
+import { BlockedButton, Facts, PageHead, ReasonDialog, VERIFICATION, VerificationChip, errorText, useFlash } from "@/components/organizer/kit";
+import { AdminScreen, type AdminCtx } from "./admin-screen";
+
+/**
+ * Listing review. One card per listing, oldest first, never side by side:
+ * the admin has to read the whole thing before approving, so every field is
+ * shown (nothing hidden behind a disclosure). A new package shows the full
+ * read-only summary; an edit shows only what changes, before over after,
+ * with words ("Now", "After approval") so it never relies on colour or
+ * strike-through. The first card the admin can act on is "Next up" with the
+ * screen's one orange Approve; the rest are outlined; Send back is quiet.
+ */
+export function AdminListings() {
+  return <AdminScreen title="Listings">{(ctx) => <Listings ctx={ctx} />}</AdminScreen>;
+}
+
+const canApprove = (r: ListingRow) => r.kind === "edit" || r.organizer.verification === "verified";
+
+function Listings({ ctx }: { ctx: AdminCtx }) {
+  const rows = pendingListings(ctx.db);
+  const flash = useFlash();
+  const [sendBack, setSendBack] = useState<ListingRow | null>(null);
+  const [error, setError] = useState<{ id: string; text: string } | null>(null);
+  const nextId = rows.find(canApprove)?.pkg.id ?? null;
+
+  const approve = (r: ListingRow) => {
+    setError(null);
+    try {
+      repo.approvePackage({ adminId: ctx.user.id, packageId: r.pkg.id });
+      flash.show(
+        r.kind === "new" ? (
+          <>Approved {r.pkg.content.name}. It is public now and travelers can request to join.</>
+        ) : (
+          <>Approved the edit to {r.pkg.content.name}. The new details are public; existing bookings keep what they booked.</>
+        ),
+      );
+    } catch (e) {
+      setError({ id: r.pkg.id, text: errorText(e) });
+    }
+  };
+
+  return (
+    <>
+      <PageHead title="Listings">
+        New packages, and edits to price, dates, inclusions or refund policy, wait here for your approval before travelers see them.
+      </PageHead>
+      {flash.node}
+
+      {rows.length === 0 ? (
+        <EmptyState
+          icon="list"
+          title="No listings waiting"
+          action={
+            <ButtonLink href="/trips" variant="secondary">
+              See published trips
+            </ButtonLink>
+          }
+        >
+          <p>When an organizer submits a new package or an edit that needs approval, it shows up here.</p>
+        </EmptyState>
+      ) : (
+        <ol aria-label={`${rows.length} ${rows.length === 1 ? "listing" : "listings"}, oldest first`} className="space-y-6">
+          {rows.map((r) => (
+            <ListingCard
+              key={r.pkg.id}
+              row={r}
+              next={r.pkg.id === nextId}
+              error={error?.id === r.pkg.id ? error.text : null}
+              onApprove={() => approve(r)}
+              onSendBack={() => setSendBack(r)}
+            />
+          ))}
+        </ol>
+      )}
+
+      <ReasonDialog
+        open={sendBack !== null}
+        onClose={() => setSendBack(null)}
+        title={sendBack?.kind === "edit" ? "Send back this edit" : "Send back this package"}
+        description={sendBack ? `${sendBack.pkg.content.name} · ${sendBack.organizer.brand}` : undefined}
+        label="What should they change?"
+        hint="Required. The organizer sees it on the package and gets a notification."
+        missingMessage="Tell the organizer what to change."
+        confirmLabel="Send back"
+        confirmIcon="rotate"
+        onConfirm={(note) => {
+          if (!sendBack) return;
+          const r = sendBack;
+          repo.rejectPackage({ adminId: ctx.user.id, packageId: r.pkg.id, note });
+          setSendBack(null);
+          flash.show(
+            r.kind === "edit" ? (
+              <>Sent the edit to {r.pkg.content.name} back. The approved version stays public, unchanged.</>
+            ) : (
+              <>Sent {r.pkg.content.name} back to {r.organizer.brand}. It stays private until they submit it again.</>
+            ),
+          );
+        }}
+      >
+        {sendBack?.kind === "edit" ? (
+          <p>The waiting edit is dropped. The approved version stays public, exactly as it is now, and the organizer can submit a new edit.</p>
+        ) : (
+          <p>The package stays private. The organizer sees your note and can fix it and submit it again.</p>
+        )}
+      </ReasonDialog>
+    </>
+  );
+}
+
+function ListingCard({
+  row,
+  next,
+  error,
+  onApprove,
+  onSendBack,
+}: {
+  row: ListingRow;
+  next: boolean;
+  error: string | null;
+  onApprove: () => void;
+  onSendBack: () => void;
+}) {
+  const { pkg, organizer, organizerUser, kind } = row;
+  const shown = kind === "edit" && pkg.pendingEdit ? pkg.pendingEdit : pkg.content;
+  const id = `ls-${pkg.id}`;
+  const approvable = canApprove(row);
+  const v = VERIFICATION[organizer.verification];
+  return (
+    <li aria-labelledby={id} className={cx("rounded-lg border bg-card shadow-paper", next ? "border-sun/40 shadow-lift" : "border-line")}>
+      <div className="p-4 sm:p-5">
+        {next ? <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-sun-ink">Next up</p> : null}
+        {kind === "new" ? (
+          <Chip tone="info" icon="package">
+            New package
+          </Chip>
+        ) : (
+          <Chip tone="warn" icon="clock">
+            Edit to a live trip
+          </Chip>
+        )}
+        <h2 id={id} className="mt-2 text-xl font-bold leading-snug [overflow-wrap:anywhere]">
+          {shown.name}
+        </h2>
+        <p className="mt-0.5 text-ink-2">
+          <span className="font-mono tabular">{formatDateRange(shown.startDate, shown.endDate)}</span> · {shown.destination}
+        </p>
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[0.9375rem]">
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            By <span className="font-semibold">{organizer.brand}</span>
+            <span className="text-ink-2"> · {organizerUser.name}</span>
+          </span>
+          <VerificationChip status={organizer.verification} />
+        </p>
+      </div>
+
+      <div className="border-t border-line p-4 sm:p-5">{kind === "new" ? <FullSummary c={pkg.content} /> : <Changes row={row} />}</div>
+
+      <div className="border-t border-line p-4 sm:p-5">
+        {error ? (
+          <div role="alert" className="mb-4">
+            <Notice tone="danger" icon="alert" title="Not approved">
+              {error}
+            </Notice>
+          </div>
+        ) : null}
+        <div className="flex flex-wrap items-start gap-2">
+          {approvable ? (
+            <Button variant={next ? "primary" : "secondary"} className="flex-1 sm:flex-none" onClick={onApprove} aria-describedby={`${id}-help`}>
+              <Icon name="check" size={18} />
+              {kind === "new" ? "Approve and publish" : "Approve edit"}
+              <span className="sr-only"> for {shown.name}</span>
+            </Button>
+          ) : (
+            <BlockedButton
+              variant="secondary"
+              className="flex-1 sm:flex-none"
+              reason={
+                <>
+                  {organizer.brand} is not verified yet{organizer.verification === "unverified" ? "" : ` (${v.label.toLowerCase()})`}.{" "}
+                  <Link href="/admin/organizers" className="font-semibold text-harbor-ink underline">
+                    Verify the organizer first
+                  </Link>
+                  .
+                </>
+              }
+            >
+              <Icon name="check" size={18} />
+              Approve and publish
+            </BlockedButton>
+          )}
+          <Button variant="quiet" className="flex-1 sm:flex-none" onClick={onSendBack} aria-haspopup="dialog">
+            Send back<span className="sr-only"> {shown.name}</span>
+          </Button>
+        </div>
+        {approvable ? (
+          <p id={`${id}-help`} className="mt-2 text-sm text-ink-3">
+            {kind === "new"
+              ? "Approving publishes it: travelers can find it and request to join right away."
+              : "Approving makes these changes public for new bookings. Existing bookings keep what they booked."}
+          </p>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/* ── A new package: every field, read-only ─────────────────────────────── */
+
+function FullSummary({ c }: { c: PackageContent }) {
+  const days = tripDays(c.startDate, c.endDate);
+  const hasDown = c.downPaymentPerSeat > 0 && c.downPaymentPerSeat < c.pricePerSeat;
+  return (
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      <div className="space-y-6">
+        <Section title="Trip facts">
+          <Facts
+            items={[
+              ["Dates", <span key="d" className="font-mono font-medium tabular">{formatDateRange(c.startDate, c.endDate)}</span>],
+              ["Length", `${days} ${days === 1 ? "day" : "days"}`],
+              ["Destination", c.destination],
+              ["Meeting point", c.meetingPoint],
+              ["Price per joiner", <Money key="p" amount={c.pricePerSeat} />],
+              ["Total slots", <span key="s" className="font-mono tabular">{c.totalSlots}</span>],
+              ["Minimum joiners", c.minSlots ? <span key="m" className="font-mono tabular">{c.minSlots}</span> : "No minimum"],
+              ["Down payment", hasDown ? <Money key="dp" amount={c.downPaymentPerSeat} /> : "None, pay in full"],
+              ["Balance due", c.balanceDueDate ? <span key="b" className="font-mono tabular">{formatDate(c.balanceDueDate)}</span> : "—"],
+              ["Photos", c.photos.length ? `${c.photos.length}` : "None"],
+            ]}
+          />
+        </Section>
+        <div className="grid gap-6 sm:grid-cols-2">
+          <Section title="Inclusions">
+            <ItemList items={c.inclusions} empty="None listed" />
+          </Section>
+          <Section title="Exclusions">
+            <ItemList items={c.exclusions} empty="None listed" />
+          </Section>
+        </div>
+        <Section title="Refund policy">
+          <p className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{c.refundPolicy || "—"}</p>
+        </Section>
+      </div>
+      <Section title={`Day by day · ${c.itinerary.length} ${c.itinerary.length === 1 ? "day" : "days"}`}>
+        <DayByDay c={c} headingLevel="h4" />
+      </Section>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function ItemList({ items, empty }: { items: string[]; empty: string }) {
+  if (items.length === 0) return <p className="text-ink-3">{empty}</p>;
+  return (
+    <ul className="space-y-1">
+      {items.map((x, i) => (
+        <li key={`${x}-${i}`} className="flex gap-2">
+          <span aria-hidden="true" className="mt-2.5 size-1.5 flex-none rounded-full bg-ink-3" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{x}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/* ── An edit: what changes, before over after ──────────────────────────── */
+
+export const FIELD_LABEL: Record<keyof PackageContent, string> = {
+  name: "Trip name",
+  destination: "Destination",
+  startDate: "Start date",
+  endDate: "End date",
+  meetingPoint: "Meeting point",
+  itinerary: "Day-by-day itinerary",
+  inclusions: "Inclusions",
+  exclusions: "Exclusions",
+  pricePerSeat: "Price per joiner",
+  totalSlots: "Total slots",
+  minSlots: "Minimum joiners",
+  downPaymentPerSeat: "Down payment per joiner",
+  balanceDueDate: "Balance due",
+  refundPolicy: "Refund policy",
+  photos: "Photos",
+};
+
+function Changes({ row }: { row: ListingRow }) {
+  const { changes, activeBookings, pkg } = row;
+  const money = changes.some((c) => c.field === "pricePerSeat" || c.field === "downPaymentPerSeat");
+  const dates = changes.some((c) => c.field === "startDate" || c.field === "endDate");
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-3">
+          What changes · <span className="font-mono tabular">{changes.length}</span> {changes.length === 1 ? "field" : "fields"}
+        </h3>
+        <Link href={`/trips/${pkg.id}`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-harbor">
+          See the live trip
+          <Icon name="arrow-right" size={16} />
+        </Link>
+      </div>
+      {money ? (
+        <Notice tone="info" icon="wallet" title={priceKeepLine(activeBookings)} className="mb-4">
+          Every booking keeps the price and down payment it was made at.
+        </Notice>
+      ) : null}
+      {dates ? (
+        <Notice tone="warn" icon="calendar" title={datesLine(activeBookings)} className="mb-4">
+          On approval, each of them is asked to accept the new dates or cancel with a full refund of what they paid.
+        </Notice>
+      ) : null}
+      {changes.length === 0 ? (
+        <p className="text-ink-3">No field differs from the live version.</p>
+      ) : (
+        <ul className="divide-y divide-line rounded-md border border-line">
+          {changes.map((ch) => (
+            <ChangeRow key={ch.field} ch={ch} />
+          ))}
+        </ul>
+      )}
+      <p className="mt-3 text-sm text-ink-3">While you decide, travelers keep seeing the approved version.</p>
+    </>
+  );
+}
+
+function datesLine(n: number): string {
+  if (n === 0) return "The dates change. No one has booked yet.";
+  return n === 1 ? "The dates change for 1 existing booking." : `The dates change for ${n} existing bookings.`;
+}
+
+export function priceKeepLine(n: number): string {
+  if (n === 0) return "No existing bookings are affected; only new bookings use the new price.";
+  return n === 1
+    ? "1 existing booking keeps its original price; only new bookings use the new price."
+    : `${n} existing bookings keep their original price; only new bookings use the new price.`;
+}
+
+export function ChangeRow({ ch }: { ch: FieldChange }) {
+  return (
+    <li className="p-3.5 sm:grid sm:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)] sm:gap-4">
+      <p className="font-semibold">{FIELD_LABEL[ch.field]}</p>
+      <div className="mt-2 sm:mt-0">
+        <p className="text-xs font-semibold uppercase tracking-wide text-ink-3">Now (public)</p>
+        <div className="mt-0.5 text-ink-2">
+          <FieldValue field={ch.field} value={ch.before} />
+        </div>
+      </div>
+      <div className="mt-3 border-t border-dashed border-line-2 pt-3 sm:mt-0 sm:border-0 sm:pt-0">
+        <p className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-harbor-ink">
+          <Icon name="arrow-right" size={14} />
+          After approval
+        </p>
+        <div className="mt-0.5 font-semibold text-ink">
+          <FieldValue field={ch.field} value={ch.after} />
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function FieldValue({ field, value }: { field: keyof PackageContent; value: PackageContent[keyof PackageContent] }) {
+  switch (field) {
+    case "pricePerSeat":
+    case "downPaymentPerSeat":
+      return <span className="font-mono tabular">{formatPeso(value as number)}</span>;
+    case "totalSlots":
+      return <span className="font-mono tabular">{value as number}</span>;
+    case "minSlots":
+      return value ? <span className="font-mono tabular">{value as number}</span> : <span>No minimum</span>;
+    case "startDate":
+    case "endDate":
+    case "balanceDueDate":
+      return <span className="font-mono tabular">{value ? formatDate(value as string) : "—"}</span>;
+    case "itinerary": {
+      const days = value as PackageContent["itinerary"];
+      return (
+        <ol className="space-y-1">
+          {days.map((d, i) => (
+            <li key={i} className="[overflow-wrap:anywhere]">
+              <span className="font-mono text-sm tabular">Day {i + 1}:</span> {d.title}
+              {d.details ? <span className="block text-sm font-normal text-ink-2">{d.details}</span> : null}
+            </li>
+          ))}
+        </ol>
+      );
+    }
+    case "inclusions":
+    case "exclusions":
+      return <ItemList items={value as string[]} empty="None" />;
+    case "photos":
+      return <span>{(value as string[]).length ? `${(value as string[]).length} photos` : "None"}</span>;
+    default:
+      return <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{(value as string) || "—"}</span>;
+  }
+}

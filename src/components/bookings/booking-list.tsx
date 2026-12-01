@@ -1,0 +1,192 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { bookingTab, currentUser, travelerBookings, useDb, type BookingTab, type BookingView } from "@/lib/db/repo";
+import { formatDateRange } from "@/lib/format";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Chip, StatusChip } from "@/components/ui/chip";
+import { Countdown } from "@/components/ui/countdown";
+import { cx } from "@/components/ui/cx";
+import { Icon, type IconName } from "@/components/ui/icon";
+import { EmptyState, Loading, Skeleton } from "@/components/ui/surface";
+import { Tabs } from "@/components/ui/tabs";
+import { splitDestination } from "@/components/trips/trip-meta";
+import { SignInGate } from "@/components/account/session";
+import { JourneyMeter, journeyOf } from "./booking-progress";
+
+const TABS: { id: BookingTab; title: string }[] = [
+  { id: "pending", title: "Pending" },
+  { id: "upcoming", title: "Upcoming" },
+  { id: "past", title: "Past" },
+  { id: "cancelled", title: "Cancelled" },
+];
+
+const EMPTY: Record<BookingTab, { icon: IconName; title: string; body: string }> = {
+  pending: {
+    icon: "ticket",
+    title: "No requests in progress",
+    body: "A request waits here while the organizer answers and while you pay. Your slots are held for 24 hours at each step.",
+  },
+  upcoming: {
+    icon: "calendar",
+    title: "No confirmed trips yet",
+    body: "A booking moves here once the organizer verifies your first payment.",
+  },
+  past: { icon: "flag", title: "No past trips yet", body: "Trips move here the day after they end." },
+  cancelled: {
+    icon: "ban",
+    title: "Nothing cancelled",
+    body: "Declined requests, expired holds and cancelled bookings show here, with the reason.",
+  },
+};
+
+function isTab(s: string | null): s is BookingTab {
+  return TABS.some((t) => t.id === s);
+}
+
+export function BookingList() {
+  const db = useDb();
+  const router = useRouter();
+  const params = useSearchParams();
+  const user = db ? currentUser(db) : null;
+  const all = db && user ? travelerBookings(db, user.id) : [];
+  const by = (t: BookingTab) => all.filter((v) => bookingTab(v.booking) === t);
+  const fromUrl = params.get("tab");
+  const firstWithRows = TABS.find((t) => by(t.id).length > 0)?.id ?? "pending";
+  const tab: BookingTab = isTab(fromUrl) ? fromUrl : firstWithRows;
+  const go = (t: string) => router.replace(`/bookings?tab=${t}`, { scroll: false });
+
+  return (
+    <>
+      <header className="mb-5">
+        <h1 className="text-3xl font-bold md:text-4xl">My bookings</h1>
+        <p className="mt-1 text-ink-2">Every request, what you owe, and who each one is waiting on.</p>
+      </header>
+      {!db ? (
+        <Loading label="Loading bookings">
+          <Skeleton className="mb-4 h-11 w-full max-w-md" />
+          <div className="space-y-3">
+            {Array.from({ length: 3 }, (_, i) => (
+              <Skeleton key={i} className="h-32 rounded-lg" />
+            ))}
+          </div>
+        </Loading>
+      ) : !user ? (
+        <SignInGate as="h2" title="Sign in to see your bookings" icon="ticket" next="/bookings">
+          Requests, payments and confirmed trips are kept with your account.
+        </SignInGate>
+      ) : user.role !== "traveler" ? (
+        <EmptyState as="h2" icon="user" title="Bookings are for travelers">
+          <p>You are signed in as an {user.role}. Switch to a traveler in the DEMO bar at the top to see bookings.</p>
+        </EmptyState>
+      ) : (
+        <Tabs
+          label="Bookings by status"
+          fill
+          value={tab}
+          onChange={go}
+          items={TABS.map((t) => {
+            const rows = by(t.id);
+            return {
+              id: t.id,
+              label: (
+                <span className="inline-flex flex-col items-center gap-0.5 text-[0.9375rem] sm:flex-row sm:gap-1.5 sm:text-base">
+                  {t.title}
+                  <span
+                    className={cx(
+                      "grid h-5 min-w-5 place-items-center rounded-full px-1 font-mono text-xs tabular",
+                      rows.length ? "bg-harbor-wash text-harbor-ink" : "bg-paper-2 text-ink-3",
+                    )}
+                  >
+                    {rows.length}
+                  </span>
+                </span>
+              ),
+              content:
+                rows.length === 0 ? (
+                  <EmptyState
+                    as="h2"
+                    icon={EMPTY[t.id].icon}
+                    title={EMPTY[t.id].title}
+                    action={
+                      t.id === "upcoming" && by("pending").length > 0 ? (
+                        <Button variant="secondary" onClick={() => go("pending")}>
+                          See {by("pending").length} pending
+                        </Button>
+                      ) : (
+                        <ButtonLink href="/trips" variant={t.id === "pending" || t.id === "upcoming" ? "primary" : "secondary"}>
+                          Find a trip
+                        </ButtonLink>
+                      )
+                    }
+                  >
+                    <p>{EMPTY[t.id].body}</p>
+                  </EmptyState>
+                ) : (
+                  <ul className="grid gap-3 xl:grid-cols-2">{/* two per row from 1280px, like the organizer queues */}
+                    {rows.map((v) => (
+                      <li key={v.booking.id}>
+                        <BookingRow v={v} />
+                      </li>
+                    ))}
+                  </ul>
+                ),
+            };
+          })}
+        />
+      )}
+    </>
+  );
+}
+
+function BookingRow({ v }: { v: BookingView }) {
+  const { booking: b, trip } = v;
+  const { place } = splitDestination(trip.c.destination);
+  const j = journeyOf(v);
+  const a = v.nextAction;
+  const yours = j.waitingOn === "you";
+  const terminal = ["declined", "expired", "cancelled"].includes(b.status);
+  const line = !terminal && yours && ["pay", "reupload", "pay_balance"].includes(a.kind) ? `Your turn: ${a.label}` : j.now;
+
+  return (
+    <article className="card-click h-full rounded-lg border border-line bg-card p-4 shadow-paper">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold leading-snug">
+            <Link href={`/bookings/${b.id}`} className="card-link no-underline">
+              {trip.c.name}
+            </Link>
+          </h3>
+          <p className="mt-0.5 text-sm text-ink-3">
+            {place} · <span className="font-mono tabular">{formatDateRange(trip.c.startDate, trip.c.endDate)}</span> · {b.seats}{" "}
+            {b.seats === 1 ? "joiner" : "joiners"}
+          </p>
+        </div>
+        <Icon name="chevron-right" size={20} className="mt-0.5 text-ink-3" />
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <StatusChip kind="booking" status={b.status} />
+        <StatusChip kind="payment" status={b.paymentStatus} refund={v.openRefund} />
+        {v.overdue ? (
+          <Chip tone="danger" icon="alert">
+            Overdue
+          </Chip>
+        ) : null}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2.5">
+        <JourneyMeter journey={j} />
+        <p className={cx("min-w-0 flex-1 basis-[14rem] text-sm", yours ? "font-semibold text-ink" : "text-ink-2")}>
+          {yours ? <Icon name="arrow-right" size={15} className="mr-1 inline align-[-2px] text-sun-ink" /> : null}
+          {line}
+          {a.deadline && (a.kind === "pay" || a.kind === "reupload" || a.kind === "wait_organizer") ? (
+            <span className="font-normal text-ink-3">
+              {" "}
+              · <Countdown to={a.deadline} showAbsolute={false} />
+            </span>
+          ) : null}
+        </p>
+      </div>
+    </article>
+  );
+}

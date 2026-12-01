@@ -1,0 +1,282 @@
+import { tripDays } from "../format";
+import {
+  bookingBalance,
+  bookingDown,
+  bookingTotal,
+  graceEndsAt,
+  isOverdue,
+  nextRequiredPayment,
+  minimumStatus,
+  nowOf,
+  slotsLeft,
+  verifiedPaid,
+  canOrganizerCancelOverdue,
+} from "./rules";
+import type { Booking, DateChange, DbState, Organizer, Package, Payment, Refund, RefundStatus, Review, User } from "./types";
+
+export function currentUser(s: DbState): User | null {
+  return s.users.find((u) => u.id === s.sessionUserId) ?? null;
+}
+
+export interface TripView {
+  pkg: Package;
+  c: Package["content"];
+  organizer: Organizer;
+  organizerUser: User;
+  slotsLeft: number;
+  isFull: boolean;
+  days: number;
+  pricePerDay: number;
+  rating: number | null;
+  reviewCount: number;
+  /** An edit is waiting for admin; the public version is unchanged. */
+  hasPendingEdit: boolean;
+  /** Fewest joiners needed for the trip to go ahead, or null if there is none. */
+  minSlots: number | null;
+  /** Joiners holding slots right now. */
+  joined: number;
+  /** True when there is no minimum, or the minimum is met. */
+  minReached: boolean;
+  /** How many more joiners are needed to reach the minimum. */
+  needed: number;
+}
+
+export function tripView(s: DbState, packageId: string): TripView | null {
+  const pkg = s.packages.find((p) => p.id === packageId);
+  if (!pkg) return null;
+  const organizer = s.organizers.find((o) => o.userId === pkg.organizerId);
+  const organizerUser = s.users.find((u) => u.id === pkg.organizerId);
+  if (!organizer || !organizerUser) return null;
+  const c = pkg.content;
+  const left = slotsLeft(pkg, s.bookings);
+  const days = tripDays(c.startDate, c.endDate);
+  const { rating, count } = organizerRating(s, pkg.organizerId);
+  const min = minimumStatus(pkg, s.bookings);
+  return {
+    pkg,
+    c,
+    organizer,
+    organizerUser,
+    slotsLeft: left,
+    isFull: left === 0,
+    days,
+    pricePerDay: Math.round(c.pricePerSeat / days),
+    rating,
+    reviewCount: count,
+    hasPendingEdit: pkg.pendingEdit !== null,
+    minSlots: min.min,
+    joined: min.taken,
+    minReached: min.reached,
+    needed: min.needed,
+  };
+}
+
+export function organizerRating(s: DbState, organizerId: string): { rating: number | null; count: number } {
+  const ids = new Set(s.packages.filter((p) => p.organizerId === organizerId).map((p) => p.id));
+  const rs: Review[] = s.reviews.filter((r) => ids.has(r.packageId));
+  if (rs.length === 0) return { rating: null, count: 0 };
+  return { rating: rs.reduce((n, r) => n + r.rating, 0) / rs.length, count: rs.length };
+}
+
+/** Published trips that have not started yet. */
+export function publishedTrips(s: DbState): TripView[] {
+  const now = nowOf(s);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(now);
+  return s.packages
+    .filter((p) => p.status === "published" && p.content.startDate > today)
+    .map((p) => tripView(s, p.id))
+    .filter((v): v is TripView => v !== null)
+    .sort((a, b) => a.c.startDate.localeCompare(b.c.startDate));
+}
+
+export type NextActionKind =
+  | "wait_organizer"
+  | "pay"
+  | "reupload"
+  | "wait_verify"
+  | "pay_balance"
+  | "ready"
+  | "review"
+  | "reviewed"
+  | "refund_pending"
+  | "respond_dates"
+  | "find_trip";
+
+export interface NextAction {
+  kind: NextActionKind;
+  /** Who has to act: the traveler, the organizer, or nobody. */
+  waitingOn: "traveler" | "organizer" | "none";
+  label: string;
+  detail: string;
+  href?: string;
+  deadline?: string;
+}
+
+export interface BookingView {
+  booking: Booking;
+  trip: TripView;
+  payments: Payment[];
+  refunds: Refund[];
+  /** The organizer moved the trip dates; set once, with its status. */
+  dateChange: DateChange | null;
+  /** Status of the refund that is still open (requested, or approved and not yet sent), else null. */
+  openRefund: RefundStatus | null;
+  total: number;
+  down: number;
+  balance: number;
+  paid: number;
+  remaining: number;
+  overdue: boolean;
+  /** Organizer may cancel this overdue booking now (after the 3-day grace). */
+  graceEndsAt: string | null;
+  organizerMayCancelOverdue: boolean;
+  nextRequired: { kind: "full" | "down" | "balance"; amount: number } | null;
+  nextAction: NextAction;
+  canTravelerCancel: boolean;
+  reviewed: boolean;
+}
+
+export function bookingView(s: DbState, bookingId: string): BookingView | null {
+  const booking = s.bookings.find((b) => b.id === bookingId);
+  if (!booking) return null;
+  const trip = tripView(s, booking.packageId);
+  if (!trip) return null;
+  const now = nowOf(s);
+  const payments = s.payments
+    .filter((p) => p.bookingId === booking.id)
+    .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+  const refunds = s.refunds.filter((r) => r.bookingId === booking.id);
+  const total = bookingTotal(booking);
+  const paid = verifiedPaid(payments, booking.id);
+  const overdue = isOverdue(booking, payments, now);
+  const hasOpenRefund = refunds.some((r) => r.status === "requested" || r.status === "approved");
+  const dateOpen = booking.dateChange?.status === "open" && (booking.status === "pending" || booking.status === "awaiting_payment" || booking.status === "confirmed");
+  const nextRequired = hasOpenRefund || dateOpen ? null : nextRequiredPayment(booking, payments);
+  const reviewed = s.reviews.some((r) => r.bookingId === booking.id);
+
+  const hasSubmitted = payments.some((p) => p.status === "submitted");
+  const canTravelerCancel =
+    (booking.status === "pending" || booking.status === "awaiting_payment") && !hasSubmitted && paid === 0;
+
+  const base = `/bookings/${booking.id}`;
+  const openRefund = refunds.some((r) => r.status === "requested" || r.status === "approved");
+
+  let nextAction: NextAction;
+  if (dateOpen && !openRefund) {
+    nextAction = {
+      kind: "respond_dates",
+      waitingOn: "traveler",
+      label: "The trip dates changed",
+      detail: "Accept the new dates, or cancel for a full refund.",
+      href: base,
+    };
+  } else if (openRefund) {
+    nextAction = {
+      kind: "refund_pending",
+      waitingOn: "organizer",
+      label: "Refund request sent",
+      detail: "The organizer will approve or reject it. You will be notified.",
+      href: `${base}/cancel`,
+    };
+  } else
+  switch (booking.status) {
+    case "pending":
+      nextAction = {
+        kind: "wait_organizer",
+        waitingOn: "organizer",
+        label: "Waiting for the organizer",
+        detail: "Your slots are held. The organizer has 24 hours to answer.",
+        deadline: booking.holdExpiresAt ?? undefined,
+      };
+      break;
+    case "awaiting_payment":
+      if (hasSubmitted) {
+        nextAction = {
+          kind: "wait_verify",
+          waitingOn: "organizer",
+          label: "Receipt is being checked",
+          detail: "The organizer will verify your payment. Your slots stay held.",
+        };
+      } else if (booking.paymentStatus === "receipt_rejected") {
+        nextAction = {
+          kind: "reupload",
+          waitingOn: "traveler",
+          label: "Upload a new receipt",
+          detail: "Your last receipt was rejected. Upload a corrected one before your hold ends.",
+          href: `${base}/pay`,
+          deadline: booking.holdExpiresAt ?? undefined,
+        };
+      } else {
+        nextAction = {
+          kind: "pay",
+          waitingOn: "traveler",
+          label: "Pay and upload your receipt",
+          detail: "Send the amount to the organizer, then upload the receipt.",
+          href: `${base}/pay`,
+          deadline: booking.holdExpiresAt ?? undefined,
+        };
+      }
+      break;
+    case "confirmed":
+      if (hasSubmitted) {
+        nextAction = { kind: "wait_verify", waitingOn: "organizer", label: "Receipt is being checked", detail: "The organizer will verify your payment." };
+      } else if (nextRequired?.kind === "balance") {
+        nextAction = {
+          kind: "pay_balance",
+          waitingOn: "traveler",
+          label: overdue ? "Balance is overdue" : "Pay your balance",
+          detail: overdue ? "Pay now and upload the receipt." : "Pay the balance by the due date.",
+          href: `${base}/pay`,
+          deadline: `${booking.balanceDueDate}T23:59:59+08:00`,
+        };
+      } else {
+        nextAction = { kind: "ready", waitingOn: "none", label: "You're set", detail: "See the group page for announcements and the itinerary.", href: `${base}/group` };
+      }
+      break;
+    case "completed":
+      nextAction = reviewed
+        ? { kind: "reviewed", waitingOn: "none", label: "Thanks for your review", detail: "" }
+        : { kind: "review", waitingOn: "traveler", label: "Review this trip", detail: "Tell future joiners how it went.", href: `${base}/review` };
+      break;
+    default:
+      nextAction = { kind: "find_trip", waitingOn: "none", label: "Find another trip", detail: "", href: "/trips" };
+  }
+
+  return {
+    booking,
+    trip,
+    payments,
+    refunds,
+    dateChange: booking.dateChange ?? null,
+    openRefund: refunds.find((r) => r.status === "requested" || r.status === "approved")?.status ?? null,
+    total,
+    down: bookingDown(booking),
+    balance: bookingBalance(booking),
+    paid,
+    remaining: Math.max(0, total - paid),
+    overdue,
+    graceEndsAt: overdue ? graceEndsAt(booking).toISOString() : null,
+    organizerMayCancelOverdue: canOrganizerCancelOverdue(booking, payments, now),
+    nextRequired,
+    nextAction,
+    canTravelerCancel,
+    reviewed,
+  };
+}
+
+export type BookingTab = "pending" | "upcoming" | "past" | "cancelled";
+
+export function bookingTab(b: Booking): BookingTab {
+  if (b.status === "pending" || b.status === "awaiting_payment") return "pending";
+  if (b.status === "confirmed") return "upcoming";
+  if (b.status === "completed") return "past";
+  return "cancelled"; // cancelled, declined, expired
+}
+
+export function travelerBookings(s: DbState, userId: string): BookingView[] {
+  return s.bookings
+    .filter((b) => b.travelerId === userId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((b) => bookingView(s, b.id))
+    .filter((v): v is BookingView => v !== null);
+}

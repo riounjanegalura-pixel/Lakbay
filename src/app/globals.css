@@ -1,0 +1,1362 @@
+@import "tailwindcss";
+/* Shell (top bar, collapsible rail) and landing styles. */
+@import "./shell.css";
+
+/* The signed-in rail when it shows labels (html[data-rail], set before paint by shell-boot.ts). */
+@custom-variant rail-open (&:where(html[data-rail="expanded"] *));
+
+/*
+ * Lakbay tokens: "printed itinerary".
+ * Warm paper, harbor-blue ink, one jeepney-orange accent. Light theme only.
+ * Every color is a token; components read tokens, never raw values.
+ */
+@theme {
+  /* Paper and ink */
+  --color-paper: oklch(0.972 0.012 85);
+  --color-paper-2: oklch(0.94 0.018 82);
+  --color-card: oklch(0.99 0.006 85);
+  --color-ink: oklch(0.24 0.025 230);
+  --color-ink-2: oklch(0.4 0.025 230);
+  --color-ink-3: oklch(0.47 0.022 230);
+  /* Rules: line = hairlines, line-2 = dividers, line-3 = control borders (3:1 on card) */
+  --color-line: oklch(0.87 0.015 80);
+  --color-line-2: oklch(0.79 0.02 78);
+  --color-line-3: oklch(0.62 0.02 78);
+
+  /* Harbor blue: brand ink, links, focus, information */
+  --color-harbor: oklch(0.36 0.07 228);
+  --color-harbor-ink: oklch(0.3 0.06 228);
+  --color-harbor-wash: oklch(0.93 0.022 225);
+
+  /* Jeepney orange: the 10%. Only the one positive next step per screen, and "your turn".
+     Pushed to the edge of the sRGB gamut so it pops: white on sun 4.7:1, sun on paper 4.4:1. */
+  --color-sun: oklch(0.575 0.175 41);
+  --color-sun-ink: oklch(0.48 0.15 40);
+  --color-sun-wash: oklch(0.945 0.04 55);
+
+  /* State tones (always paired with an icon and a word) */
+  --color-ok: oklch(0.42 0.09 155);
+  --color-ok-wash: oklch(0.94 0.035 155);
+  --color-warn: oklch(0.45 0.09 70);
+  --color-warn-wash: oklch(0.95 0.05 85);
+  --color-danger: oklch(0.47 0.15 27);
+  --color-danger-wash: oklch(0.95 0.03 25);
+
+  /* Type */
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  /* Fixed rem scale, ratio about 1.2 (product UI) */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.35;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.45;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 1.2;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 1.12;
+  --text-4xl: 2.625rem;
+  --text-4xl--line-height: 1.05;
+  --text-5xl: 3.5rem;
+  --text-5xl--line-height: 1;
+
+  /* Corners: paper is cut, not pillowed */
+  --radius-sm: 0.3125rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+
+  /* Depth: offset + soft blur, ink-tinted */
+  --shadow-paper: 0 1px 1px oklch(0.24 0.025 230 / 0.05), 0 2px 6px -2px oklch(0.24 0.025 230 / 0.08);
+  --shadow-lift: 0 2px 4px oklch(0.24 0.025 230 / 0.06), 0 12px 28px -8px oklch(0.24 0.025 230 / 0.18);
+
+  /* Motion (emil-design-eng) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+:root {
+  --target-size: 24px;
+  --tabbar-h: 4rem;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  color-scheme: light;
+  accent-color: var(--color-harbor);
+  /* Focus ring: harbor-ink, 2px, offset 2px. 12.4:1 on paper, 13.1:1 on card,
+     11.0:1 on harbor-wash. On the orange button it switches to ink (3.5:1 on sun). */
+  --focus-ring: var(--color-harbor-ink);
+}
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+/* Focus not obscured (WCAG 2.4.11): the browser scrolls a focused element clear
+   of the fixed phone tab bar and, on Book and Pay, of the sticky submit bar. */
+html {
+  scroll-padding-block-end: calc(var(--tabbar-h) + var(--safe-bottom) + 0.5rem);
+}
+html:has(.submit-bar) {
+  scroll-padding-block-end: calc(var(--tabbar-h) + var(--safe-bottom) + var(--submit-bar-h, 7rem) + 1rem);
+}
+@media (min-width: 48rem) {
+  html {
+    scroll-padding-block-end: 0;
+  }
+  html:has(.submit-bar) {
+    scroll-padding-block-end: calc(var(--submit-bar-h, 7rem) + var(--safe-bottom) + 1.5rem);
+  }
+}
+@media (min-width: 64rem) {
+  html:has(.submit-bar) {
+    scroll-padding-block-end: 0;
+  }
+}
+
+/* ── Base (mobile-native baseline) ─────────────────────────────────────── */
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    background: var(--color-paper);
+    scrollbar-color: var(--color-line-2) var(--color-paper);
+  }
+  body {
+    min-height: 100dvh;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    font-synthesis-weight: none;
+    /* People type unbroken names, brands, emails, file names and meeting points. `anywhere` (not
+       `break-word`) breaks such a word only when it cannot fit, and also stops it from setting the
+       minimum width of a flex or grid item, which is what pushed rows past the screen edge. Money,
+       buttons, chips and tabs are nowrap and never break. */
+    overflow-wrap: anywhere;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    letter-spacing: -0.015em;
+    color: var(--color-ink);
+  }
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--color-harbor-wash);
+    color: var(--color-harbor-ink);
+  }
+  input,
+  textarea,
+  select {
+    font-size: 16px; /* never below 16px: iOS zooms otherwise */
+    caret-color: var(--color-harbor);
+  }
+  a,
+  button,
+  [role="button"],
+  summary,
+  label {
+    touch-action: manipulation;
+  }
+  button,
+  [role="button"],
+  [role="tab"] {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
+
+  /* One focus ring for everything, visible on paper, card and washes.
+     2px solid, 2px offset: the ring sits on the page background, never on the control. */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline-color: Highlight;
+    }
+  }
+
+  /* Numerals in data line up */
+  .tabular,
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Modal dialogs: native top layer, no page scroll underneath (Chrome guide) */
+  dialog {
+    color: var(--color-ink);
+  }
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: oklch(0.24 0.025 230 / 0.42);
+  }
+}
+
+/* ── Components that need real CSS (states, forced states for /styleguide) ── */
+@layer components {
+  .skip-link {
+    position: absolute;
+    left: 0.75rem;
+    top: 0.75rem;
+    z-index: 100;
+    padding: 0.625rem 1rem;
+    background: var(--color-ink);
+    color: var(--color-card);
+    border-radius: var(--radius-md);
+    font-weight: 600;
+    transform: translateY(-200%);
+  }
+  .skip-link:focus-visible {
+    transform: none;
+  }
+
+  /* Buttons */
+  .btn {
+    --btn-bg: var(--color-card);
+    --btn-fg: var(--color-ink);
+    --btn-border: var(--color-line-3);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-block-size: max(var(--target-size), 2.75rem);
+    padding: 0.5rem 1.125rem;
+    border: 1px solid var(--btn-border);
+    border-radius: var(--radius-md);
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    font-weight: 600;
+    font-size: 1rem;
+    line-height: 1.2;
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+      transform 140ms var(--ease-out),
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease;
+  }
+  .btn:active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+  .btn-primary {
+    --btn-bg: var(--color-sun);
+    --btn-fg: #fff;
+    --btn-border: var(--color-sun);
+    /* harbor-ink is 2.85:1 against sun; ink is 3.47:1 (and 15.1:1 on paper). */
+    --focus-ring: var(--color-ink);
+  }
+  .btn-secondary {
+    --btn-bg: var(--color-card);
+    --btn-fg: var(--color-harbor-ink);
+    --btn-border: var(--color-line-3);
+  }
+  .btn-quiet {
+    --btn-bg: transparent;
+    --btn-fg: var(--color-harbor);
+    --btn-border: transparent;
+  }
+  /* Destructive: never orange, never filled. Orange stays the one positive step. */
+  .btn-danger {
+    --btn-bg: var(--color-card);
+    --btn-fg: var(--color-danger);
+    --btn-border: var(--color-danger);
+  }
+  .btn-danger:active,
+  .btn[data-force="hover"].btn-danger {
+    --btn-bg: var(--color-danger-wash);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn-danger:hover:not(:disabled, [aria-disabled="true"]) {
+      --btn-bg: var(--color-danger-wash);
+    }
+  }
+  .btn-sm {
+    min-block-size: max(var(--target-size), 2.25rem);
+    padding: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+  }
+  .btn-block {
+    width: 100%;
+  }
+  .btn[data-force="hover"].btn-primary,
+  .btn-primary:active {
+    --btn-bg: var(--color-sun-ink);
+    --btn-border: var(--color-sun-ink);
+  }
+  .btn[data-force="hover"].btn-secondary,
+  .btn-secondary:active {
+    --btn-bg: var(--color-harbor-wash);
+    --btn-border: var(--color-harbor);
+  }
+  .btn[data-force="hover"].btn-quiet,
+  .btn-quiet:active {
+    --btn-bg: var(--color-harbor-wash);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled, [aria-disabled="true"]) {
+      --btn-bg: var(--color-sun-ink);
+      --btn-border: var(--color-sun-ink);
+    }
+    .btn-secondary:hover:not(:disabled, [aria-disabled="true"]) {
+      --btn-bg: var(--color-harbor-wash);
+      --btn-border: var(--color-harbor);
+    }
+    .btn-quiet:hover:not(:disabled, [aria-disabled="true"]) {
+      --btn-bg: var(--color-harbor-wash);
+    }
+  }
+  .btn[data-force="focus"] {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    --btn-bg: var(--color-paper-2);
+    --btn-fg: var(--color-ink-3);
+    --btn-border: var(--color-line-2);
+  }
+  .btn .spinner {
+    inline-size: 1em;
+    block-size: 1em;
+    border-radius: 999px;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    animation: spin 600ms linear infinite;
+  }
+
+  /* Fields */
+  .field-label {
+    display: block;
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: var(--color-ink);
+    margin-block-end: 0.375rem;
+  }
+  .control {
+    display: block;
+    inline-size: 100%;
+    min-block-size: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-line-3);
+    border-radius: var(--radius-md);
+    background: var(--color-card);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.4;
+    transition:
+      border-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+  .control::placeholder {
+    color: var(--color-ink-3);
+  }
+  /* Same ring as everything else (the old border shift + 22% halo was 1.2:1).
+     The border also darkens so the field itself reads as active. */
+  .control:focus-visible,
+  .control[data-force="focus"] {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    border-color: var(--color-harbor-ink);
+  }
+  @media (forced-colors: active) {
+    .control:focus-visible {
+      outline-color: Highlight;
+    }
+  }
+  /* A radio or checkbox inside a choice card: the whole card carries the ring. */
+  .choice:has(input:focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .choice input:focus-visible {
+    outline: none;
+  }
+  @media (forced-colors: active) {
+    .choice:has(input:focus-visible) {
+      outline-color: Highlight;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .control:hover:not(:disabled, :focus-visible) {
+      border-color: var(--color-ink-3);
+    }
+  }
+  .control[data-force="hover"] {
+    border-color: var(--color-ink-3);
+  }
+  .control:disabled {
+    background: var(--color-paper-2);
+    color: var(--color-ink-3);
+    border-color: var(--color-line-2);
+    cursor: not-allowed;
+  }
+  .control[aria-invalid="true"] {
+    border-color: var(--color-danger);
+  }
+  select.control {
+    appearance: none;
+    padding-inline-end: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2300445a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.625rem center;
+    background-size: 1.125rem;
+  }
+
+  /* Ticket: the photo-less trip visual. A printed stub with a perforated tear line. */
+  .ticket {
+    position: relative;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-paper);
+  }
+  .ticket-stub {
+    background: var(--color-harbor-wash);
+    color: var(--color-harbor-ink);
+    border-start-start-radius: calc(var(--radius-lg) - 1px);
+    border-start-end-radius: calc(var(--radius-lg) - 1px);
+  }
+  .ticket[data-full="true"] .ticket-stub {
+    background: var(--color-paper-2);
+    color: var(--color-ink-2);
+  }
+  .perforation {
+    position: relative;
+    block-size: 0;
+    border-block-start: 2px dashed var(--color-line-2);
+    margin-inline: 0.875rem;
+  }
+  .perforation::before,
+  .perforation::after {
+    content: "";
+    position: absolute;
+    inset-block-start: -0.6875rem;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    border-radius: 999px;
+    background: var(--color-paper);
+    border: 1px solid var(--color-line);
+  }
+  .perforation::before {
+    inset-inline-start: -1.5625rem;
+    clip-path: inset(0 0 0 50%);
+  }
+  .perforation::after {
+    inset-inline-end: -1.5625rem;
+    clip-path: inset(0 50% 0 0);
+  }
+
+  /* Whole-card click target, one link per card (Chrome card guide) */
+  .card-click {
+    position: relative;
+  }
+  .card-click a.card-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  .card-click a.card-link:focus-visible {
+    outline: none;
+  }
+  .card-click:has(a.card-link:focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .card-click :is(a:not(.card-link), button, input, select, label) {
+    position: relative;
+    z-index: 1;
+  }
+  .card-click {
+    transition:
+      box-shadow 200ms var(--ease-out),
+      transform 200ms var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .card-click:hover {
+      box-shadow: var(--shadow-lift);
+    }
+    .card-click:hover a.card-link {
+      text-decoration: underline;
+    }
+  }
+  .card-click:active {
+    transform: scale(0.995);
+  }
+
+  /* Skeleton */
+  .skeleton {
+    border-radius: var(--radius-sm);
+    background: linear-gradient(
+      90deg,
+      var(--color-paper-2) 0%,
+      oklch(0.965 0.012 82) 50%,
+      var(--color-paper-2) 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+
+  /* Native dialog as sheet (phone) and centered modal (wider) */
+  .sheet {
+    margin: auto auto 0;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    max-block-size: min(88dvh, 100%);
+    padding: 0;
+    border: 0;
+    border-start-start-radius: var(--radius-lg);
+    border-start-end-radius: var(--radius-lg);
+    background: var(--color-card);
+    box-shadow: var(--shadow-lift);
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      transform 320ms var(--ease-drawer),
+      opacity 200ms ease,
+      overlay 320ms,
+      display 320ms;
+    transition-behavior: allow-discrete;
+  }
+  .sheet:not([open]) {
+    transform: translateY(100%);
+  }
+  @starting-style {
+    .sheet[open] {
+      transform: translateY(100%);
+    }
+  }
+  .sheet::backdrop {
+    opacity: 1;
+    transition:
+      opacity 240ms ease,
+      overlay 240ms,
+      display 240ms;
+    transition-behavior: allow-discrete;
+  }
+  .sheet:not([open])::backdrop {
+    opacity: 0;
+  }
+  @starting-style {
+    .sheet[open]::backdrop {
+      opacity: 0;
+    }
+  }
+  @media (min-width: 40rem) {
+    .sheet {
+      margin: auto;
+      inline-size: min(34rem, calc(100% - 3rem));
+      max-block-size: min(80dvh, 46rem);
+      border-radius: var(--radius-lg);
+      transform: scale(1);
+      transition:
+        transform 220ms var(--ease-out),
+        opacity 200ms var(--ease-out),
+        overlay 220ms,
+        display 220ms;
+      transition-behavior: allow-discrete;
+    }
+    .sheet:not([open]) {
+      transform: scale(0.97);
+      opacity: 0;
+    }
+    @starting-style {
+      .sheet[open] {
+        transform: scale(0.97);
+        opacity: 0;
+      }
+    }
+  }
+  .sheet-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* Tabs: selected shown by shape (underline), not color alone */
+  .tab {
+    position: relative;
+    flex: none;
+    min-block-size: max(var(--target-size), 2.75rem);
+    padding: 0.5rem 0.875rem;
+    font-weight: 600;
+    color: var(--color-ink-3);
+    background: transparent;
+    border: 0;
+    transition: color 160ms ease;
+  }
+  .tab::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0.5rem;
+    inset-block-end: 0;
+    border-block-end: 3px solid transparent;
+    border-radius: 2px;
+    transition: border-color 160ms ease;
+  }
+  .tab[aria-selected="true"] {
+    color: var(--color-ink);
+  }
+  /* Selection is structure, so it is harbor, not the accent. */
+  .tab[aria-selected="true"]::after {
+    border-block-end-color: var(--color-harbor);
+  }
+  /* The tablist scrolls sideways, which clips anything outside it: ring inset. */
+  .tab:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--radius-sm);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .tab:hover {
+      color: var(--color-ink);
+    }
+  }
+
+  /* Navigation: current place shown by an orange bar plus weight */
+  .nav-item {
+    position: relative;
+    color: var(--color-ink-3);
+    text-decoration: none;
+    transition: color 160ms ease, background-color 160ms ease;
+  }
+  .nav-item[aria-current="page"],
+  .nav-item[data-current="true"] {
+    color: var(--color-harbor-ink);
+    font-weight: 700;
+  }
+  .nav-item::before {
+    content: "";
+    position: absolute;
+    border-radius: 999px;
+    background: transparent;
+    transition: background-color 160ms ease;
+  }
+  .nav-item[aria-current="page"]::before,
+  .nav-item[data-current="true"]::before {
+    background: var(--color-harbor);
+  }
+  @media (forced-colors: active) {
+    .nav-item[aria-current="page"]::before {
+      background: CanvasText;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .nav-item:hover {
+      color: var(--color-ink);
+    }
+  }
+}
+
+/* ── Compare: attribute rows, trips side by side ─────────────────────────
+ * Wide (container ≥ 48rem): a classic table, attribute column + one column per trip.
+ * Narrow: each attribute becomes a full-width label row with the trips' values
+ * side by side under it, so nothing is remembered and nothing scrolls sideways.
+ * Under 30rem with three trips, a pair picker chooses which two sit side by side.
+ * Display changes can strip table semantics in some engines, so the markup
+ * also carries explicit table roles.
+ */
+@layer components {
+  .cmp-wrap {
+    container: cmp / inline-size;
+  }
+  .cmp {
+    inline-size: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+  }
+  .cmp :is(th, td) {
+    text-align: start;
+    vertical-align: top;
+  }
+  .cmp thead :is(th, td) {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: var(--color-paper);
+    border-block-end: 2px solid var(--color-ink);
+    padding: 0.75rem 0.75rem 0.625rem;
+  }
+  .cmp tbody th[scope="row"] {
+    inline-size: 11rem;
+    padding: 0.875rem 0.75rem 0.875rem 0;
+    font-weight: 600;
+    color: var(--color-ink-2);
+    font-size: 0.875rem;
+  }
+  .cmp tbody td {
+    padding: 0.875rem 0.75rem;
+    border-inline-start: 1px solid var(--color-line);
+  }
+  .cmp tbody tr:not(.cmp-group) :is(th, td) {
+    border-block-end: 1px solid var(--color-line);
+  }
+  .cmp .cmp-group th {
+    padding: 1.75rem 0 0.5rem;
+    font-family: var(--font-display);
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: var(--color-ink);
+    border-block-end: 1px solid var(--color-line-2);
+  }
+  .cmp tfoot td {
+    padding: 1rem 0.75rem 0.25rem;
+  }
+  .cmp-pair {
+    display: none;
+  }
+
+  @container cmp (width < 48rem) {
+    .cmp,
+    .cmp :is(thead, tbody, tfoot) {
+      display: block;
+    }
+    .cmp thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: var(--color-paper);
+    }
+    .cmp tr {
+      display: grid;
+      grid-template-columns: repeat(var(--cmp-n), minmax(0, 1fr));
+    }
+    .cmp :is(thead, tfoot) .cmp-corner {
+      display: none;
+    }
+    .cmp thead :is(th, td) {
+      position: static;
+      padding: 0.625rem 0.5rem 0.5rem;
+    }
+    .cmp tbody th[scope="row"] {
+      grid-column: 1 / -1;
+      inline-size: auto;
+      padding: 0.875rem 0 0.25rem;
+      border-block-end: 0 !important;
+    }
+    .cmp tbody td {
+      padding: 0.25rem 0.5rem 0.875rem;
+    }
+    .cmp tbody td:first-of-type {
+      border-inline-start: 0;
+      padding-inline-start: 0;
+    }
+    .cmp thead th:first-of-type,
+    .cmp tfoot td:nth-child(2) {
+      padding-inline-start: 0;
+    }
+    .cmp .cmp-group th {
+      grid-column: 1 / -1;
+      padding-block-start: 1.5rem;
+    }
+    .cmp tfoot td {
+      padding: 1rem 0.5rem 0.25rem;
+    }
+  }
+  @container cmp (width < 30rem) {
+    .cmp-wrap[data-n="3"] .cmp-pair {
+      display: block;
+    }
+    .cmp-wrap[data-n="3"] .cmp {
+      --cmp-n: 2 !important;
+    }
+    .cmp-wrap[data-hide="0"] .cmp [data-col="0"],
+    .cmp-wrap[data-hide="1"] .cmp [data-col="1"],
+    .cmp-wrap[data-hide="2"] .cmp [data-col="2"] {
+      display: none;
+    }
+    /* After hiding, the first visible value cell loses its rule and inset. */
+    .cmp-wrap[data-hide="0"] .cmp tbody td[data-col="1"] {
+      border-inline-start: 0;
+      padding-inline-start: 0;
+    }
+    .cmp-wrap[data-hide="0"] .cmp thead th[data-col="1"],
+    .cmp-wrap[data-hide="0"] .cmp tfoot td[data-col="1"] {
+      padding-inline-start: 0;
+    }
+  }
+
+  /* Differences are a word and an icon, never color alone. */
+  .cmp-best {
+    display: flex;
+    inline-size: fit-content;
+    align-items: center;
+    gap: 0.25rem;
+    margin-block-start: 0.25rem;
+    padding: 0 0.375rem;
+    border: 1px solid oklch(0.42 0.09 155 / 0.3);
+    border-radius: var(--radius-sm);
+    background: var(--color-ok-wash);
+    color: var(--color-ok);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  /* Booking journey: five steps, the current one marked by shape and words. */
+  .journey-node {
+    display: grid;
+    place-items: center;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    border-radius: 999px;
+    border: 1.5px solid var(--color-line-3);
+    background: var(--color-card);
+    color: var(--color-ink-3);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .journey-step[data-state="done"] .journey-node {
+    background: var(--color-harbor);
+    border-color: var(--color-harbor);
+    color: var(--color-card);
+  }
+  .journey-step[data-state="current"] .journey-node {
+    background: var(--color-harbor-ink);
+    border-color: var(--color-harbor-ink);
+    color: var(--color-card);
+    box-shadow: 0 0 0 3px var(--color-paper), 0 0 0 5px var(--color-harbor-ink);
+  }
+  .journey-step[data-state="current"][data-yours="true"] .journey-node {
+    background: var(--color-sun);
+    border-color: var(--color-sun);
+    box-shadow: 0 0 0 3px var(--color-paper), 0 0 0 5px var(--color-sun);
+  }
+  .journey-step[data-state="ended"] .journey-node {
+    background: var(--color-danger-wash);
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+  }
+  .journey-step[data-state="ended"][data-end="neutral"] .journey-node {
+    background: var(--color-paper-2);
+    border-color: var(--color-ink-3);
+    color: var(--color-ink-2);
+  }
+  .journey-step[data-state="skipped"] .journey-node {
+    border-style: dashed;
+    color: var(--color-line-3);
+  }
+  .journey-step:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 0.875rem;
+    inset-inline-start: calc(50% + 1.125rem);
+    inset-inline-end: calc(-50% + 1.125rem);
+    border-block-start: 2px dashed var(--color-line-2);
+  }
+  .journey-step[data-state="done"]:not(:last-child)::after {
+    border-block-start-style: solid;
+    border-block-start-color: var(--color-harbor);
+  }
+  @media (forced-colors: active) {
+    .journey-step[data-state="current"] .journey-node {
+      outline: 3px solid CanvasText;
+      outline-offset: 2px;
+    }
+  }
+
+  /* Receipt drop target: a real file input under a styled label. */
+  .file-pick:has(input:focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  @media (forced-colors: active) {
+    .file-pick:has(input:focus-visible) {
+      outline-color: Highlight;
+    }
+  }
+
+  /* Submit bar (Book, Pay): the form's one action, sticky above the phone tab
+     bar, a resting row on desktop. A floating ticket card like trip detail's
+     request bar. It lifts only while stuck (scroll-state query, Chrome guide);
+     browsers without scroll-state queries keep the lift all the time. */
+  .submit-bar {
+    position: sticky;
+    inset-block-end: calc(var(--tabbar-h) + var(--safe-bottom) + 0.5rem);
+    z-index: 30;
+    container-type: inline-size;
+    container-name: submit-bar;
+  }
+  .submit-bar-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem 0.75rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-card);
+    box-shadow: var(--shadow-lift);
+    transition: box-shadow 200ms ease;
+  }
+  .submit-bar-figure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.5rem;
+    line-height: 1.3;
+  }
+  .submit-bar-note {
+    margin-inline-start: auto;
+  }
+  .submit-bar-inner > .btn {
+    inline-size: 100%;
+  }
+  @container submit-bar (inline-size >= 34rem) {
+    .submit-bar-inner {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.75rem 0.75rem 0.75rem 1rem;
+    }
+    .submit-bar-note {
+      margin-inline-start: 0;
+    }
+    .submit-bar-inner > .btn {
+      inline-size: auto;
+      padding-inline: 2rem;
+    }
+  }
+  @supports (container-type: scroll-state) {
+    .submit-bar {
+      container-type: scroll-state inline-size;
+    }
+    .submit-bar-inner {
+      box-shadow: var(--shadow-paper);
+    }
+    @container submit-bar scroll-state(stuck: bottom) {
+      .submit-bar-inner {
+        box-shadow: var(--shadow-lift);
+      }
+    }
+  }
+  @media (min-width: 48rem) {
+    .submit-bar {
+      inset-block-end: calc(1rem + var(--safe-bottom));
+    }
+  }
+  /* Phone, while typing in a text field (the software keyboard is up): the tab
+     bar steps aside so the field, the bar and the keyboard all fit. */
+  @media (max-width: 47.98rem) {
+    html:has(.submit-bar):has(:is(input:not([type="radio"], [type="checkbox"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="color"]), textarea):focus) .tab-bar {
+      display: none;
+    }
+    html:has(.submit-bar):has(:is(input:not([type="radio"], [type="checkbox"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="color"]), textarea):focus) .submit-bar {
+      inset-block-end: calc(0.5rem + var(--safe-bottom));
+    }
+  }
+  /* Desktop: the summary or ledger sits beside the form, so the bar is just the button. */
+  @media (min-width: 64rem) {
+    .submit-bar {
+      position: static;
+    }
+    .submit-bar-inner {
+      padding: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
+    .submit-bar-figure {
+      display: none;
+    }
+  }
+}
+
+/*
+ * Landing map (home hero). The frame's size comes from CSS alone, so the 3D
+ * scene fading in over the poster never shifts layout. The scene is decorative:
+ * no pointer events, and vertical pans always belong to the page.
+ */
+@layer components {
+  .hero-map {
+    position: relative;
+    inline-size: 100%;
+    aspect-ratio: 4 / 3;
+    max-block-size: 20rem;
+    overflow: clip;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-harbor-wash);
+    box-shadow: var(--shadow-paper);
+    contain: layout paint;
+  }
+  @media (min-width: 64rem) {
+    .hero-map {
+      max-block-size: none;
+    }
+  }
+  .hero-map-poster,
+  .hero-map-scene {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    pointer-events: none;
+    touch-action: pan-y;
+  }
+  /* Crossfade: the scene's first frame is the poster's exact pose, so this reads as one image. */
+  .hero-map-poster {
+    transition: opacity 400ms var(--ease-out);
+  }
+  .hero-map-scene {
+    opacity: 0;
+    transition: opacity 400ms var(--ease-out);
+  }
+  .hero-map[data-scene="live"] .hero-map-scene {
+    opacity: 1;
+  }
+  .hero-map[data-scene="live"] .hero-map-poster {
+    opacity: 0;
+  }
+  .hero-map-labels {
+    position: absolute;
+    inset: 0;
+  }
+  .hero-map-labels > span {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    font-family: var(--font-mono);
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--color-ink);
+    text-shadow:
+      0 0 2px var(--color-harbor-wash),
+      0 0 2px var(--color-harbor-wash),
+      0 0 4px var(--color-harbor-wash);
+  }
+
+  /*
+   * "How booking works" as a printed route: each step's rule draws and the
+   * step settles in as it scrolls into view. Native scroll-driven animations
+   * only, opted in under no-preference; everywhere else the steps are static.
+   * Nothing fades out on exit, so a step that has been seen stays readable.
+   */
+  .route-step {
+    position: relative;
+    padding-block-start: 0.75rem;
+  }
+  .route-step::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 0;
+    block-size: 2px;
+    background: var(--color-ink);
+    transform-origin: left center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports ((animation-timeline: view()) and (animation-range: entry)) {
+      .route-step {
+        --stagger: 0;
+        view-timeline: --route-step block;
+        /* Respect the scroll padding (the phone tab bar), so a step finishes as it clears the bar. */
+        view-timeline-inset: auto;
+        animation: route-step-in linear both;
+        animation-timeline: --route-step;
+        animation-range: entry calc(5% + var(--stagger) * 9%) entry calc(75% + var(--stagger) * 6%);
+      }
+      .route-step::before {
+        animation: route-rule-draw linear both;
+        animation-timeline: --route-step;
+        animation-range: entry 0% entry calc(65% + var(--stagger) * 7%);
+      }
+      /* All five in one row (from 80rem), the steps enter together: offset them so the route reads left to right. */
+      @media (min-width: 80rem) {
+        .route-step {
+          --stagger: var(--i, 0);
+        }
+      }
+    }
+  }
+}
+/*
+ * Page widths. The shell column (`.page-col`, content and footer) is 72rem
+ * and grows on wide screens so lists and grids use the room: 84rem from a
+ * 1536px viewport, 92rem from 1920px, 100rem from 2560px (browser zoom-out
+ * lands here too). Pages that are mostly reading or a form opt out with
+ * `.page-read` (72rem, centered), so lines and fields never run edge to edge.
+ */
+@layer components {
+  .page-col {
+    inline-size: 100%;
+    max-inline-size: 72rem;
+    margin-inline: auto;
+  }
+  @media (min-width: 96rem) {
+    .page-col {
+      max-inline-size: 84rem;
+    }
+  }
+  @media (min-width: 120rem) {
+    .page-col {
+      max-inline-size: 92rem;
+    }
+  }
+  @media (min-width: 160rem) {
+    .page-col {
+      max-inline-size: 100rem;
+    }
+  }
+  .page-read {
+    inline-size: 100%;
+    max-inline-size: 72rem;
+    margin-inline: auto;
+  }
+  /* The footer lines up with a reading page. A page Next keeps alive but hidden
+     (Activity, display: none) does not count. */
+  #main:has(> .page-col > .page-read:not([style*="display: none"])) > .app-footer {
+    max-inline-size: 72rem;
+  }
+
+  /*
+   * Trip cards: as many 17rem-minimum columns as fit (one on phones, two from
+   * about 600px of content, four in a 92rem column beside the filters).
+   */
+  .trip-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    gap: 1rem;
+  }
+  /*
+   * "Leaving soon" on home is one strip: the card count follows the column
+   * count so no row is left half empty. 1 col: 3 stacked (phones), 2 cols: 4,
+   * 3 cols: 3, 4 cols: 4. Skeletons follow the same rule, so nothing shifts.
+   */
+  .trip-strip-wrap {
+    container: trip-strip / inline-size;
+  }
+  .trip-strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  @container trip-strip (inline-size >= 35rem) {
+    .trip-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @container trip-strip (inline-size >= 53rem) {
+    .trip-strip {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @container trip-strip (inline-size >= 71rem) {
+    .trip-strip {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+}
+/* Unlayered so it wins over the items' own `flex` utility. */
+.trip-strip > :nth-child(n + 4) {
+  display: none;
+}
+@container trip-strip ((35rem <= inline-size < 53rem) or (inline-size >= 71rem)) {
+  .trip-strip > :nth-child(4) {
+    display: flex;
+  }
+}
+
+@keyframes route-step-in {
+  from {
+    opacity: 0;
+    translate: 0 0.75rem;
+  }
+}
+@keyframes route-rule-draw {
+  from {
+    scale: 0 1;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Reduced motion: fewer, gentler. Keep fades, drop movement. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+  .skeleton {
+    animation: none;
+  }
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+  .card-click:active {
+    transform: none;
+  }
+  .sheet,
+  .sheet:not([open]) {
+    transform: none !important;
+  }
+  .sheet:not([open]) {
+    opacity: 0;
+  }
+  @starting-style {
+    .sheet[open] {
+      transform: none;
+      opacity: 0;
+    }
+  }
+  .spinner {
+    animation-duration: 1.6s;
+  }
+}
+
+/*
+ * Admin data table (/admin/users), after the Chrome responsive-table guide:
+ * a real <table> with a sticky header from a 36rem container; narrower, each
+ * row becomes a card and every cell names its column (data-label), so phones
+ * keep the header relationship without sideways scrolling.
+ */
+@layer components {
+  .utable-wrap {
+    container: utable / inline-size;
+    border: 1px solid var(--color-line);
+    border-radius: 0.75rem;
+    background: var(--color-card);
+    box-shadow: var(--shadow-paper);
+  }
+  .utable {
+    inline-size: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .utable :is(th, td) {
+    text-align: start;
+    vertical-align: middle;
+    padding: 0.75rem 0.75rem;
+    border-block-end: 1px solid var(--color-line);
+  }
+  .utable tbody tr:last-child :is(th, td) {
+    border-block-end: 0;
+  }
+  .utable thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    background: var(--color-paper-2);
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-ink-2);
+    white-space: nowrap;
+  }
+  .utable thead th:first-child {
+    border-start-start-radius: 0.75rem;
+  }
+  .utable thead th:last-child {
+    border-start-end-radius: 0.75rem;
+  }
+  .utable tbody th {
+    font-weight: 600;
+    min-inline-size: 8rem;
+  }
+  .utable .chip-cell {
+    white-space: nowrap;
+  }
+  .utable .num {
+    text-align: end;
+  }
+
+  @container utable (width < 36rem) {
+    .utable,
+    .utable :is(thead, tbody, tr, th, td) {
+      display: block;
+    }
+    .utable thead {
+      display: none;
+    }
+    .utable tbody tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.625rem 1rem;
+      padding: 0.875rem 1rem;
+      border-block-end: 1px solid var(--color-line);
+    }
+    .utable tbody tr:last-child {
+      border-block-end: 0;
+    }
+    .utable tbody :is(th, td) {
+      padding: 0;
+      border: 0;
+    }
+    .utable tbody th {
+      grid-column: 1 / -1;
+    }
+    .utable tbody td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      margin-block-end: 0.125rem;
+      font-family: var(--font-sans);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--color-ink-3);
+    }
+    .utable .num {
+      text-align: start;
+    }
+  }
+}
+
+/*
+ * Layout stability: while a page shows its loading shape (a Loading region,
+ * role=status + aria-busy), the shell footer stays out of the layout. Otherwise
+ * it would sit in view under the short skeleton and be pushed down when the real
+ * content arrives, which counts as a layout shift. A box that appears shifts nothing.
+ */
+@layer components {
+  #main:has([role="status"][aria-busy="true"]) > .app-footer {
+    display: none;
+  }
+}

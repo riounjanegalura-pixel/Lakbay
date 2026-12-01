@@ -1,0 +1,212 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
+import { organizersForAdmin, repo, type OrganizerReviewRow } from "@/lib/db/repo";
+import { Button } from "@/components/ui/button";
+import { cx } from "@/components/ui/cx";
+import { Icon } from "@/components/ui/icon";
+import { EmptyState, Notice } from "@/components/ui/surface";
+import { Facts, PageHead, ReasonDialog, VerificationChip, errorText, useFlash } from "@/components/organizer/kit";
+import { AdminScreen, type AdminCtx } from "./admin-screen";
+
+/**
+ * Organizer verification. Waiting organizers first, one card each; the first
+ * is "Next up" with the screen's one orange Approve, the rest outlined.
+ * Send back is quiet and opens a sheet with a required note. Everyone else
+ * follows as a plain list with their status chip.
+ */
+export function AdminOrganizers() {
+  return <AdminScreen title="Organizers">{(ctx) => <Organizers ctx={ctx} />}</AdminScreen>;
+}
+
+function Organizers({ ctx }: { ctx: AdminCtx }) {
+  const { pending, others } = organizersForAdmin(ctx.db);
+  const flash = useFlash();
+  const [sendBack, setSendBack] = useState<OrganizerReviewRow | null>(null);
+  const [error, setError] = useState<{ id: string; text: string } | null>(null);
+  const order = { rejected: 0, unverified: 1, verified: 2, pending: 3 } as const;
+  const rest = [...others].sort((a, b) => order[a.organizer.verification] - order[b.organizer.verification] || a.organizer.brand.localeCompare(b.organizer.brand));
+
+  const approve = (r: OrganizerReviewRow) => {
+    setError(null);
+    try {
+      repo.reviewOrganizer({ adminId: ctx.user.id, organizerId: r.organizer.userId, approve: true });
+      flash.show(<>Verified {r.organizer.brand}. They can now submit packages for review, and they were notified.</>);
+    } catch (e) {
+      setError({ id: r.organizer.userId, text: errorText(e) });
+    }
+  };
+
+  return (
+    <>
+      <PageHead title="Organizers">Check each organizer&apos;s government ID and business permit before they can publish trips.</PageHead>
+      {flash.node}
+
+      <section aria-labelledby="ov-h">
+        <h2 id="ov-h" className="mb-3 text-xl font-bold">
+          Waiting for verification <span className="font-mono text-base font-semibold tabular text-ink-3">{pending.length}</span>
+        </h2>
+        {pending.length === 0 ? (
+          <EmptyState icon="shield" title="Nobody is waiting" as="h3">
+            <p>When an organizer uploads their documents, they appear here for you to check.</p>
+          </EmptyState>
+        ) : (
+          <>
+            <p className="mb-4 flex items-start gap-2 text-sm text-ink-3">
+              <Icon name="info" size={16} className="mt-0.5 flex-none" />
+              <span>This demo keeps only the file names organizers chose, not the files, so there is nothing to open. A real version would show the documents here.</span>
+            </p>
+            <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
+              {pending.map((r, i) => (
+                <PendingCard
+                  key={r.organizer.userId}
+                  row={r}
+                  first={i === 0}
+                  error={error?.id === r.organizer.userId ? error.text : null}
+                  onApprove={() => approve(r)}
+                  onSendBack={() => setSendBack(r)}
+                />
+              ))}
+            </ol>
+          </>
+        )}
+      </section>
+
+      <section aria-labelledby="oo-h" className="mt-10">
+        <h2 id="oo-h" className="mb-3 text-xl font-bold">
+          All other organizers <span className="font-mono text-base font-semibold tabular text-ink-3">{rest.length}</span>
+        </h2>
+        {rest.length === 0 ? (
+          <p className="text-ink-3">No other organizers.</p>
+        ) : (
+          <ul className="divide-y divide-line rounded-lg border border-line bg-card shadow-paper">
+            {rest.map((r) => (
+              <li key={r.organizer.userId} className="px-4 py-3.5 sm:px-5">
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+                  <div className="min-w-0">
+                    <p className="font-semibold [overflow-wrap:anywhere]">
+                      {r.organizer.verification === "verified" ? (
+                        <Link href={`/organizers/${r.organizer.userId}`} className="text-ink">
+                          {r.organizer.brand}
+                        </Link>
+                      ) : (
+                        r.organizer.brand
+                      )}
+                    </p>
+                    <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">
+                      {r.user.name} · {r.user.email}
+                    </p>
+                  </div>
+                  <VerificationChip status={r.organizer.verification} />
+                </div>
+                <p className="mt-1.5 text-sm text-ink-3">
+                  <span className="font-mono tabular">{r.packages}</span> {r.packages === 1 ? "package" : "packages"}
+                  {r.organizer.verification === "unverified" ? " · No documents uploaded yet" : null}
+                </p>
+                {r.organizer.verification === "rejected" && r.organizer.verificationNote ? (
+                  <p className="mt-1.5 text-sm text-ink-2">
+                    <span className="font-semibold text-ink">Note sent:</span> {r.organizer.verificationNote}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <ReasonDialog
+        open={sendBack !== null}
+        onClose={() => setSendBack(null)}
+        title="Send back the documents"
+        description={sendBack ? `${sendBack.organizer.brand} · ${sendBack.user.name}` : undefined}
+        label="What should they fix?"
+        hint="Required. The organizer sees it in Settings and gets a notification."
+        missingMessage="Tell the organizer what to fix."
+        confirmLabel="Send back"
+        confirmIcon="rotate"
+        onConfirm={(note) => {
+          if (!sendBack) return;
+          const r = sendBack;
+          repo.reviewOrganizer({ adminId: ctx.user.id, organizerId: r.organizer.userId, approve: false, note });
+          setSendBack(null);
+          flash.show(<>Sent {r.organizer.brand}&apos;s documents back with your note. They can upload new ones.</>);
+        }}
+      >
+        <p>Their status becomes &ldquo;Documents rejected&rdquo;. They keep their drafts but cannot publish until new documents are verified.</p>
+      </ReasonDialog>
+    </>
+  );
+}
+
+function PendingCard({
+  row,
+  first,
+  error,
+  onApprove,
+  onSendBack,
+}: {
+  row: OrganizerReviewRow;
+  first: boolean;
+  error: string | null;
+  onApprove: () => void;
+  onSendBack: () => void;
+}) {
+  const o = row.organizer;
+  const id = `org-${o.userId}`;
+  return (
+    <li aria-labelledby={id} className={cx("rounded-lg border bg-card p-4 shadow-paper sm:p-5", first ? "border-sun/40 shadow-lift" : "border-line")}>
+      {first ? <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-sun-ink">Next up</p> : null}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h3 id={id} className="min-w-0 text-lg font-bold leading-snug [overflow-wrap:anywhere]">
+          {o.brand}
+        </h3>
+        <VerificationChip status={o.verification} />
+      </div>
+      <p className="mt-0.5 text-ink-2 [overflow-wrap:anywhere]">
+        {row.user.name} · {row.user.email}
+      </p>
+
+      <Facts
+        className="mt-4 border-t border-line pt-3 sm:grid-cols-2!"
+        items={[
+          ["Government ID", <FileName key="id" name={o.idDocName} />],
+          ["Business permit (DTI or mayor's permit)", <FileName key="p" name={o.permitDocName} />],
+          ...(o.dotDocName ? ([["DOT accreditation (optional)", <FileName key="dot" name={o.dotDocName} />]] as [ReactNode, ReactNode][]) : []),
+        ]}
+      />
+      {o.bio ? <p className="mt-3 text-sm text-ink-2 [overflow-wrap:anywhere]">{o.bio}</p> : null}
+
+      {error ? (
+        <div role="alert" className="mt-4">
+          <Notice tone="danger" icon="alert" title="Not verified">
+            {error}
+          </Notice>
+        </div>
+      ) : null}
+
+      <div className="mt-4 flex gap-2">
+        <Button variant={first ? "primary" : "secondary"} className="flex-1 sm:flex-none" onClick={onApprove} aria-describedby={`${id}-help`}>
+          <Icon name="check" size={18} />
+          Approve<span className="sr-only"> {o.brand}</span>
+        </Button>
+        <Button variant="quiet" className="flex-1 sm:flex-none" onClick={onSendBack} aria-haspopup="dialog">
+          Send back<span className="sr-only"> {o.brand}</span>
+        </Button>
+      </div>
+      <p id={`${id}-help`} className="mt-2 text-sm text-ink-3">
+        Approving marks {o.brand} verified, so they can submit packages for your review.
+      </p>
+    </li>
+  );
+}
+
+function FileName({ name }: { name: string | null }) {
+  if (!name) return <span className="font-normal text-ink-3">Not uploaded</span>;
+  return (
+    <span className="inline-flex items-start gap-1.5 font-mono text-sm font-medium">
+      <Icon name="file" size={16} className="mt-0.5 flex-none text-ink-3" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+    </span>
+  );
+}

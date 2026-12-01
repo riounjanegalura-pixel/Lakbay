@@ -1,0 +1,769 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  bookingView,
+  currentUser,
+  repo,
+  reviewOf,
+  useDb,
+  type Review,
+  type BookingView,
+  type NextActionKind,
+  type PaymentKind,
+  type TimelineEvent,
+  type TimelineKind,
+} from "@/lib/db/repo";
+import { formatDate, formatDateTime, formatDateRange, formatPeso } from "@/lib/format";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
+import { errorText } from "@/components/organizer/kit";
+import { StatusChip, Chip, type Tone } from "@/components/ui/chip";
+import { Countdown } from "@/components/ui/countdown";
+import { cx } from "@/components/ui/cx";
+import { Icon, type IconName } from "@/components/ui/icon";
+import { Card, EmptyState, Loading, Money, Mono, Notice, Skeleton } from "@/components/ui/surface";
+import { Timeline, type TimelineItem } from "@/components/ui/timeline";
+import { splitDestination } from "@/components/trips/trip-meta";
+import { SignInGate } from "@/components/account/session";
+import { ReportAction } from "@/components/reports/report-dialog";
+import { ReviewQuote } from "@/components/ui/rating";
+import { BookingProgress, dateChangeOpen, journeyOf } from "./booking-progress";
+import { REFUND_STATUS, RefundChip } from "./refund-chip";
+
+const EVENT: Record<TimelineKind, { title: string; icon: IconName; tone: Tone }> = {
+  requested: { title: "Request sent", icon: "ticket", tone: "info" },
+  approved: { title: "Approved by the organizer", icon: "check", tone: "ok" },
+  declined: { title: "Declined by the organizer", icon: "x", tone: "danger" },
+  receipt_submitted: { title: "Receipt uploaded", icon: "upload", tone: "info" },
+  receipt_verified: { title: "Payment verified", icon: "check", tone: "ok" },
+  receipt_rejected: { title: "Receipt rejected", icon: "alert", tone: "danger" },
+  expired: { title: "Hold expired", icon: "hourglass", tone: "neutral" },
+  cancelled: { title: "Booking cancelled", icon: "ban", tone: "neutral" },
+  completed: { title: "Trip completed", icon: "flag", tone: "info" },
+  overdue: { title: "Balance overdue", icon: "alert", tone: "danger" },
+  refund_requested: { title: "Refund requested", icon: "refund", tone: "warn" },
+  refund_approved: { title: "Refund approved", icon: "refund", tone: "ok" },
+  refund_rejected: { title: "Refund declined", icon: "refund", tone: "danger" },
+  refund_recorded: { title: "Refund recorded", icon: "refund", tone: "ok" },
+  dates_changed: { title: "Trip dates changed", icon: "calendar", tone: "warn" },
+  dates_accepted: { title: "New dates accepted", icon: "check", tone: "ok" },
+  dates_declined: { title: "New dates declined", icon: "ban", tone: "neutral" },
+};
+
+const KIND_LABEL: Record<PaymentKind, string> = { full: "Full payment", down: "Down payment", balance: "Balance" };
+const REASON_PREFIX: Partial<Record<TimelineKind, string>> = {
+  declined: "Reason",
+  receipt_rejected: "Reason",
+  cancelled: "Reason",
+  refund_rejected: "Reason",
+};
+
+const CTA: Partial<Record<NextActionKind, string>> = {
+  pay: "Pay and upload the receipt",
+  reupload: "Upload a new receipt",
+  pay_balance: "Pay the balance",
+  review: "Review this trip",
+  ready: "Open the group page",
+  find_trip: "Find another trip",
+  respond_dates: "Answer the date change",
+};
+
+function actorLabel(actor: TimelineEvent["actor"], v: BookingView): string {
+  if (actor === "traveler") return "You";
+  if (actor === "organizer") return v.trip.organizer.brand;
+  if (actor === "admin") return "Lakbay admin";
+  return "Lakbay";
+}
+
+function expiredWhy(v: BookingView): string {
+  if (v.booking.reason) return v.booking.reason;
+  return v.booking.holdReason === "receipt_upload"
+    ? "No receipt was uploaded within 24 hours of approval, so the slots were released."
+    : "The organizer did not answer within 24 hours, so the slots were released.";
+}
+
+/** Why a cancelled booking ended, in the traveler's words, with the organizer's reason split out. */
+function cancelStory(v: BookingView): { title: string; reason: string | null; byOrganizer: boolean; label?: string } {
+  const reason = v.booking.reason ?? null;
+  const org = v.trip.organizer.brand;
+  const kind = v.booking.cancelKind;
+  if (kind === "departure") return { title: `${org} cancelled this departure`, reason, byOrganizer: true };
+  if (kind === "overdue") return { title: "Cancelled for an overdue balance", reason, byOrganizer: true };
+  if (kind === "dates")
+    return {
+      title: "This booking was cancelled",
+      reason:
+        v.paid > 0 || v.refunds.length
+          ? "You cancelled after the trip dates changed. A full refund was approved."
+          : "You cancelled after the trip dates changed. Nothing was paid, so there is nothing to refund.",
+      byOrganizer: false,
+      label: "What happened",
+    };
+  const recorded = v.refunds.find((r) => r.status === "recorded");
+  if (recorded) return { title: "Cancelled and refunded", reason: recorded.reason, byOrganizer: false, label: "Your refund request" };
+  const byOrganizer = [...v.booking.timeline].reverse().find((e) => e.kind === "cancelled")?.actor === "organizer";
+  return { title: "This booking was cancelled", reason, byOrganizer };
+}
+
+/** After a cancellation with money paid: where the refund stands. */
+function RefundOutcome({ v }: { v: BookingView }) {
+  const r = v.refunds[v.refunds.length - 1];
+  const org = v.trip.organizer.brand;
+  if (!r) return v.paid > 0 ? <p className="mt-2 text-ink-2">Money already paid goes through the refund steps.</p> : null;
+  const m = REFUND_STATUS[r.status];
+  return (
+    <div className="mt-3 rounded-md border border-line bg-card px-3.5 py-3">
+      <p className="flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <span className="text-ink-2">Refund </span>
+          <Money amount={r.amount} className="text-lg font-semibold" />
+          {r.amount < v.paid ? <span className="text-sm text-ink-3"> of {formatPeso(v.paid)} paid</span> : null}
+        </span>
+        <RefundChip status={r.status} />
+      </p>
+      <p className="mt-1 text-sm text-ink-2">
+        {r.status === "recorded" && r.recordedAt ? (
+          <>
+            {org} recorded it as sent on <span className="font-mono tabular">{formatDateTime(r.recordedAt)}</span>. It reaches you by GCash or bank transfer,
+            not through Lakbay.
+          </>
+        ) : r.status === "approved" ? (
+          `${org} will send it to you directly by GCash or bank transfer, then record it here.`
+        ) : (
+          m.detail
+        )}
+      </p>
+      {r.decisionNote && !v.booking.reason?.endsWith(r.decisionNote) ? <p className="mt-1 text-sm text-ink-2">Organizer&apos;s note: {r.decisionNote}</p> : null}
+    </div>
+  );
+}
+
+export function BookingDetail({ id }: { id: string }) {
+  const db = useDb();
+  if (!db) return <BookingDetailSkeleton />;
+  const v = bookingView(db, id);
+  const user = currentUser(db);
+
+  if (!v) {
+    return (
+      <>
+        <BackLink />
+        <EmptyState
+          as="h1"
+          icon="ticket"
+          title="Booking not found"
+          action={
+            <ButtonLink href="/bookings" variant="primary">
+              My bookings
+            </ButtonLink>
+          }
+        >
+          <p>The link may be wrong, or the sample data was reset.</p>
+        </EmptyState>
+      </>
+    );
+  }
+  if (!user) {
+    return (
+      <>
+        <BackLink />
+        <SignInGate title="Sign in to see this booking" icon="ticket">
+          Bookings belong to the traveler who made the request. Sign in with that account and you come straight back here.
+        </SignInGate>
+      </>
+    );
+  }
+  if (v.booking.travelerId !== user.id) {
+    return (
+      <>
+        <BackLink />
+        <EmptyState
+          as="h1"
+          icon="user"
+          title="This booking belongs to another account"
+          action={
+            <ButtonLink href="/bookings" variant="secondary">
+              My bookings
+            </ButtonLink>
+          }
+        >
+          <p>Only the traveler who made the request can see it here. Switch user in the demo controls to view it.</p>
+        </EmptyState>
+      </>
+    );
+  }
+
+  const { booking: b } = v;
+  const openRefund = v.refunds.find((r) => r.status === "requested" || r.status === "approved");
+  const lastRefund = v.refunds[v.refunds.length - 1];
+  const refundable = b.status === "confirmed" && v.paid > 0;
+  const inGroup = b.status === "confirmed" || b.status === "completed";
+  const review = v.reviewed ? reviewOf(db, b.id) : null;
+
+  return (
+    <>
+      <BackLink />
+      <BookingHeader v={v} />
+      <BookingProgress journey={journeyOf(v)} className="mt-4" />
+
+      <div className="mt-4 space-y-4">
+        {v.overdue ? (
+          <Notice tone="danger" icon="alert" title="Your balance is overdue">
+            <p>
+              The balance of <Money amount={v.remaining} /> was due on{" "}
+              <span className="font-mono tabular">{formatDate(b.balanceDueDate)}</span>. Pay it and upload the receipt.
+              {v.graceEndsAt ? (
+                <>
+                  {" "}
+                  After <span className="font-mono tabular">{formatDateTime(v.graceEndsAt)}</span> the organizer may cancel
+                  this booking. Money already paid would go through the refund steps.
+                </>
+              ) : null}
+            </p>
+          </Notice>
+        ) : null}
+        {b.status === "confirmed" && !openRefund && lastRefund?.status === "rejected" ? (
+          <Notice tone="danger" icon="refund" title={`${v.trip.organizer.brand} declined your refund request`}>
+            <p>
+              {lastRefund.decisionNote ? <>Organizer&apos;s reason: {lastRefund.decisionNote}. </> : null}Your booking stays confirmed. If you disagree, an
+              admin can review it.
+            </p>
+          </Notice>
+        ) : null}
+        <DateAnswer v={v} userId={user.id} />
+        {dateChangeOpen(v) && v.nextAction.kind === "respond_dates" ? null : <NextActionCard v={v} review={review} />}
+      </div>
+
+      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-12">
+        <section aria-labelledby="history">
+          <h2 id="history" className="mb-4 text-xl font-bold">
+            History
+          </h2>
+          <Timeline label="Booking history, oldest first" items={timelineItems(v)} />
+        </section>
+
+        <div className="space-y-10">
+          <Ledger v={v} />
+          <section aria-labelledby="travelers">
+            <h2 id="travelers" className="text-xl font-bold">
+              Travelers
+            </h2>
+            <ol className="mt-3 divide-y divide-line rounded-lg border border-line bg-card">
+              {b.travelerNames.map((name, i) => (
+                <li key={`${name}-${i}`} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Icon name="user" size={18} className="text-ink-3" />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+                  </span>
+                  {i === 0 ? <span className="flex-none text-sm text-ink-3">Booked by</span> : null}
+                </li>
+              ))}
+            </ol>
+          </section>
+          <section aria-labelledby="manage">
+              <h2 id="manage" className="text-xl font-bold">
+                Manage
+              </h2>
+              <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-card">
+                {inGroup && v.nextAction.kind !== "ready" ? (
+                  <ManageLink
+                    href={`/bookings/${b.id}/group`}
+                    icon="users"
+                    label="Group page"
+                    hint="Announcements, group chat and the day-by-day plan"
+                  />
+                ) : null}
+                {v.canTravelerCancel ? (
+                  <ManageLink
+                    href={`/bookings/${b.id}/cancel`}
+                    icon="ban"
+                    label="Cancel this request"
+                    hint={`Nothing is paid yet, so it cancels right away${b.seats > 1 ? `, for all ${b.seats} joiners` : ""}`}
+                  />
+                ) : null}
+                {refundable && !dateChangeOpen(v) ? (
+                  <ManageLink
+                    href={`/bookings/${b.id}/cancel`}
+                    icon="refund"
+                    label={openRefund ? "Refund request" : "Cancel and ask for a refund"}
+                    hint={openRefund ? "See where your request stands" : "The organizer decides, following the refund policy"}
+                  />
+                ) : null}
+                <li>
+                  <ReportAction target={{ bookingId: b.id }} variant="row" />
+                </li>
+              </ul>
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function BackLink() {
+  return (
+    <Link href="/bookings" className="mb-4 inline-flex min-h-11 items-center gap-1 font-semibold text-harbor no-underline hover:underline">
+      <Icon name="chevron-left" size={18} />
+      My bookings
+    </Link>
+  );
+}
+
+function BookingHeader({ v }: { v: BookingView }) {
+  const { booking: b, trip } = v;
+  const { place, region } = splitDestination(trip.c.destination);
+  return (
+    <div className="ticket">
+      <div className="ticket-stub flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-5 pb-5 pt-4 sm:px-6">
+        <p className="min-w-0 font-display text-3xl font-extrabold leading-none tracking-[-0.03em] [overflow-wrap:anywhere] sm:text-4xl">
+          {place}
+          {region ? <span className="mt-1 block font-sans text-base font-medium tracking-normal">{region}</span> : null}
+        </p>
+        <p className="font-mono text-sm font-semibold uppercase tabular">{formatDateRange(trip.c.startDate, trip.c.endDate)}</p>
+      </div>
+      <div className="perforation" aria-hidden="true" />
+      <div className="px-5 pb-5 pt-4 sm:px-6">
+        <h1 className="text-2xl font-bold leading-tight">
+          <Link href={`/trips/${trip.pkg.id}`} className="no-underline hover:underline pointer-coarse:inline-block pointer-coarse:min-h-11">
+            {trip.c.name}
+          </Link>
+        </h1>
+        <p className="mt-1 text-sm text-ink-3">
+          Booking <Mono className="text-ink-2">{b.id}</Mono> · {b.seats} {b.seats === 1 ? "joiner" : "joiners"} · {trip.organizer.brand}
+        </p>
+        <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-3 border-t border-line pt-4">
+          <div>
+            <dt className="mb-1 text-sm text-ink-3">Booking</dt>
+            <dd>
+              <StatusChip kind="booking" status={b.status} />
+            </dd>
+          </div>
+          <div>
+            <dt className="mb-1 text-sm text-ink-3">Payment</dt>
+            <dd className="flex flex-wrap gap-1.5">
+              <StatusChip kind="payment" status={b.paymentStatus} refund={v.openRefund} />
+              {v.overdue ? (
+                <Chip tone="danger" icon="alert">
+                  Overdue
+                </Chip>
+              ) : null}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The organizer moved the dates (admin approved). The traveler accepts (the one orange action)
+ * or cancels with a full refund through a confirm sheet. After answering, a result notice takes
+ * focus because the banner and its buttons are gone.
+ */
+function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<{ kind: "accepted" | "declined"; paid: number } | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const doneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
+  useEffect(() => {
+    if (done) doneRef.current?.focus();
+  }, [done]);
+
+  const b = v.booking;
+  const dc = v.dateChange;
+  const org = v.trip.organizer.brand;
+  const open = dateChangeOpen(v) && dc;
+
+  if (!open) {
+    if (!done) return null;
+    return (
+      <div ref={doneRef} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
+        {done.kind === "accepted" ? (
+          <Notice tone="ok" icon="check" title="You accepted the new dates">
+            Your booking stays as it is, now for {formatDateRange(v.trip.c.startDate, v.trip.c.endDate)}. {org} has been told.
+          </Notice>
+        ) : (
+          <Notice tone="ok" icon="check" title="Booking cancelled">
+            {done.paid > 0 ? `A full refund of ${formatPeso(done.paid)} is approved. ${org} sends it to you, then records it here.` : "Nothing was paid, so there is nothing to refund."}
+          </Notice>
+        )}
+      </div>
+    );
+  }
+
+  const answer = (accept: boolean) => {
+    setError(null);
+    const paid = v.paid;
+    try {
+      repo.respondToDateChange({ bookingId: b.id, travelerId: userId, accept });
+      setConfirming(false);
+      setDone({ kind: accept ? "accepted" : "declined", paid });
+    } catch (err) {
+      setConfirming(false);
+      setError(errorText(err));
+    }
+  };
+
+  const waitingReceipt = v.payments.some((p) => p.status === "submitted");
+  const joiners = b.seats > 1 ? ` for all ${b.seats} joiners` : "";
+
+  return (
+    <section aria-labelledby="dates-h" className="rounded-lg border border-sun/40 bg-card p-5 shadow-lift sm:p-6">
+      <div className="sm:flex sm:items-start sm:gap-4">
+        <span className="mb-3 grid size-10 flex-none place-items-center rounded-full bg-sun-wash text-sun-ink sm:mb-0">
+          <Icon name="calendar" size={20} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id="dates-h" className="text-xl font-bold leading-snug sm:text-2xl">
+            The trip dates changed
+          </h2>
+          <p className="mt-1 text-ink-2">
+            {org} moved this trip and an admin approved it. Accept the new dates to keep your booking, or cancel and get a full refund of what you paid.
+          </p>
+          <dl className="mt-4 grid gap-3 rounded-md border border-line bg-paper p-3.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3">Was</dt>
+              <dd className="font-mono text-ink-2 tabular">{formatDateRange(dc.oldStart, dc.oldEnd)}</dd>
+            </div>
+            <Icon name="arrow-right" size={18} className="hidden text-ink-3 sm:block" />
+            <div className="border-t border-dashed border-line-2 pt-3 sm:border-0 sm:pt-0">
+              <dt className="text-xs font-semibold uppercase tracking-wide text-harbor-ink">New dates</dt>
+              <dd className="font-mono font-semibold text-ink tabular">{formatDateRange(dc.newStart, dc.newEnd)}</dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-sm text-ink-3">Payments and refund requests pause until you answer.</p>
+          {error ? (
+            <div ref={errorRef} tabIndex={-1} role="alert" className="mt-4 focus:outline-none">
+              <Notice tone="danger" icon="alert" title="Your answer wasn't saved">
+                {error}
+              </Notice>
+            </div>
+          ) : null}
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <Button variant="primary" onClick={() => answer(true)}>
+              <Icon name="check" size={18} />
+              Accept the new dates
+            </Button>
+            <Button variant="secondary" onClick={() => setConfirming(true)}>
+              Cancel and get a full refund
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <Sheet open={confirming} onClose={() => setConfirming(false)} title="Cancel and get a full refund?" description={`${v.trip.c.name} · booking ${b.id}`}>
+        <div className="space-y-3">
+          <p>
+            Your booking is cancelled{joiners}, and the held slots are released.
+          </p>
+          {v.paid > 0 ? (
+            <p>
+              A full refund of <Money amount={v.paid} className="font-semibold" /> is approved at once: everything {org} has verified as paid. {org} sends it to
+              you by GCash or bank transfer, then records it here.
+            </p>
+          ) : (
+            <p>Nothing has been paid yet, so there is nothing to refund.</p>
+          )}
+          {waitingReceipt ? (
+            <p className="text-sm text-ink-2">
+              A receipt still being checked is not counted and is closed. If you sent that money, message {org} about it.
+            </p>
+          ) : null}
+          <p className="text-sm text-ink-3">This can&apos;t be undone.</p>
+        </div>
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="secondary" onClick={() => setConfirming(false)}>
+            Keep my booking
+          </Button>
+          <Button variant="danger" onClick={() => answer(false)}>
+            Cancel and get a full refund
+          </Button>
+        </div>
+      </Sheet>
+    </section>
+  );
+}
+
+function NextActionCard({ v, review }: { v: BookingView; review: Review | null }) {
+  const a = v.nextAction;
+  const b = v.booking;
+  const terminal = b.status === "declined" || b.status === "expired" || b.status === "cancelled";
+  const story = cancelStory(v);
+  const title = terminal
+    ? b.status === "declined"
+      ? `${v.trip.organizer.brand} declined your request`
+      : b.status === "expired"
+        ? "Your hold expired"
+        : story.title
+    : a.kind === "review" || a.kind === "reviewed"
+      ? "Trip completed"
+      : a.label;
+  const detail =
+    a.kind === "ready"
+      ? `Confirmed and fully paid. ${a.detail}`
+      : a.kind === "review"
+        ? `Thanks for travelling with ${v.trip.organizer.brand}. ${a.detail}`
+        : a.kind === "reviewed"
+          ? `Thanks for travelling with ${v.trip.organizer.brand}, and for your review.`
+          : a.detail;
+  const yours = a.waitingOn === "traveler";
+  const waiting = a.waitingOn === "organizer";
+  const rejected = [...v.payments].reverse().find((p) => p.status === "rejected");
+  const icon: IconName = terminal ? "info" : waiting ? "clock" : yours ? "arrow-right" : "check";
+  // A closed booking's refund is shown in the card itself; its cancel page has nothing to do.
+  const href = a.href && !(terminal && a.kind === "refund_pending") ? a.href : undefined;
+  const cta = href ? (CTA[a.kind] ?? a.label) : null;
+
+  return (
+    <section
+      aria-labelledby="next-step"
+      className={cx(
+        "rounded-lg border p-5 sm:p-6",
+        yours && "border-sun/40 bg-card shadow-lift",
+        waiting && "border-harbor/20 bg-harbor-wash",
+        !yours && !waiting && "border-line bg-card shadow-paper",
+      )}
+    >
+      <div className="sm:flex sm:items-start sm:gap-4">
+        <span
+          className={cx(
+            "mb-3 grid size-10 flex-none place-items-center rounded-full sm:mb-0",
+            yours ? "bg-sun-wash text-sun-ink" : waiting ? "bg-card text-harbor" : "bg-paper-2 text-ink-2",
+          )}
+        >
+          <Icon name={icon} size={20} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id="next-step" className="text-xl font-bold leading-snug sm:text-2xl">
+            {title}
+          </h2>
+          {terminal ? (
+            <>
+              {b.status === "expired" ? (
+                <p className="mt-1 text-ink-2">{expiredWhy(v)}</p>
+              ) : story.reason ? (
+                <blockquote className="mt-3 rounded-md border border-line bg-paper px-3.5 py-2.5">
+                  <p className="text-sm font-semibold text-ink-3">{story.label ?? (b.status === "declined" || story.byOrganizer ? "Organizer's reason" : "Reason")}</p>
+                  <p className="text-ink [overflow-wrap:anywhere]">{story.reason}</p>
+                </blockquote>
+              ) : (
+                <p className="mt-1 text-ink-2">No reason was given.</p>
+              )}
+              {b.status === "declined" ? <p className="mt-2 text-ink-2">Nothing was charged, and the held slots were released.</p> : null}
+              {b.status === "cancelled" ? <RefundOutcome v={v} /> : null}
+            </>
+          ) : detail ? (
+            <p className="mt-1 text-ink-2">{detail}</p>
+          ) : null}
+
+          {a.kind === "reupload" && rejected?.rejectReason ? (
+            <blockquote className="mt-3 rounded-md border border-danger/25 bg-danger-wash px-3.5 py-2.5 text-danger">
+              <p className="text-sm font-semibold">Organizer&apos;s reason</p>
+              <p className="text-ink">{rejected.rejectReason}</p>
+            </blockquote>
+          ) : null}
+
+          {(a.kind === "pay" || a.kind === "reupload" || a.kind === "pay_balance") && v.nextRequired ? (
+            <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
+              <span className="text-ink-2">{KIND_LABEL[v.nextRequired.kind]} to send:</span>
+              <Money amount={v.nextRequired.amount} className="text-xl font-semibold" />
+              <span className="text-sm text-ink-3">by GCash or bank transfer to {v.trip.organizer.brand}</span>
+            </p>
+          ) : null}
+
+          {a.deadline ? (
+            <p className="mt-3 flex flex-wrap items-baseline gap-x-2 text-ink">
+              <span className="text-sm text-ink-3">
+                {a.kind === "pay_balance" ? "Balance due:" : waiting ? "Organizer must answer within:" : "Hold ends:"}
+              </span>
+              <Countdown to={a.deadline} />
+            </p>
+          ) : null}
+
+          {a.kind === "reviewed" && review ? <ReviewQuote review={review} label="Your review" className="mt-3" /> : null}
+
+          {cta && href ? (
+            <div className="mt-4">
+              <ButtonLink href={href} variant={yours ? "primary" : "secondary"} className="max-sm:w-full">
+                {cta}
+                <Icon name="arrow-right" size={18} />
+              </ButtonLink>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function timelineItems(v: BookingView): TimelineItem[] {
+  return v.booking.timeline.map((e, i) => {
+    const meta = EVENT[e.kind];
+    const prefix = REASON_PREFIX[e.kind];
+    let note: ReactNode = e.note ? (prefix ? `${prefix}: ${e.note}` : e.note) : null;
+    if (e.kind === "expired" && !e.note) note = expiredWhy(v);
+    // Date notes are stored as "YYYY-MM-DD to YYYY-MM-DD": show them the way dates read everywhere else.
+    if ((e.kind === "dates_changed" || e.kind === "dates_accepted") && e.note) {
+      const text = e.note.replace(/\d{4}-\d{2}-\d{2}/g, (d) => formatDate(d));
+      note = e.kind === "dates_changed" ? `Start date ${text.replace(" to ", " moved to ")}` : `New dates: ${text}`;
+    }
+    return {
+      id: `${e.kind}-${i}`,
+      title: meta.title,
+      at: e.at,
+      by: actorLabel(e.actor, v),
+      note,
+      tone: meta.tone,
+      icon: meta.icon,
+    };
+  });
+}
+
+function Ledger({ v }: { v: BookingView }) {
+  const b = v.booking;
+  const split = b.plan === "down_plus_balance";
+  return (
+    <section aria-labelledby="ledger">
+      <h2 id="ledger" className="text-xl font-bold">
+        Payments
+      </h2>
+      <Card as="div" className="mt-3">
+        <dl className="space-y-2 text-[0.9375rem]">
+          <LedgerRow term="Plan">{split ? "Down payment, then balance" : "Pay in full"}</LedgerRow>
+          <LedgerRow term={`Total (${b.seats} × ${new Intl.NumberFormat("en-PH").format(b.pricePerSeat)})`}>
+            <Money amount={v.total} />
+          </LedgerRow>
+          {split ? (
+            <>
+              <LedgerRow term="Down payment">
+                <Money amount={v.down} />
+              </LedgerRow>
+              <LedgerRow term={`Balance, due ${formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}`}>
+                <Money amount={v.balance} />
+              </LedgerRow>
+            </>
+          ) : null}
+          <LedgerRow term="Paid and verified" className="border-t border-line pt-2">
+            <Money amount={v.paid} />
+          </LedgerRow>
+          <LedgerRow term="Remaining" strong>
+            <Money amount={v.remaining} className={v.overdue ? "text-danger" : undefined} />
+          </LedgerRow>
+        </dl>
+
+        <h3 className="mt-5 border-t border-line pt-4 text-base font-semibold">Receipts</h3>
+        {v.payments.length === 0 ? (
+          <p className="mt-1 text-sm text-ink-3">No receipts uploaded yet.</p>
+        ) : (
+          <ul className="mt-2 space-y-3">
+            {v.payments.map((p) => (
+              <li key={p.id} className="rounded-md border border-line bg-paper px-3.5 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">{KIND_LABEL[p.kind]}</span>
+                  <StatusChip kind="receipt" status={p.status} />
+                </div>
+                <p className="mt-1 text-sm text-ink-2">
+                  <Money amount={p.amount} className="font-semibold text-ink" /> · {p.method === "gcash" ? "GCash" : "Bank transfer"} ·
+                  uploaded <span className="font-mono tabular">{formatDateTime(p.submittedAt)}</span>
+                </p>
+                {p.status === "rejected" && p.rejectReason ? (
+                  <p className="mt-1.5 text-sm text-danger">Rejected: {p.rejectReason}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {v.refunds.length > 0 ? (
+          <>
+            <h3 className="mt-5 border-t border-line pt-4 text-base font-semibold">Refunds</h3>
+            <ul className="mt-2 space-y-3">
+              {v.refunds.map((r) => (
+                <li key={r.id} className="rounded-md border border-line bg-paper px-3.5 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Money amount={r.amount} className="font-semibold" />
+                    <RefundChip status={r.status} />
+                  </div>
+                  <p className="mt-1 text-sm text-ink-2">
+                    {r.origin === "organizer" ? "Opened" : "Requested"}{" "}
+                    <span className="font-mono tabular">{formatDateTime(r.requestedAt)}</span> ·{" "}
+                    {r.origin === "organizer" ? r.reason : <>Your reason: {r.reason}</>}
+                  </p>
+                  {r.decisionNote ? <p className="mt-1 text-sm text-ink-2">Organizer&apos;s note: {r.decisionNote}</p> : null}
+                  {r.status === "recorded" && r.recordedAt ? (
+                    <p className="mt-1 text-sm text-ink-2">
+                      Recorded as sent <span className="font-mono tabular">{formatDateTime(r.recordedAt)}</span>
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+      </Card>
+    </section>
+  );
+}
+
+function LedgerRow({
+  term,
+  children,
+  strong,
+  className,
+}: {
+  term: string;
+  children: ReactNode;
+  strong?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cx("flex items-baseline justify-between gap-3", className)}>
+      <dt className={strong ? "font-semibold" : "text-ink-2"}>{term}</dt>
+      <dd className={cx("text-right", strong && "text-lg font-semibold")}>{children}</dd>
+    </div>
+  );
+}
+
+function ManageLink({ href, icon, label, hint }: { href: string; icon: IconName; label: string; hint: string }) {
+  return (
+    <li>
+      <Link href={href} className="flex min-h-14 items-center gap-3 px-4 py-3 no-underline hover:bg-paper">
+        <Icon name={icon} size={20} className="text-harbor" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{label}</span>
+          <span className="block text-sm text-ink-3">{hint}</span>
+        </span>
+        <Icon name="chevron-right" size={18} className="text-ink-3" />
+      </Link>
+    </li>
+  );
+}
+
+export function BookingDetailSkeleton() {
+  return (
+    <Loading label="Loading booking">
+      <Skeleton className="mb-4 h-6 w-32" />
+      <div className="ticket">
+        <div className="ticket-stub px-5 pb-5 pt-4">
+          <Skeleton className="h-9 w-1/2" />
+        </div>
+        <div className="perforation" />
+        <div className="space-y-3 p-5">
+          <Skeleton className="h-7 w-3/4" />
+          <Skeleton className="h-4 w-1/2" />
+          <div className="flex gap-6 pt-2">
+            <Skeleton className="h-10 w-28" />
+            <Skeleton className="h-10 w-36" />
+          </div>
+        </div>
+      </div>
+      <Skeleton className="mt-6 h-40 rounded-lg" />
+    </Loading>
+  );
+}

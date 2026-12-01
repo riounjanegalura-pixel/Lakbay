@@ -1,0 +1,472 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { SignInGate } from "@/components/account/session";
+import { BackTo } from "./booking-frame";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  MAX_SEATS,
+  RuleError,
+  currentUser,
+  nowOf,
+  repo,
+  tripView,
+  useDb,
+  type PaymentPlan,
+  type TripView,
+} from "@/lib/db/repo";
+import { formatDate, formatDateRange } from "@/lib/format";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { cx } from "@/components/ui/cx";
+import { Field, Input } from "@/components/ui/field";
+import { Icon } from "@/components/ui/icon";
+import { Stepper } from "@/components/ui/stepper";
+import { SubmitBar } from "@/components/ui/submit-bar";
+import { Card, EmptyState, Loading, Money, Notice, Skeleton } from "@/components/ui/surface";
+import { hasDownPayment, splitDestination } from "@/components/trips/trip-meta";
+import { BookingProgress, requestJourney } from "./booking-progress";
+
+const ordinal = ["first", "second", "third", "fourth"];
+
+function nameError(v: string, i: number): string | null {
+  if (v.trim().length >= 2) return null;
+  return i === 0 ? "Enter your full name." : `Enter the ${ordinal[i]} joiner's full name.`;
+}
+
+/** Same bounds as the data layer: a real YYYY-MM-DD date, from 1900 up to today (Manila). */
+function birthError(v: string, i: number, today: string): string | null {
+  const who = i === 0 ? "your" : `the ${ordinal[i]} joiner's`;
+  if (!v) return `Enter ${who} birth date.`;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v)) || v < "1900-01-01") return `Enter ${who} birth date as a real date.`;
+  if (v > today) return "A birth date can't be in the future.";
+  return null;
+}
+
+export function BookRequest({ id }: { id: string }) {
+  const db = useDb();
+  const params = useSearchParams();
+  if (!db) return <BookSkeleton />;
+
+  const trip = tripView(db, id);
+  const user = currentUser(db);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(nowOf(db));
+
+  if (!trip || !["published", "cancelled"].includes(trip.pkg.status)) {
+    return (
+      <Blocked back="/trips" backLabel="All trips" icon="compass" title="Trip not found" action={<ButtonLink href="/trips" variant="primary">Browse trips</ButtonLink>}>
+        This trip may have been removed, or the link is wrong.
+      </Blocked>
+    );
+  }
+  const back = `/trips/${trip.pkg.id}`;
+  if (trip.pkg.status === "cancelled" || trip.c.startDate <= today) {
+    return (
+      <Blocked back={back} backLabel="Back to the trip" icon="ban" title={trip.pkg.status === "cancelled" ? "This departure was cancelled" : "This trip has already left"} action={<ButtonLink href="/trips" variant="primary">Find another trip</ButtonLink>}>
+        Requests are closed for {trip.c.name}.
+      </Blocked>
+    );
+  }
+  if (trip.isFull) {
+    return (
+      <Blocked back={back} backLabel="Back to the trip" icon="ban" title="This trip is full" action={<ButtonLink href="/trips" variant="primary">Find another trip</ButtonLink>}>
+        Every slot on {trip.c.name} is taken or held, so it can&apos;t be requested. Slots free up when a hold expires, so check back later.
+      </Blocked>
+    );
+  }
+  if (!user) {
+    return (
+      <>
+        <BackTo href={back} label="Back to the trip" />
+        <SignInGate title="Sign in to request a seat" icon="ticket" next={`/trips/${trip.pkg.id}/book${params.get("seats") ? `?seats=${params.get("seats")}` : ""}`}>
+          Your request, its 24-hour hold and your payments are kept with your account. You come straight back here.
+        </SignInGate>
+      </>
+    );
+  }
+  if (user.role !== "traveler") {
+    return (
+      <Blocked back={back} backLabel="Back to the trip" icon="user" title="Requests are for travelers">
+        You are signed in as {user.name}, an {user.role}. Sign out from your profile and sign in as a traveler, or use{" "}
+        <strong>Demo controls</strong> in the DEMO bar at the top to switch.
+      </Blocked>
+    );
+  }
+
+  const want = Number.parseInt(params.get("seats") ?? "1", 10);
+  return <RequestForm key={trip.pkg.id} trip={trip} userId={user.id} userName={user.name} initialSeats={Number.isFinite(want) ? want : 1} today={today} />;
+}
+
+function RequestForm({
+  trip,
+  userId,
+  userName,
+  initialSeats,
+  today,
+}: {
+  trip: TripView;
+  userId: string;
+  userName: string;
+  initialSeats: number;
+  today: string;
+}) {
+  const router = useRouter();
+  const { c } = trip;
+  const maxSeats = Math.max(1, Math.min(MAX_SEATS, trip.slotsLeft));
+  const [seats, setSeats] = useState(() => Math.min(Math.max(1, initialSeats), maxSeats));
+  const [names, setNames] = useState<string[]>(() => [userName, "", "", ""]);
+  const [touched, setTouched] = useState<boolean[]>([false, false, false, false]);
+  const [births, setBirths] = useState<string[]>(["", "", "", ""]);
+  const [birthTouched, setBirthTouched] = useState<boolean[]>([false, false, false, false]);
+  const [submitted, setSubmitted] = useState(false);
+  const downOpen = hasDownPayment(c) && c.balanceDueDate >= today;
+  const [plan, setPlan] = useState<PaymentPlan>(downOpen ? "down_plus_balance" : "full");
+  const [ruleError, setRuleError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const birthInputs = useRef<(HTMLInputElement | null)[]>([]);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const [announce, setAnnounce] = useState("");
+
+  // If slots were taken meanwhile, never offer more seats than are left.
+  const n = Math.min(seats, maxSeats);
+  useEffect(() => {
+    if (ruleError) alertRef.current?.focus();
+  }, [ruleError]);
+
+  const errors = names.slice(0, n).map((v, i) => nameError(v, i));
+  const shown = (i: number) => (touched[i] || submitted) && errors[i];
+  const birthErrors = births.slice(0, n).map((v, i) => birthError(v, i, today));
+  const birthShown = (i: number) => (birthTouched[i] || submitted) && birthErrors[i];
+  const total = c.pricePerSeat * n;
+  const down = c.downPaymentPerSeat * n;
+  const { place, region } = splitDestination(c.destination);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (sending.current) return;
+    setSubmitted(true);
+    setRuleError(null);
+    // First error in reading order: joiner 1 name, joiner 1 birth date, joiner 2 name, ...
+    for (let i = 0; i < n; i++) {
+      if (errors[i]) {
+        inputs.current[i]?.focus();
+        return;
+      }
+      if (birthErrors[i]) {
+        birthInputs.current[i]?.focus();
+        return;
+      }
+    }
+    sending.current = true;
+    setBusy(true);
+    try {
+      const bookingId = repo.requestBooking({
+        packageId: trip.pkg.id,
+        travelerId: userId,
+        travelerNames: names.slice(0, n).map((s) => s.trim()),
+        travelerBirthdates: births.slice(0, n),
+        plan: plan === "down_plus_balance" && !downOpen ? "full" : plan,
+        // The prices this form shows: the request is refused (RuleError, shown in the alert above) if they changed meanwhile.
+        expectedPricePerSeat: c.pricePerSeat,
+        expectedDownPaymentPerSeat: c.downPaymentPerSeat,
+      });
+      router.push(`/bookings/${bookingId}`);
+    } catch (err) {
+      sending.current = false;
+      setBusy(false);
+      setRuleError(err instanceof RuleError ? err.message : "Something went wrong. Try again.");
+    }
+  };
+
+  return (
+    <>
+      <Link href={`/trips/${trip.pkg.id}`} className="mb-4 inline-flex min-h-11 items-center gap-1 font-semibold text-harbor no-underline hover:underline">
+        <Icon name="chevron-left" size={18} />
+        Back to the trip
+      </Link>
+      <header className="mb-4">
+        <p className="font-mono text-sm font-semibold uppercase tracking-wide text-harbor tabular">
+          {place}
+          {region ? `, ${region}` : ""} · {formatDateRange(c.startDate, c.endDate)}
+        </p>
+        <h1 className="mt-1 text-3xl font-bold leading-tight md:text-4xl">Request to join</h1>
+        <p className="mt-1 text-ink-2">
+          {c.name} with {trip.organizer.brand}
+        </p>
+      </header>
+
+      <BookingProgress journey={requestJourney(trip.organizer.brand)} />
+
+      <form noValidate onSubmit={submit} className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10" aria-label="Booking request">
+        <div className="space-y-8">
+          {ruleError ? (
+            <div ref={alertRef} tabIndex={-1} role="alert" className="focus:outline-none">
+              <Notice tone="danger" icon="alert" title="Your request wasn't sent">
+                {/price changed/i.test(ruleError) ? (
+                  <>
+                    <p>The price changed while you were booking.</p>
+                    <p className="mt-1">
+                      It is now <Money amount={c.pricePerSeat} /> per joiner
+                      {c.downPaymentPerSeat > 0 ? (
+                        <>
+                          , with <Money amount={c.downPaymentPerSeat} /> down
+                        </>
+                      ) : null}
+                      . Review it below, then submit again.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p>{ruleError}</p>
+                    {/slot|trip is full/i.test(ruleError) ? (
+                      <p className="mt-1">Adjust the seats below, or pick another trip.</p>
+                    ) : null}
+                  </>
+                )}
+              </Notice>
+            </div>
+          ) : null}
+
+          <section aria-labelledby="who" className="space-y-4">
+            <div>
+              <h2 id="who" className="text-xl font-bold">
+                Who&apos;s going
+              </h2>
+              <p className="mt-0.5 text-sm text-ink-3">Up to {maxSeats} joiners in one request, each named as on a government ID.</p>
+            </div>
+            <Stepper label="Joiners" value={n} max={maxSeats} onChange={setSeats} unit={(k) => (k === 1 ? "joiner" : "joiners")} />
+            {maxSeats < MAX_SEATS ? (
+              <p className="-mt-2 text-sm text-ink-3">
+                Only {trip.slotsLeft} {trip.slotsLeft === 1 ? "slot" : "slots"} left on this trip.
+              </p>
+            ) : null}
+            <div className="space-y-4">
+              {Array.from({ length: n }, (_, i) => (
+                <div key={i} className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_13rem] sm:items-start">
+                <Field
+                  label={i === 0 ? "Joiner 1: your full name" : `Joiner ${i + 1}: full name`}
+                  error={shown(i) || undefined}
+                >
+                  {(ids) => (
+                    <Input
+                      {...ids}
+                      ref={(el) => {
+                        inputs.current[i] = el;
+                      }}
+                      name={`joiner-${i + 1}`}
+                      autoComplete={i === 0 ? "name" : "off"}
+                      autoCapitalize="words"
+                      enterKeyHint={i === n - 1 ? "done" : "next"}
+                      required
+                      aria-invalid={shown(i) ? true : false}
+                      value={names[i]}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setNames((cur) => cur.map((x, k) => (k === i ? v : x)));
+                      }}
+                      onBlur={() => {
+                        if (!touched[i]) setTouched((cur) => cur.map((x, k) => (k === i ? true : x)));
+                        const err = nameError(names[i], i);
+                        setAnnounce(err ? `Error: ${err}` : "");
+                      }}
+                    />
+                  )}
+                </Field>
+                <Field label={`Joiner ${i + 1}: birth date`} error={birthShown(i) || undefined}>
+                  {(ids) => (
+                    <Input
+                      {...ids}
+                      ref={(el) => {
+                        birthInputs.current[i] = el;
+                      }}
+                      type="date"
+                      name={`joiner-${i + 1}-birth-date`}
+                      autoComplete={i === 0 ? "bday" : "off"}
+                      min="1900-01-01"
+                      max={today}
+                      required
+                      aria-invalid={birthShown(i) ? true : false}
+                      value={births[i]}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setBirths((cur) => cur.map((x, k) => (k === i ? v : x)));
+                      }}
+                      onBlur={(e) => {
+                        if (!birthTouched[i]) setBirthTouched((cur) => cur.map((x, k) => (k === i ? true : x)));
+                        const err = birthError(e.currentTarget.value, i, today);
+                        setAnnounce(err ? `Error: ${err}` : "");
+                      }}
+                    />
+                  )}
+                </Field>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <fieldset className="space-y-3">
+            <legend className="text-xl font-bold">How you&apos;ll pay</legend>
+            <p className="text-sm text-ink-3">You pay the organizer directly by GCash or bank transfer after they approve. Nothing is charged now.</p>
+            {downOpen ? (
+              <PlanOption
+                checked={plan === "down_plus_balance"}
+                onChange={() => setPlan("down_plus_balance")}
+                title="Down payment now, balance later"
+                body={
+                  <>
+                    <Money amount={c.downPaymentPerSeat} /> per joiner after approval
+                    {n > 1 ? (
+                      <>
+                        {" "}
+                        (<Money amount={down} /> for {n})
+                      </>
+                    ) : null}
+                    , then <Money amount={total - down} /> by{" "}
+                    <span className="font-mono tabular">{formatDate(c.balanceDueDate, { month: "short", day: "numeric" })}</span>
+                  </>
+                }
+              />
+            ) : null}
+            <PlanOption
+              checked={plan === "full" || !downOpen}
+              onChange={() => setPlan("full")}
+              title="Pay in full"
+              body={
+                <>
+                  <Money amount={c.pricePerSeat} /> per joiner after approval
+                  {n > 1 ? (
+                    <>
+                      {" "}
+                      (<Money amount={total} /> for {n})
+                    </>
+                  ) : null}
+                </>
+              }
+            />
+            {hasDownPayment(c) && !downOpen ? (
+              <p className="text-sm text-ink-3">The down-payment option closed on {formatDate(c.balanceDueDate)}, the balance due date.</p>
+            ) : null}
+          </fieldset>
+        </div>
+
+        {/* Phone/tablet: `contents`, so the submit bar is a child of the form and can stay
+            sticky across its whole height. Desktop: one sticky column, summary over the button. */}
+        <div className="max-lg:contents lg:sticky lg:top-6 lg:space-y-4">
+        <aside aria-labelledby="summary" className="mt-8 lg:mt-0">
+          <Card as="div" className="space-y-4">
+            <h2 id="summary" className="text-lg font-bold">
+              Summary
+            </h2>
+            <dl className="space-y-2 text-[0.9375rem]">
+              <Row term={`${n} × ${new Intl.NumberFormat("en-PH").format(c.pricePerSeat)}`} strong>
+                <Money amount={total} />
+              </Row>
+              {plan === "down_plus_balance" && downOpen ? (
+                <>
+                  <Row term="First payment (down)">
+                    <Money amount={down} />
+                  </Row>
+                  <Row term={`Balance by ${formatDate(c.balanceDueDate, { month: "short", day: "numeric" })}`}>
+                    <Money amount={total - down} />
+                  </Row>
+                </>
+              ) : (
+                <Row term="First payment (full)">
+                  <Money amount={total} />
+                </Row>
+              )}
+              <Row term="Due today">
+                <Money amount={0} className="font-semibold" />
+              </Row>
+            </dl>
+            <p className="flex gap-2 rounded-md bg-harbor-wash px-3 py-2.5 text-sm text-harbor-ink">
+              <Icon name="clock" size={18} className="mt-px" />
+              <span>
+                <strong>Your slots are held 24 hours</strong> while {trip.organizer.brand} answers. Once approved, you have 24 hours to pay and
+                upload the receipt.
+              </span>
+            </p>
+            <p className="text-xs text-ink-3">The whole request is approved or declined together.</p>
+          </Card>
+        </aside>
+        <SubmitBar className="mt-4 lg:mt-0" figureLabel={`Total for ${n}`} figure={<Money amount={total} />} note="Nothing due today">
+          <Button type="submit" variant="primary" loading={busy}>
+            {busy ? "Sending request" : `Send request for ${n} ${n === 1 ? "joiner" : "joiners"}`}
+          </Button>
+        </SubmitBar>
+        </div>
+        <p role="status" aria-live="polite" className="sr-only">
+          {announce}
+        </p>
+      </form>
+    </>
+  );
+}
+
+function PlanOption({ checked, onChange, title, body }: { checked: boolean; onChange: () => void; title: string; body: ReactNode }) {
+  return (
+    <label
+      className={cx(
+        "choice flex cursor-pointer gap-3 rounded-lg border bg-card p-4 transition-colors",
+        checked ? "border-harbor bg-harbor-wash/50 shadow-paper" : "border-line-2",
+      )}
+    >
+      <input type="radio" name="plan" checked={checked} onChange={onChange} className="mt-1 size-[1.125rem] flex-none" />
+      <span className="min-w-0">
+        <span className="block font-semibold">{title}</span>
+        <span className="mt-0.5 block text-sm text-ink-2">{body}</span>
+      </span>
+    </label>
+  );
+}
+
+function Row({ term, children, strong }: { term: string; children: ReactNode; strong?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className={strong ? "font-semibold" : "text-ink-2"}>{term}</dt>
+      <dd className={cx("text-right", strong && "text-lg font-semibold")}>{children}</dd>
+    </div>
+  );
+}
+
+function Blocked({
+  back,
+  backLabel,
+  icon,
+  title,
+  action,
+  children,
+}: {
+  back: string;
+  backLabel: string;
+  icon: "compass" | "ban" | "user";
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <Link href={back} className="mb-4 inline-flex min-h-11 items-center gap-1 font-semibold text-harbor no-underline hover:underline">
+        <Icon name="chevron-left" size={18} />
+        {backLabel}
+      </Link>
+      <EmptyState as="h1" icon={icon} title={title} action={action}>
+        <p>{children}</p>
+      </EmptyState>
+    </>
+  );
+}
+
+export function BookSkeleton() {
+  return (
+    <Loading label="Loading request form">
+      <Skeleton className="mb-4 h-6 w-32" />
+      <Skeleton className="mb-2 h-5 w-64 max-w-full" />
+      <Skeleton className="mb-5 h-10 w-56" />
+      <Skeleton className="h-28 rounded-lg" />
+      <Skeleton className="mt-6 h-72 rounded-lg" />
+    </Loading>
+  );
+}

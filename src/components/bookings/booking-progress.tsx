@@ -1,0 +1,367 @@
+import type { BookingView } from "@/lib/db/repo";
+import { formatDate, formatPeso } from "@/lib/format";
+import { cx } from "@/components/ui/cx";
+import { Icon } from "@/components/ui/icon";
+
+/**
+ * The booking journey, the same five steps everywhere a booking appears:
+ * Request → Organizer approves → Pay and upload receipt → Organizer verifies → Confirmed.
+ * Current step = filled node with a ring and the word "Now"; orange only when
+ * it is the traveler's turn. Terminal states end the line with an X.
+ */
+export const JOURNEY_STEPS = [
+  { long: "Request", short: "Request" },
+  { long: "Organizer approves", short: "Approve" },
+  { long: "Pay and upload receipt", short: "Pay" },
+  { long: "Organizer verifies", short: "Verify" },
+  { long: "Confirmed", short: "Confirmed" },
+] as const;
+
+export interface Journey {
+  /** Index of the current step, 0–4. 5 = every step done. */
+  current: number;
+  ended?: { at: number; label: string; tone: "danger" | "neutral" };
+  /** "you" = the person looking at the screen. "joiner" is the organizer's view of a traveler's turn. */
+  waitingOn: "you" | "organizer" | "joiner" | "none";
+  /** Who is waiting on whom, in one sentence. */
+  now: string;
+  next?: string;
+}
+
+/** Before a booking exists (the request form). */
+export function requestJourney(organizer: string): Journey {
+  return {
+    current: 0,
+    waitingOn: "you",
+    now: "Your turn: say who's going and how you'll pay.",
+    next: `Then ${organizer} has 24 hours to approve. You pay nothing until then.`,
+  };
+}
+
+/** A date change waiting for the traveler's answer on a booking that is still active. */
+export function dateChangeOpen(v: Pick<BookingView, "booking" | "dateChange">): boolean {
+  const s = v.booking.status;
+  return v.dateChange?.status === "open" && (s === "pending" || s === "awaiting_payment" || s === "confirmed");
+}
+
+export function journeyOf(v: BookingView): Journey {
+  const b = v.booking;
+  const org = v.trip.organizer.brand;
+  const had = (k: string) => b.timeline.some((e) => e.kind === k);
+  const submitted = v.payments.some((p) => p.status === "submitted");
+  const openRefund = v.refunds.find((r) => r.status === "requested" || r.status === "approved");
+
+  // The organizer moved the dates: nothing moves (no payment) until the traveler answers.
+  if (dateChangeOpen(v))
+    return {
+      current: b.status === "pending" ? 1 : b.status === "awaiting_payment" ? (submitted ? 3 : 2) : 5,
+      waitingOn: "you",
+      now: "Your turn: the trip dates changed. Accept the new dates, or cancel for a full refund.",
+      next: "Payments pause until you answer.",
+    };
+
+  switch (b.status) {
+    case "pending":
+      return {
+        current: 1,
+        waitingOn: "organizer",
+        now: `Waiting on ${org} to approve your request.`,
+        next: "Then you pay the organizer and upload the receipt.",
+      };
+    case "awaiting_payment":
+      if (submitted)
+        return {
+          current: 3,
+          waitingOn: "organizer",
+          now: `Waiting on ${org} to verify your receipt.`,
+          next: "Once it checks out, your booking is confirmed.",
+        };
+      return {
+        current: 2,
+        waitingOn: "you",
+        now:
+          b.paymentStatus === "receipt_rejected"
+            ? "Your turn: your receipt was rejected. Upload a corrected one."
+            : `Your turn: send ${v.nextRequired ? formatPeso(v.nextRequired.amount) : "the payment"} and upload the receipt.`,
+        next: `Then ${org} verifies it and you're confirmed.`,
+      };
+    case "confirmed":
+      if (openRefund)
+        return { current: 5, waitingOn: "organizer", now: `Refund requested. Waiting on ${org} to decide.` };
+      if (submitted) return { current: 5, waitingOn: "organizer", now: `Confirmed. ${org} is checking your balance receipt.` };
+      if (v.nextRequired?.kind === "balance")
+        return {
+          current: 5,
+          waitingOn: "you",
+          now: v.overdue
+            ? `Confirmed, but the balance of ${formatPeso(v.remaining)} is overdue. Pay it now.`
+            : `Confirmed. Pay the balance of ${formatPeso(v.remaining)} by ${formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}.`,
+        };
+      return { current: 5, waitingOn: "none", now: "Confirmed and fully paid. Nothing to do until the trip." };
+    case "completed":
+      return { current: 5, waitingOn: "none", now: "Trip completed." };
+    case "declined":
+      return {
+        current: 1,
+        ended: { at: 1, label: "Declined", tone: "danger" },
+        waitingOn: "none",
+        now: `${org} declined this request. Nothing was charged.`,
+      };
+    case "expired": {
+      const at = had("approved") ? 2 : 1;
+      return {
+        current: at,
+        ended: { at, label: "Expired", tone: "neutral" },
+        waitingOn: "none",
+        now: at === 2 ? "No receipt arrived within 24 hours, so the slots were released." : `${org} didn't answer within 24 hours, so the slots were released.`,
+      };
+    }
+    case "cancelled": {
+      const at = had("receipt_verified") ? 4 : had("approved") ? 2 : 1;
+      const recorded = v.refunds.find((r) => r.status === "recorded");
+      const approved = v.refunds.find((r) => r.status === "approved");
+      const requested = v.refunds.find((r) => r.status === "requested");
+      return {
+        current: at,
+        ended: { at, label: "Cancelled", tone: "neutral" },
+        waitingOn: approved || requested ? "organizer" : "none",
+        now: recorded
+          ? `This booking was cancelled. ${org} recorded a ${formatPeso(recorded.amount)} refund.`
+          : approved
+            ? `This booking was cancelled. Waiting on ${org} to send your ${formatPeso(approved.amount)} refund.`
+            : requested
+              ? `This booking was cancelled. Waiting on ${org} to decide your refund.`
+              : v.paid > 0
+                ? "This booking was cancelled. Money paid goes through the refund steps."
+                : "This booking was cancelled.",
+      };
+    }
+  }
+}
+
+/**
+ * The same five steps from the organizer's side: "you" is the organizer, and
+ * the traveler's turn reads "Waiting on joiner". Same words, other chair.
+ */
+export function organizerJourneyOf(v: BookingView): Journey {
+  const t = journeyOf(v);
+  const b = v.booking;
+  const lead = b.travelerNames[0] ?? "The joiner";
+  const submitted = v.payments.some((p) => p.status === "submitted");
+  const openRefund = v.refunds.find((r) => r.status === "requested" || r.status === "approved");
+  if (t.ended) {
+    const refund = v.refunds.find((r) => r.status === "approved");
+    return refund
+      ? { ...t, waitingOn: "you", ended: t.ended, now: `Cancelled. Send the ${formatPeso(refund.amount)} refund, then record it.` }
+      : { ...t, now: t.ended.label === "Declined" ? "You declined this request." : t.ended.label === "Expired" ? "The hold expired and the slots were released." : "This booking was cancelled." };
+  }
+  if (dateChangeOpen(v))
+    return { ...t, waitingOn: "joiner", now: `Waiting on ${lead} to accept the new dates or cancel for a full refund.`, next: undefined };
+  if (openRefund)
+    return {
+      ...t,
+      waitingOn: "you",
+      now: openRefund.status === "requested" ? `${lead} asked for a refund. Your turn to decide.` : `Refund approved. Send ${formatPeso(openRefund.amount)}, then record it.`,
+    };
+  switch (b.status) {
+    case "pending":
+      return { ...t, waitingOn: "you", now: `Your turn: approve or decline ${lead}'s request.`, next: "Approving starts their 24-hour clock to pay." };
+    case "awaiting_payment":
+      return submitted
+        ? { ...t, waitingOn: "you", now: "Your turn: check the receipt.", next: "Verifying it confirms the booking." }
+        : {
+            ...t,
+            waitingOn: "joiner",
+            now: b.paymentStatus === "receipt_rejected" ? `Waiting on ${lead} to upload a corrected receipt.` : `Waiting on ${lead} to pay and upload the receipt.`,
+            next: undefined,
+          };
+    case "confirmed":
+      if (submitted) return { ...t, waitingOn: "you", now: "Confirmed. Your turn: check the balance receipt." };
+      if (v.nextRequired?.kind === "balance")
+        return {
+          ...t,
+          waitingOn: "joiner",
+          now: v.overdue ? `Confirmed, but the ${formatPeso(v.remaining)} balance is overdue.` : `Confirmed. Waiting on the ${formatPeso(v.remaining)} balance by ${formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}.`,
+        };
+      return { ...t, waitingOn: "none", now: "Confirmed and fully paid." };
+    default:
+      return t;
+  }
+}
+
+type StepState = "done" | "current" | "ended" | "todo" | "skipped";
+
+function stateOf(i: number, j: Journey): StepState {
+  if (j.ended) {
+    if (i < j.ended.at) return "done";
+    if (i === j.ended.at) return "ended";
+    return "skipped";
+  }
+  if (i < j.current) return "done";
+  if (i === j.current) return "current";
+  return "todo";
+}
+
+const SR: Record<StepState, string> = {
+  done: "done",
+  current: "now",
+  ended: "ended here",
+  todo: "not yet",
+  skipped: "will not happen",
+};
+
+export function BookingProgress({
+  journey,
+  className,
+  headingId,
+  showNext = true,
+}: {
+  journey: Journey;
+  className?: string;
+  headingId?: string;
+  showNext?: boolean;
+}) {
+  const j = journey;
+  const allDone = !j.ended && j.current >= JOURNEY_STEPS.length;
+  return (
+    <section aria-labelledby={headingId ?? "journey-h"} className={cx("rounded-lg border border-line bg-card px-1.5 pb-4 pt-3.5 shadow-paper sm:px-5", className)}>
+      {/* px-1.5 on phones so five labels fit at 360px without breaking words */}
+      <h2 id={headingId ?? "journey-h"} className="sr-only">
+        Booking progress
+      </h2>
+      <ol className="grid grid-cols-5">
+        {JOURNEY_STEPS.map((s, i) => {
+          const st = stateOf(i, j);
+          const yours = st === "current" && j.waitingOn === "you";
+          const label = st === "ended" && j.ended ? j.ended.label : null;
+          return (
+            <li
+              key={s.long}
+              className="journey-step relative flex min-w-0 flex-col items-center gap-1.5 text-center"
+              data-state={st}
+              data-yours={yours || undefined}
+              data-end={st === "ended" ? j.ended?.tone : undefined}
+              aria-current={st === "current" ? "step" : undefined}
+            >
+              <span className="journey-node relative z-[1]" aria-hidden="true">
+                {st === "done" || (allDone && i === 4) ? (
+                  <Icon name="check" size={15} />
+                ) : st === "ended" ? (
+                  <Icon name="x" size={15} />
+                ) : (
+                  i + 1
+                )}
+              </span>
+              <span
+                className={cx(
+                  "max-w-full text-xs leading-tight tracking-[-0.01em] sm:text-sm sm:tracking-normal",
+                  st === "current" || st === "ended" ? "font-bold text-ink" : st === "done" ? "font-medium text-ink-2" : "text-ink-3",
+                  st === "skipped" && "line-through decoration-line-3",
+                )}
+              >
+                <span className="sm:hidden">{label ?? s.short}</span>
+                <span className="hidden sm:inline">{label ?? s.long}</span>
+                <span className="sr-only">
+                  {label ? ` (${s.long})` : ""}, step {i + 1} of 5, {SR[st]}
+                </span>
+              </span>
+              {st === "current" ? (
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    "rounded-sm px-1 font-mono text-[0.6875rem] font-semibold uppercase leading-4 tracking-wide",
+                    yours ? "bg-sun-wash text-sun-ink" : "bg-harbor-wash text-harbor-ink",
+                  )}
+                >
+                  {yours ? "You" : "Them"}
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+      {showNext ? (
+        <div className="mx-1.5 mt-3.5 flex flex-wrap items-start gap-x-2.5 gap-y-1.5 border-t border-line pt-3 sm:mx-0">
+          <WaitingChip journey={j} />
+          <p className="min-w-0 flex-1 basis-[16rem] text-[0.9375rem] leading-snug">
+            <span className="font-semibold">{j.now}</span>
+            {j.next ? <span className="text-ink-2"> {j.next}</span> : null}
+          </p>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export function WaitingChip({ journey: j }: { journey: Journey }) {
+  if (j.ended)
+    return (
+      <span className="inline-flex flex-none items-center gap-1 rounded-sm border border-line-2 bg-paper-2 px-1.5 text-sm font-semibold text-ink-2">
+        <Icon name="flag" size={14} />
+        Ended
+      </span>
+    );
+  if (j.waitingOn === "you")
+    return (
+      <span className="inline-flex flex-none items-center gap-1 rounded-sm border border-sun/35 bg-sun-wash px-1.5 text-sm font-semibold text-sun-ink">
+        <Icon name="arrow-right" size={14} />
+        Your turn
+      </span>
+    );
+  if (j.waitingOn === "organizer")
+    return (
+      <span className="inline-flex flex-none items-center gap-1 rounded-sm border border-harbor/25 bg-harbor-wash px-1.5 text-sm font-semibold text-harbor-ink">
+        <Icon name="clock" size={14} />
+        Waiting on organizer
+      </span>
+    );
+  if (j.waitingOn === "joiner")
+    return (
+      <span className="inline-flex flex-none items-center gap-1 rounded-sm border border-harbor/25 bg-harbor-wash px-1.5 text-sm font-semibold text-harbor-ink">
+        <Icon name="clock" size={14} />
+        Waiting on joiner
+      </span>
+    );
+  return (
+    <span className="inline-flex flex-none items-center gap-1 rounded-sm border border-ok/25 bg-ok-wash px-1.5 text-sm font-semibold text-ok">
+      <Icon name="check" size={14} />
+      All set
+    </span>
+  );
+}
+
+/** Bookings list: a five-segment meter with the step in words beside it. */
+export function JourneyMeter({ journey: j }: { journey: Journey }) {
+  const step = j.ended ? j.ended.at : Math.min(j.current, 4);
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span aria-hidden="true" className="flex gap-0.5">
+        {JOURNEY_STEPS.map((s, i) => {
+          const st = stateOf(i, j);
+          return (
+            <span
+              key={s.long}
+              className={cx(
+                "h-1.5 w-3.5 rounded-full",
+                st === "done" || (!j.ended && j.current >= 5)
+                  ? "bg-harbor"
+                  : st === "current"
+                    ? j.waitingOn === "you"
+                      ? "bg-sun"
+                      : "bg-harbor-ink/60"
+                    : st === "ended"
+                      ? j.ended?.tone === "danger"
+                        ? "bg-danger"
+                        : "bg-ink-3"
+                      : "bg-line-2",
+              )}
+            />
+          );
+        })}
+      </span>
+      <span className="font-mono text-xs tabular text-ink-3">
+        {j.ended ? `${j.ended.label} at step ${step + 1}` : j.current >= 5 ? "5 of 5" : `Step ${step + 1} of 5`}
+      </span>
+    </span>
+  );
+}

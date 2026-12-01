@@ -1,0 +1,134 @@
+"use client";
+
+/**
+ * The one module the UI imports for data. Reads: `useDb()` + selectors.
+ * Writes: `repo.*`. Swap this file for a real API later; nothing else changes.
+ */
+import * as actions from "./actions";
+import { commit, resetDb, tick, useDb } from "./store";
+import type { DbState, PackageContent, PaymentMethod, PaymentPlan } from "./types";
+
+export { useDb };
+export * from "./selectors";
+export * from "./organizer-selectors";
+export * from "./phase5-selectors";
+export * from "./types";
+export { nowOf, graceEndsAt, missingForPublish, needsApproval, APPROVAL_FIELDS } from "./rules";
+export { emptyContent, dmChannel, groupChannel } from "./actions";
+export { ILLUSTRATIVE_NOTE } from "./seed";
+export {
+  HOLD_MS,
+  GRACE_MS,
+  MAX_SEATS,
+  MIN_ALERT_DAYS,
+  minimumStatus,
+  daysUntil,
+  slotsLeft,
+  bookingTotal,
+  bookingDown,
+  bookingBalance,
+} from "./rules";
+
+const wrap =
+  <A extends unknown[]>(fn: (s: DbState, ...a: A) => DbState) =>
+  (...args: A): void =>
+    commit((s) => ({ state: fn(s, ...args), result: undefined }));
+
+export const repo = {
+  /** Returns the new booking id. Throws RuleError with a message fit to show. */
+  requestBooking(input: {
+    packageId: string;
+    travelerId: string;
+    travelerNames: string[];
+    travelerBirthdates: string[];
+    plan: PaymentPlan;
+    expectedPricePerSeat?: number;
+    expectedDownPaymentPerSeat?: number;
+  }): string {
+    return commit((s) => {
+      const r = actions.requestBooking(s, input);
+      return { state: r.state, result: r.bookingId };
+    });
+  },
+  approveBooking: wrap((s, input: { bookingId: string; organizerId: string }) => actions.approveBooking(s, input)),
+  declineBooking: wrap((s, input: { bookingId: string; organizerId: string; reason: string }) => actions.declineBooking(s, input)),
+  submitReceipt: wrap(
+    (
+      s,
+      input: { bookingId: string; travelerId: string; method: PaymentMethod; receiptName: string; receiptData: string | null },
+    ) => actions.submitReceipt(s, input),
+  ),
+  verifyReceipt: wrap((s, input: { paymentId: string; organizerId: string }) => actions.verifyReceipt(s, input)),
+  rejectReceipt: wrap((s, input: { paymentId: string; organizerId: string; reason: string }) => actions.rejectReceipt(s, input)),
+  cancelBooking: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.cancelBooking(s, input)),
+
+  respondToDateChange: wrap((s, input: { bookingId: string; travelerId: string; accept: boolean }) => actions.respondToDateChange(s, input)),
+  requestRefund: wrap((s, input: { bookingId: string; travelerId: string; reason: string }) => actions.requestRefund(s, input)),
+
+  // Organizer
+  createPackageDraft(input: { organizerId: string }): string {
+    return commit((s) => {
+      const r = actions.createPackageDraft(s, input);
+      return { state: r.state, result: r.packageId };
+    });
+  },
+  duplicatePackage(input: { packageId: string; organizerId: string }): string {
+    return commit((s) => {
+      const r = actions.duplicatePackage(s, input);
+      return { state: r.state, result: r.packageId };
+    });
+  },
+  savePackage: wrap((s, input: { packageId: string; organizerId: string; content: PackageContent }) => actions.savePackage(s, input)),
+  submitPackageForReview: wrap((s, input: { packageId: string; organizerId: string }) => actions.submitPackageForReview(s, input)),
+  cancelDeparture: wrap((s, input: { packageId: string; organizerId: string; reason: string }) => actions.cancelDeparture(s, input)),
+  approveRefund: wrap((s, input: { refundId: string; organizerId: string; amount?: number; note?: string }) => actions.approveRefund(s, input)),
+  rejectRefund: wrap((s, input: { refundId: string; organizerId: string; reason: string }) => actions.rejectRefund(s, input)),
+  recordRefund: wrap((s, input: { refundId: string; organizerId: string }) => actions.recordRefund(s, input)),
+  cancelOverdueBooking: wrap((s, input: { bookingId: string; organizerId: string; reason: string }) => actions.cancelOverdueBooking(s, input)),
+  postAnnouncement: wrap((s, input: { packageId: string; organizerId: string; title: string; text: string }) => actions.postAnnouncement(s, input)),
+  updateOrganizerProfile: wrap((s, input: { organizerId: string; brand: string; bio: string; gcashNumber: string; bankDetails: string }) => actions.updateOrganizerProfile(s, input)),
+  submitVerificationDocs: wrap((s, input: { organizerId: string; idDocName: string; permitDocName: string; dotDocName?: string }) => actions.submitVerificationDocs(s, input)),
+
+  // Accounts (front-end demo only: no passwords, no email is sent; real auth is Phase 7)
+  signUp(input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string }): string {
+    return commit((s) => {
+      const r = actions.signUp(s, input);
+      return { state: r.state, result: r.userId };
+    });
+  },
+  signIn(input: { email: string }): string {
+    return commit((s) => {
+      const r = actions.signIn(s, input);
+      return { state: r.state, result: r.userId };
+    });
+  },
+  signOut: wrap((s) => actions.signOut(s)),
+  updateProfile: wrap((s, input: { userId: string; name: string; phone: string }) => actions.updateProfile(s, input)),
+
+  // Admin
+  reviewOrganizer: wrap((s, input: { adminId: string; organizerId: string; approve: boolean; note?: string }) => actions.reviewOrganizer(s, input)),
+  approvePackage: wrap((s, input: { adminId: string; packageId: string }) => actions.approvePackage(s, input)),
+  rejectPackage: wrap((s, input: { adminId: string; packageId: string; note: string }) => actions.rejectPackage(s, input)),
+  replyToReport: wrap((s, input: { reportId: string; organizerId: string; text: string }) => actions.replyToReport(s, input)),
+  resolveReport: wrap((s, input: { adminId: string; reportId: string; resolution: string }) => actions.resolveReport(s, input)),
+
+  // Reports, reviews, messages, notifications
+  createReport: wrap((s, input: { reporterId: string; packageId?: string; bookingId?: string; reason: string }) => actions.createReport(s, input)),
+  submitReview: wrap((s, input: { bookingId: string; travelerId: string; rating: number; text: string }) => actions.submitReview(s, input)),
+  sendMessage: wrap((s, input: { channel: string; authorId: string; text: string }) => actions.sendMessage(s, input)),
+  markNotificationRead: wrap((s, input: { id: string; userId: string }) => actions.markNotificationRead(s, input)),
+
+  // Session (demo role switcher)
+  switchUser: wrap((s, userId: string) => ({ ...s, sessionUserId: userId })),
+  markNotificationsRead: wrap((s, userId: string) => ({
+    ...s,
+    notifications: s.notifications.map((n) => (n.userId === userId ? { ...n, read: true } : n)),
+  })),
+
+  // DEMO CONTROLS: delete these three with src/components/demo to remove the demo clock.
+  advanceDemoClock: wrap((s, ms: number) => actions.reconcile({ ...s, demoOffsetMs: s.demoOffsetMs + ms })),
+  resetDemoClock: wrap((s) => ({ ...s, demoOffsetMs: 0 })),
+  reset: () => resetDb(),
+  /** Apply time-driven changes (expiry, completion, overdue). Called by the demo bar and on an interval. */
+  tick,
+};
