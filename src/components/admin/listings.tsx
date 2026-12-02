@@ -12,7 +12,7 @@ import {
   type Reschedule,
   type RescheduledRow,
 } from "@/lib/db/repo";
-import { formatDate, formatDateRange, formatDateTime, formatPeso, tripDays } from "@/lib/format";
+import { formatDate, formatDateRange, formatDateTime, formatPeso, tripDays, formatTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
@@ -338,6 +338,9 @@ function FullSummary({ c }: { c: PackageContent }) {
               ["Length", `${days} ${days === 1 ? "day" : "days"}`],
               ["Destination", c.destination],
               ["Meeting point", c.meetingPoint],
+              ["Call time", c.callTime ? formatTime(c.callTime) : "Not set"],
+              ["Things to bring", c.thingsToBring?.length ? c.thingsToBring.join(", ") : "None listed"],
+              ["Estimated extras", c.extraCostPerSeat ? <Money key="x" amount={c.extraCostPerSeat} /> : "Not set"],
               ["Price per joiner", <Money key="p" amount={c.pricePerSeat} />],
               ["Total slots", <span key="s" className="font-mono tabular">{c.totalSlots}</span>],
               ["Minimum joiners", c.minSlots ? <span key="m" className="font-mono tabular">{c.minSlots}</span> : "No minimum"],
@@ -398,6 +401,9 @@ export const FIELD_LABEL: Record<keyof PackageContent, string> = {
   startDate: "Start date",
   endDate: "End date",
   meetingPoint: "Meeting point",
+  callTime: "Call time",
+  thingsToBring: "Things to bring",
+  extraCostPerSeat: "Estimated extra expenses",
   itinerary: "Day-by-day itinerary",
   inclusions: "Inclusions",
   exclusions: "Exclusions",
@@ -516,6 +522,12 @@ function FieldValue({ field, value }: { field: keyof PackageContent; value: Pack
         </ol>
       );
     }
+    case "callTime":
+      return <span>{value ? formatTime(value as string) : "Not set"}</span>;
+    case "extraCostPerSeat":
+      return value === undefined ? <span>Not set</span> : <span className="font-mono tabular">{formatPeso(value as number)}</span>;
+    case "thingsToBring":
+      return <ItemList items={(value as string[] | undefined) ?? []} empty="None" />;
     case "inclusions":
     case "exclusions":
       return <ItemList items={value as string[]} empty="None" />;

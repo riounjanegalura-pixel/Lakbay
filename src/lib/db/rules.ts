@@ -267,5 +267,7 @@ export function missingForPublish(c: PackageContent, now?: Date): string[] {
   else if (c.startDate && c.balanceDueDate >= c.startDate) missing.push("balance due date before departure");
   if (!c.refundPolicy.trim()) missing.push("refund policy");
   if (!validRefundDays(c.refundDaysBefore)) missing.push("refund window (a whole number of days, 0 or more)");
+  if (c.extraCostPerSeat !== undefined && !(Number.isInteger(c.extraCostPerSeat) && c.extraCostPerSeat >= 0)) missing.push("estimated extra expenses (whole pesos)");
+  if (c.callTime !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(c.callTime)) missing.push("call time");
   return missing;
 }

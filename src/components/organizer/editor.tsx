@@ -33,6 +33,9 @@ interface Form {
   name: string;
   destination: string;
   meetingPoint: string;
+  callTime: string;
+  thingsToBring: string;
+  extraCostPerSeat: string;
   startDate: string;
   endDate: string;
   balanceDueDate: string;
@@ -57,6 +60,9 @@ function fromContent(c: PackageContent): Form {
     name: c.name,
     destination: c.destination,
     meetingPoint: c.meetingPoint,
+    callTime: c.callTime ?? "",
+    thingsToBring: (c.thingsToBring ?? []).join("\n"),
+    extraCostPerSeat: c.extraCostPerSeat !== undefined ? String(c.extraCostPerSeat) : "",
     startDate: c.startDate,
     endDate: c.endDate,
     balanceDueDate: c.balanceDueDate,
@@ -83,6 +89,10 @@ function toContent(f: Form, photos: string[]): PackageContent {
     startDate: f.startDate,
     endDate: f.endDate,
     meetingPoint: f.meetingPoint.trim(),
+    // Empty optional fields are left out, so an untouched package compares equal.
+    ...(f.callTime ? { callTime: f.callTime } : {}),
+    ...(lines(f.thingsToBring).length ? { thingsToBring: lines(f.thingsToBring) } : {}),
+    ...(f.extraCostPerSeat.trim() ? { extraCostPerSeat: num(f.extraCostPerSeat) } : {}),
     itinerary: f.itinerary.map((d) => ({ title: d.title.trim(), details: d.details.trim() })),
     inclusions: lines(f.inclusions),
     exclusions: lines(f.exclusions),
@@ -105,6 +115,9 @@ const LABEL: Record<keyof PackageContent, string> = {
   startDate: "Start date",
   endDate: "End date",
   meetingPoint: "Meeting point",
+  callTime: "Call time",
+  thingsToBring: "Things to bring",
+  extraCostPerSeat: "Estimated extra expenses",
   itinerary: "Itinerary",
   inclusions: "Inclusions",
   exclusions: "Exclusions",
@@ -120,7 +133,7 @@ const LABEL: Record<keyof PackageContent, string> = {
 };
 
 /** DOM order, for "focus the first problem". */
-const ORDER: Key[] = ["name", "destination", "meetingPoint", "startDate", "endDate", "balanceDueDate", "itinerary", "inclusions", "exclusions", "pricePerSeat", "downPaymentPerSeat", "totalSlots", "minSlots", "refundable", "refundDaysBefore", "refundPolicy"];
+const ORDER: Key[] = ["name", "destination", "meetingPoint", "callTime", "startDate", "endDate", "balanceDueDate", "itinerary", "inclusions", "exclusions", "thingsToBring", "pricePerSeat", "downPaymentPerSeat", "extraCostPerSeat", "totalSlots", "minSlots", "refundable", "refundDaysBefore", "refundPolicy"];
 const fieldId = (k: Key) => (k === "itinerary" ? "f-day-0-title" : `f-${k}`);
 
 /** The 11 things an admin needs before a package can go live (exclusions and photos are optional). */
@@ -150,6 +163,7 @@ function problems(f: Form, opts: { full: boolean; minSlots: number }): Partial<R
   if (!whole(f.pricePerSeat)) e.pricePerSeat = "Enter the price in whole pesos, like 9800.";
   if (!whole(f.downPaymentPerSeat)) e.downPaymentPerSeat = "Enter the down payment in whole pesos, like 3000.";
   if (!whole(f.totalSlots)) e.totalSlots = "Enter a whole number of slots, like 12.";
+  if (!whole(f.extraCostPerSeat)) e.extraCostPerSeat = "Enter the estimate in whole pesos, like 1500, or leave it empty.";
   const price = num(f.pricePerSeat);
   const down = num(f.downPaymentPerSeat);
   const slots = num(f.totalSlots);
@@ -401,6 +415,9 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 <Field id="f-meetingPoint" label="Meeting point" hint="Where and when the group meets on day 1." error={shown("meetingPoint")}>
                   {(ids) => <Input {...ids} value={form.meetingPoint} maxLength={120} onChange={(e) => set("meetingPoint", e.target.value)} onBlur={blur("meetingPoint")} />}
                 </Field>
+                <Field id="f-callTime" label="Call time (optional)" hint="When joiners must be at the meeting point.">
+                  {(ids) => <Input {...ids} type="time" value={form.callTime} onChange={(e) => set("callTime", e.target.value)} />}
+                </Field>
               </Section>
 
               <Section title="Dates" note={published ? "Date changes need admin approval. Once approved, people who already booked are asked to accept the new dates or cancel (refunded only if their booking's terms still allow it)." : undefined}>
@@ -439,6 +456,9 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 <Field id="f-exclusions" label="Exclusions (optional)" hint="One per line. What joiners pay for themselves, like airfare.">
                   {(ids) => <Textarea {...ids} rows={3} value={form.exclusions} onChange={(e) => set("exclusions", e.target.value)} />}
                 </Field>
+                <Field id="f-thingsToBring" label="Things to bring (optional)" hint="One per line. Joiners get these as a checklist. For example: Valid ID.">
+                  {(ids) => <Textarea {...ids} rows={4} value={form.thingsToBring} onChange={(e) => set("thingsToBring", e.target.value)} />}
+                </Field>
               </Section>
 
               <Section title="Price and slots" note={published ? "Price and down payment changes need admin approval and apply to new bookings only." : "Price changes after publishing apply to new bookings only."}>
@@ -450,6 +470,9 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                     {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.downPaymentPerSeat} onChange={(e) => set("downPaymentPerSeat", e.target.value)} onBlur={blur("downPaymentPerSeat")} />}
                   </Field>
                 </div>
+                <Field id="f-extraCostPerSeat" label="Estimated extra expenses per joiner (PHP, optional)" hint="Meals, fares and fees not included, so joiners can budget." error={shown("extraCostPerSeat")}>
+                  {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.extraCostPerSeat} onChange={(e) => set("extraCostPerSeat", e.target.value)} onBlur={blur("extraCostPerSeat")} />}
+                </Field>
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field
                     id="f-totalSlots"

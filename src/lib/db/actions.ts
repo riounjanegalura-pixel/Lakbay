@@ -30,6 +30,7 @@ import {
   RuleError,
   type Booking,
   type DbState,
+  type EmergencyContact,
   type Package,
   type PackageContent,
   type Payment,
@@ -207,6 +208,8 @@ export interface RequestBookingInput {
   travelerNames: string[];
   /** Birth date (YYYY-MM-DD) of each traveler, same order as the names. */
   travelerBirthdates: string[];
+  /** The booking form always sends it. */
+  emergencyContact?: EmergencyContact;
   plan: PaymentPlan;
   /** The price the traveler saw. If it changed since (an approved edit), the request is refused so nobody is booked at a price they did not see. */
   expectedPricePerSeat?: number;
@@ -236,6 +239,9 @@ export function requestBooking(state: DbState, input: RequestBookingInput, now =
     input.travelerBirthdates.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d)) || d > today || d < "1900-01-01")
   )
     throw new RuleError("Enter every traveler's birth date.");
+  const contact = input.emergencyContact && { name: input.emergencyContact.name.trim(), phone: input.emergencyContact.phone.trim() };
+  if (contact && (contact.name.length < 2 || contact.phone.replace(/\D/g, "").length < 7))
+    throw new RuleError("Enter the emergency contact's name and phone number.");
   if (slotsLeft(pkg, s.bookings) === 0) throw new RuleError("This trip is full.");
   if (seats > slotsLeft(pkg, s.bookings))
     throw new RuleError(`Only ${slotsLeft(pkg, s.bookings)} slot${slotsLeft(pkg, s.bookings) === 1 ? "" : "s"} left.`);
@@ -252,6 +258,7 @@ export function requestBooking(state: DbState, input: RequestBookingInput, now =
     seats,
     travelerNames: input.travelerNames.map((n) => n.trim()),
     travelerBirthdates: [...input.travelerBirthdates],
+    ...(contact ? { emergencyContact: contact } : {}),
     plan: input.plan,
     status: "pending",
     paymentStatus: "unpaid",
@@ -986,6 +993,56 @@ export function updateProfile(state: DbState, input: { userId: string; name: str
   if (input.name.trim().length < 2) throw new RuleError("Enter your full name.");
   u.name = input.name.trim();
   u.phone = input.phone.trim();
+  return s;
+}
+
+// ── traveler: saved trips and trip checklist ───────────────────────────────
+
+export function toggleSavedTrip(state: DbState, input: { userId: string; packageId: string }): DbState {
+  const s = clone(state);
+  const u = must(s.users.find((x) => x.id === input.userId), "Account not found.");
+  if (u.role !== "traveler") throw new RuleError("Only travelers can save trips.");
+  const saved = u.savedTripIds ?? [];
+  if (saved.includes(input.packageId)) u.savedTripIds = saved.filter((id) => id !== input.packageId);
+  else {
+    packageOf(s, input.packageId);
+    u.savedTripIds = [input.packageId, ...saved];
+  }
+  return s;
+}
+
+export const MAX_OWN_ITEMS = 20;
+
+function ownChecklist(s: DbState, bookingId: string, travelerId: string) {
+  const b = must(s.bookings.find((x) => x.id === bookingId), "Booking not found.");
+  if (b.travelerId !== travelerId) throw new RuleError("This booking belongs to another account.");
+  b.checklist ??= { checked: [], own: [] };
+  return b.checklist;
+}
+
+export function setChecklistItem(state: DbState, input: { bookingId: string; travelerId: string; key: string; done: boolean }): DbState {
+  const s = clone(state);
+  const list = ownChecklist(s, input.bookingId, input.travelerId);
+  const others = list.checked.filter((k) => k !== input.key);
+  list.checked = input.done ? [...others, input.key] : others;
+  return s;
+}
+
+export function addChecklistItem(state: DbState, input: { bookingId: string; travelerId: string; text: string }): DbState {
+  const s = clone(state);
+  const list = ownChecklist(s, input.bookingId, input.travelerId);
+  const text = input.text.trim();
+  if (!text) throw new RuleError("Write the reminder first.");
+  if (list.own.length >= MAX_OWN_ITEMS) throw new RuleError(`You can add up to ${MAX_OWN_ITEMS} reminders.`);
+  list.own.push({ id: nextId(s, "ck"), text: text.slice(0, 120) });
+  return s;
+}
+
+export function removeChecklistItem(state: DbState, input: { bookingId: string; travelerId: string; id: string }): DbState {
+  const s = clone(state);
+  const list = ownChecklist(s, input.bookingId, input.travelerId);
+  list.own = list.own.filter((o) => o.id !== input.id);
+  list.checked = list.checked.filter((k) => k !== `own:${input.id}`);
   return s;
 }
 

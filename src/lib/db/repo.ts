@@ -6,12 +6,13 @@
  */
 import * as actions from "./actions";
 import { commit, resetDb, tick, useDb } from "./store";
-import type { DbState, PackageContent, PaymentMethod, PaymentPlan } from "./types";
+import type { DbState, EmergencyContact, PackageContent, PaymentMethod, PaymentPlan } from "./types";
 
 export { useDb };
 export * from "./selectors";
 export * from "./organizer-selectors";
 export * from "./phase5-selectors";
+export * from "./planning";
 export * from "./types";
 export { nowOf, graceEndsAt, refundEligibility, bookingTerms, bookingRefundEligibility, missingForPublish, needsApproval, APPROVAL_FIELDS } from "./rules";
 export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal } from "./actions";
@@ -42,6 +43,7 @@ export const repo = {
     travelerId: string;
     travelerNames: string[];
     travelerBirthdates: string[];
+    emergencyContact?: EmergencyContact;
     plan: PaymentPlan;
     expectedPricePerSeat?: number;
     expectedDownPaymentPerSeat?: number;
@@ -121,6 +123,12 @@ export const repo = {
   submitReview: wrap((s, input: { bookingId: string; travelerId: string; rating: number; text: string }) => actions.submitReview(s, input)),
   sendMessage: wrap((s, input: { channel: string; authorId: string; text: string }) => actions.sendMessage(s, input)),
   markNotificationRead: wrap((s, input: { id: string; userId: string }) => actions.markNotificationRead(s, input)),
+
+  // Saved trips and trip checklist
+  toggleSavedTrip: wrap((s, input: { userId: string; packageId: string }) => actions.toggleSavedTrip(s, input)),
+  setChecklistItem: wrap((s, input: { bookingId: string; travelerId: string; key: string; done: boolean }) => actions.setChecklistItem(s, input)),
+  addChecklistItem: wrap((s, input: { bookingId: string; travelerId: string; text: string }) => actions.addChecklistItem(s, input)),
+  removeChecklistItem: wrap((s, input: { bookingId: string; travelerId: string; id: string }) => actions.removeChecklistItem(s, input)),
 
   // Session (demo role switcher)
   switchUser: wrap((s, userId: string) => ({ ...s, sessionUserId: userId })),

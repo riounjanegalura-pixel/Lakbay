@@ -42,6 +42,8 @@ export interface User {
   email: string;
   phone: string;
   role: Role;
+  /** Trips a traveler saved to decide on later, newest first. */
+  savedTripIds?: string[];
 }
 
 export interface Organizer {
@@ -71,9 +73,15 @@ export interface PackageContent {
   startDate: string;
   endDate: string;
   meetingPoint: string;
+  /** When joiners must be at the meeting point on day 1, "HH:MM" (24-hour, Manila). */
+  callTime?: string;
   itinerary: ItineraryDay[];
   inclusions: string[];
   exclusions: string[];
+  /** What each joiner should pack or carry. */
+  thingsToBring?: string[];
+  /** The organizer's estimate of what a joiner spends outside the price, whole pesos. */
+  extraCostPerSeat?: number;
   /** PHP, whole pesos, per joiner (seat) */
   pricePerSeat: number;
   totalSlots: number;
@@ -169,12 +177,27 @@ export interface Booking {
   dateChange?: DateChange;
   /** Cancelled by the traveler (date change, or giving up) with money paid and no refund: the seats stay paid for and empty, so nobody else can book them. */
   seatsKept?: boolean;
+  /** Who to call if something happens on the trip. Older bookings may not have it. */
+  emergencyContact?: EmergencyContact;
+  /** The traveler's trip preparation: ticked items and their own reminders. */
+  checklist?: TripChecklist;
   /** Automatic reminders already sent, so each goes out once ("balance-3d", "trip-7d", "trip-1d"). */
   remindersSent?: string[];
   /** Snapshot of the package's refund terms when the booking was made. Older bookings may not have it (they use the package's current terms). */
   refundTerms?: RefundTerms;
   createdAt: string;
   timeline: TimelineEvent[];
+}
+
+export interface EmergencyContact {
+  name: string;
+  phone: string;
+}
+
+export interface TripChecklist {
+  /** Keys of ticked items (see `checklistOf`). */
+  checked: string[];
+  own: { id: string; text: string }[];
 }
 
 /** The refund terms a traveler agreed to when booking. Later package edits never change them. */

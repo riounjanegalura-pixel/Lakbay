@@ -42,6 +42,10 @@ function content(
     refund: string;
     refundable?: boolean;
     refundDaysBefore?: number;
+    callTime?: string;
+    bring?: string[];
+    extra?: number;
+    min?: number;
   },
 ): PackageContent {
   return {
@@ -50,11 +54,15 @@ function content(
     startDate: dateIn(base, c.start),
     endDate: dateIn(base, c.start + c.nights),
     meetingPoint: c.meetingPoint,
+    ...(c.callTime ? { callTime: c.callTime } : {}),
+    ...(c.bring ? { thingsToBring: c.bring } : {}),
+    ...(c.extra !== undefined ? { extraCostPerSeat: c.extra } : {}),
     itinerary: c.itinerary.map(([title, details]) => ({ title, details })),
     inclusions: c.inclusions,
     exclusions: c.exclusions,
     pricePerSeat: c.price,
     totalSlots: c.slots,
+    ...(c.min !== undefined ? { minSlots: c.min } : {}),
     downPaymentPerSeat: c.down,
     balanceDueDate: dateIn(base, c.start - 7),
     refundPolicy: c.refund,
@@ -142,6 +150,10 @@ export function createSeed(now: Date = new Date()): DbState {
         start: 24,
         nights: 3,
         meetingPoint: "Sayak Airport arrivals, 9:00 AM",
+        callTime: "09:00",
+        bring: ["Valid ID", "Swimwear and extra clothes", "Reef-safe sunscreen", "Cash for dinners"],
+        extra: 2500,
+        min: 5,
         itinerary: [
           ["Arrival and Cloud 9 boardwalk", "Meet at the airport, check in, free time, group dinner in General Luna."],
           ["Three-island hop", "Naked, Daku and Guyam islands by boat with grilled lunch on the sandbar."],
@@ -167,6 +179,10 @@ export function createSeed(now: Date = new Date()): DbState {
         start: 40,
         nights: 3,
         meetingPoint: "El Nido Airport arrivals, 10:30 AM",
+        callTime: "10:30",
+        bring: ["Valid ID", "Dry bag", "Aqua shoes"],
+        extra: 2000,
+        min: 6,
         itinerary: [
           ["Arrival and town walk", "Check in, sunset at Corong-Corong."],
           ["Tour A", "Big Lagoon, Small Lagoon, Secret Lagoon, Shimizu Island lunch."],
@@ -192,6 +208,9 @@ export function createSeed(now: Date = new Date()): DbState {
         start: 55,
         nights: 3,
         meetingPoint: "Basco Airport arrivals, 11:00 AM",
+        callTime: "11:00",
+        bring: ["Valid ID", "Windbreaker", "Walking shoes"],
+        extra: 1500,
         itinerary: [
           ["Arrival and Basco", "Check in, Chawa View Deck sunset."],
           ["North Batan", "Naidi Hills, Vayang Rolling Hills, Valugan Boulder Beach, Tukon Chapel."],
@@ -217,6 +236,9 @@ export function createSeed(now: Date = new Date()): DbState {
         start: 18,
         nights: 2,
         meetingPoint: "Victory Liner Cubao terminal, 8:30 PM the night before",
+        callTime: "20:30",
+        bring: ["Valid ID", "Jacket", "Clothes that can get muddy", "Cash for meals and fare"],
+        extra: 2200,
         itinerary: [
           ["Arrival and hanging coffins", "Check in, Echo Valley walk, Lumiang burial cave."],
           ["Sumaguing cave and sunrise", "Sunrise at Kiltepan, then cave connection with a local guide."],
@@ -241,6 +263,10 @@ export function createSeed(now: Date = new Date()): DbState {
         start: 12,
         nights: 2,
         meetingPoint: "Cebu South Bus Terminal, 7:00 AM",
+        callTime: "07:00",
+        bring: ["Valid ID", "Water shoes", "Extra clothes"],
+        extra: 800,
+        min: 6,
         itinerary: [
           ["Transfer and Panagsama Beach", "Check in, snorkel the sardine run in the afternoon."],
           ["Kawasan Falls canyoneering", "Guided canyoneering with lunch at the falls."],
@@ -265,6 +291,9 @@ export function createSeed(now: Date = new Date()): DbState {
         start: 30,
         nights: 1,
         meetingPoint: "Baguio City, Ranger Station briefing, 4:00 PM",
+        callTime: "16:00",
+        bring: ["Valid ID", "Medical certificate", "Thermal layers", "Headlamp"],
+        extra: 1200,
         itinerary: [
           ["Briefing and ascent", "DENR briefing, jump-off, trek to the camp area."],
           ["Summit sunrise and descent", "Sea-of-clouds sunrise, descent, breakfast, transfer to Baguio."],
@@ -382,6 +411,29 @@ export function createSeed(now: Date = new Date()): DbState {
   let seq = 100;
   const id = (p: string) => `${p}_${++seq}`;
 
+  const contacts: Record<string, Booking["emergencyContact"]> = {
+    u_ana: { name: "Rosa Reyes", phone: "0917 555 0141" },
+    u_ben: { name: "Lita Lim", phone: "0917 555 0142" },
+    u_cara: { name: "Noel Dizon", phone: "0917 555 0143" },
+  };
+
+  const births: Record<string, string> = {
+    "Ana Reyes": "1998-03-14",
+    "Joy Reyes": "2001-07-02",
+    "Mark Reyes": "1996-11-23",
+    "Ben Lim": "1995-04-12",
+    "Ria Lim": "1997-09-30",
+    "Tom Lim": "1993-01-08",
+    "Gia Lim": "2000-06-17",
+    "Cara Dizon": "1992-02-25",
+    "Dan Dizon": "1990-10-05",
+    "Eli Dizon": "1999-12-19",
+    "Fay Dizon": "2003-05-11",
+    "Gus Dizon": "1988-08-28",
+    "Hal Cruz": "1994-03-03",
+    "Ivy Cruz": "1995-07-21",
+  };
+
   function booking(opts: {
     pkg: string;
     traveler: string;
@@ -400,6 +452,8 @@ export function createSeed(now: Date = new Date()): DbState {
       travelerId: opts.traveler,
       seats: opts.names.length,
       travelerNames: opts.names,
+      travelerBirthdates: opts.names.map((n) => births[n]),
+      emergencyContact: contacts[opts.traveler],
       plan: opts.plan,
       status: opts.status,
       paymentStatus: "unpaid",
