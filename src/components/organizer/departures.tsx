@@ -172,6 +172,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
   const collected = [...joiners.map((j) => j.view), ...closed].reduce((n, v) => n + v.paid, 0);
   const ended = ctx.now.getTime() > new Date(`${c.endDate}T23:59:59.999+08:00`).getTime();
   const live = pkg.status === "published";
+  const emptyPaid = closed.reduce((n, v) => n + (v.booking.seatsKept ? v.booking.seats : 0), 0);
   // Same rule the data layer enforces: a departure can be moved only before its start day.
   const movable = canReschedule(pkg, ctx.now);
   const min = minimumStatus(pkg, ctx.db.bookings);
@@ -261,6 +262,12 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
           Summary
         </h2>
         {live ? <SlotsMeter taken={row.taken} total={c.totalSlots} /> : null}
+        {live && emptyPaid ? (
+          <p className="mt-2 text-sm text-ink-2">
+            Includes <span className="font-mono tabular">{emptyPaid}</span> empty {emptyPaid === 1 ? "seat" : "seats"}: paid, cancelled with no refund, so{" "}
+            {emptyPaid === 1 ? "it is" : "they are"} not sold again.
+          </p>
+        ) : null}
         {live && min.min !== null ? (
           <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-3 text-sm">
             <span className="text-ink-2">
@@ -343,6 +350,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
                   {gaveUpSeat(v) ? (
                     <p className="mt-1 text-sm text-ink-2">
                       {v.booking.cancelKind === "dates" ? "Cancelled after the date change." : "Gave up the seat."} <Money amount={v.paid} className="font-semibold" /> was paid; no refund is due under the booking&apos;s terms.
+                      {v.booking.seatsKept ? " The seat stays empty." : ""}
                     </p>
                   ) : null}
                   {v.booking.reason ? <p className="mt-1 text-sm text-ink-3">{v.booking.reason}</p> : null}

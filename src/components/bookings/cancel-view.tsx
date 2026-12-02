@@ -329,8 +329,8 @@ function NoRefundView({ v, title, why, policy, refusal }: { v: BookingView; titl
                 on your booking page, and an admin will look at it.
               </Bullet>
               <Bullet>
-                <strong className="font-semibold text-ink">Give up your seat.</strong> The booking is cancelled{b.seats > 1 ? ` for all ${b.seats} joiners` : ""} and the {slots}{" "}
-                {b.seats === 1 ? "goes" : "go"} back on sale for someone else. The <Money amount={v.paid} /> you paid does not come back.
+                <strong className="font-semibold text-ink">Give up your seat.</strong> The booking is cancelled{b.seats > 1 ? ` for all ${b.seats} joiners` : ""} and {org} knows not to wait for you. Your{" "}
+                {slots} {b.seats === 1 ? "stays" : "stay"} empty and {b.seats === 1 ? "is" : "are"} not sold to anyone else. The <Money amount={v.paid} /> you paid does not come back.
               </Bullet>
             </ul>
           </section>
@@ -385,7 +385,7 @@ function NoRefundView({ v, title, why, policy, refusal }: { v: BookingView; titl
               Your booking is cancelled{b.seats > 1 ? ` for all ${b.seats} joiners (${b.travelerNames.join(", ")})` : ""}.
             </Bullet>
             <Bullet>
-              The {slots} {b.seats === 1 ? "is" : "are"} released and {org} is told, so someone else can join.
+              {org} is told you won&apos;t come. The {slots} {b.seats === 1 ? "stays" : "stay"} empty: nobody else can book {b.seats === 1 ? "it" : "them"}.
             </Bullet>
             <Bullet>This can&apos;t be undone. To go later, you would book again if slots are open.</Bullet>
           </ul>

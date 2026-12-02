@@ -17,7 +17,7 @@ const pkgOf = (s: DbState, id: string) => s.packages.find((p) => p.id === id)!;
 const release = (s: DbState, bookingId: string, travelerId = CARA, at = NOW) => releaseSeat(s, { bookingId, travelerId, reason: "Can't get leave" }, at);
 
 describe("releaseSeat: give up a paid seat that has no refund", () => {
-  it("cancels the booking, frees its slots, opens no refund, logs it and tells the organizer", () => {
+  it("cancels the booking, keeps its paid seats off sale, opens no refund, logs it and tells the organizer", () => {
     const s = fresh();
     const b = caraBatanes(s);
     const pkg = pkgOf(s, b.packageId);
@@ -29,7 +29,8 @@ describe("releaseSeat: give up a paid seat that has no refund", () => {
     expect(after.reason).toBe("Can't get leave");
     expect(n.refunds.filter((r) => r.bookingId === b.id)).toHaveLength(0);
     expect(after.timeline[after.timeline.length - 1]).toMatchObject({ kind: "cancelled", actor: "traveler" });
-    expect(slotsLeft(pkgOf(n, b.packageId), n.bookings)).toBe(before + b.seats);
+    expect(after.seatsKept).toBe(true);
+    expect(slotsLeft(pkgOf(n, b.packageId), n.bookings)).toBe(before);
     expect(n.notifications.some((x) => x.userId === pkg.organizerId && /gave up/i.test(x.title + x.body))).toBe(true);
     // verified payments stay on record: the money was paid
     expect(n.payments.filter((p) => p.bookingId === b.id && p.status === "verified").length).toBeGreaterThan(0);

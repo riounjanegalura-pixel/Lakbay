@@ -503,6 +503,8 @@ export function releaseSeat(state: DbState, input: { bookingId: string; traveler
   const b = bookingOf(s, input.bookingId);
   const pkg = packageOf(s, b.packageId);
   b.status = "cancelled";
+  // Only a paid booking with no refund gets here: same rule as a date change, the seats are not sold twice.
+  b.seatsKept = true;
   b.holdExpiresAt = null;
   b.holdReason = null;
   b.reason = input.reason?.trim() || undefined;
@@ -513,7 +515,7 @@ export function releaseSeat(state: DbState, input: { bookingId: string; traveler
     s,
     pkg.organizerId,
     "A joiner gave up their seat",
-    `${lead} gave up ${b.seats === 1 ? "their seat" : `${b.seats} seats`} on ${pkg.content.name}. The slots are open again; no refund is due under the booking's terms.`,
+    `${lead} gave up ${b.seats === 1 ? "their seat" : `${b.seats} seats`} on ${pkg.content.name}. No refund is due under the booking's terms, so ${b.seats === 1 ? "the seat stays" : "the seats stay"} empty and cannot be booked again.`,
     `/organizer/departures/${pkg.id}`,
     now,
   );
@@ -737,6 +739,8 @@ export function respondToDateChange(
   b.holdReason = null;
   b.reason = reason;
   b.cancelKind = "dates";
+  // Paid and not refunded: the seats are still paid for, so they are not put back on sale.
+  if (paid > 0 && !refunding) b.seatsKept = true;
   log(b, "dates_declined", "traveler", now, reason);
   const open = s.refunds.find((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved"));
   if (open) {
@@ -763,7 +767,7 @@ export function respondToDateChange(
     s,
     pkg.organizerId,
     "Joiner cancelled after the date change",
-    `${lead} cancelled ${pkg.content.name}. The slots are open again.${refunding ? " A full refund is approved. Send it, then record it." : paid > 0 ? " No refund is due under the booking's terms." : ""}`,
+    `${lead} cancelled ${pkg.content.name}.${b.seatsKept ? ` No refund is due under the booking's terms, so ${b.seats === 1 ? "the seat stays" : "the seats stay"} empty and cannot be booked again. The trip goes ahead.` : ` The slots are open again.${refunding ? " A full refund is approved. Send it, then record it." : ""}`}`,
     refunding ? "/organizer/refunds" : `/organizer/departures/${pkg.id}`,
     now,
   );

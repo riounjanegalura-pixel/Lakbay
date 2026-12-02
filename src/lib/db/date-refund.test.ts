@@ -28,7 +28,7 @@ describe.each([
   ["non-refundable package", { refundable: false }],
   ["refund window already closed", { refundable: true, refundDaysBefore: 90 }],
 ])("cancelling after a reschedule: %s", (_, terms) => {
-  it("cancels without a refund and opens the slots again", () => {
+  it("cancels without a refund and keeps the paid seats off sale", () => {
     const m = moved(terms);
     const before = bookingView(m.s, m.id)!;
     expect(before.paid).toBeGreaterThan(0);
@@ -38,9 +38,12 @@ describe.each([
     expect(v.booking.status).toBe("cancelled");
     expect(n.refunds.filter((r) => r.bookingId === m.id)).toEqual([]);
     expect(v.seatGivenUp).toBe(true);
-    expect(v.trip.slotsLeft).toBe(before.trip.slotsLeft + before.booking.seats);
+    // Not sold a second time: the organizer already has the money for these seats.
+    expect(v.booking.seatsKept).toBe(true);
+    expect(v.trip.slotsLeft).toBe(before.trip.slotsLeft);
     const told = n.notifications.filter((x) => x.userId === m.organizerId && x.title === "Joiner cancelled after the date change");
     expect(told[0].body).toMatch(/no refund/i);
+    expect(told[0].body).toMatch(/stay empty/i);
   });
 
   it("tells the traveler up front that cancelling brings no refund", () => {
@@ -65,6 +68,8 @@ describe("cancelling after a reschedule: inside the refund window", () => {
     const n = decline(m);
     expect(n.refunds.find((r) => r.bookingId === m.id)).toMatchObject({ status: "approved", amount: v.paid });
     expect(bookingView(n, m.id)!.seatGivenUp).toBe(false);
+    // Refunded, so the seats go back on sale.
+    expect(bookingView(n, m.id)!.trip.slotsLeft).toBe(v.trip.slotsLeft + v.booking.seats);
   });
 });
 

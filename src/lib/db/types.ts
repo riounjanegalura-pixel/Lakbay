@@ -167,6 +167,8 @@ export interface Booking {
   travelerBirthdates?: string[];
   /** The organizer moved the trip dates after this booking was made: the traveler accepts, or cancels (refunded only within the refund terms). */
   dateChange?: DateChange;
+  /** Cancelled by the traveler (date change, or giving up) with money paid and no refund: the seats stay paid for and empty, so nobody else can book them. */
+  seatsKept?: boolean;
   /** Automatic reminders already sent, so each goes out once ("balance-3d", "trip-7d", "trip-1d"). */
   remindersSent?: string[];
   /** Snapshot of the package's refund terms when the booking was made. Older bookings may not have it (they use the package's current terms). */

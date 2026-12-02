@@ -59,7 +59,7 @@ export function bookingBalance(b: Booking): number {
 
 export function slotsTaken(bookings: Booking[], packageId: string): number {
   return bookings
-    .filter((b) => b.packageId === packageId && (SLOT_HOLDING as readonly string[]).includes(b.status))
+    .filter((b) => b.packageId === packageId && ((SLOT_HOLDING as readonly string[]).includes(b.status) || b.seatsKept))
     .reduce((n, b) => n + b.seats, 0);
 }
 

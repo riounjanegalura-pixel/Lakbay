@@ -94,8 +94,10 @@ function RefundOutcome({ v }: { v: BookingView }) {
   if (gaveUpSeat(v))
     return (
       <p className="mt-2 text-ink-2">
-        You paid <Money amount={v.paid} className="font-semibold text-ink" />. This booking&apos;s terms gave no refund, so it stays with {org}. Your{" "}
-        {v.booking.seats === 1 ? "slot went" : "slots went"} back on sale.
+        You paid <Money amount={v.paid} className="font-semibold text-ink" />. This booking&apos;s terms gave no refund, so it stays with {org}.{" "}
+        {v.booking.seatsKept
+          ? `Your ${v.booking.seats === 1 ? "seat stays" : "seats stay"} empty on the trip and ${v.booking.seats === 1 ? "is" : "are"} not sold to anyone else.`
+          : `Your ${v.booking.seats === 1 ? "slot went" : "slots went"} back on sale.`}
       </p>
     );
   if (!r) return v.paid > 0 ? <p className="mt-2 text-ink-2">Money already paid goes through the refund steps.</p> : null;
@@ -401,7 +403,7 @@ function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
               ? "Nothing was paid, so there is nothing to refund."
               : done.refund
                 ? `A full refund of ${formatPeso(done.paid)} is approved. ${org} sends it to you, then records it here.`
-                : `Your slots are open again. The ${formatPeso(done.paid)} you paid is not refunded under your booking's terms.`}
+                : `The ${formatPeso(done.paid)} you paid is not refunded under your booking's terms. Your seats stay empty and the trip goes ahead without you.`}
           </Notice>
         )}
       </div>
@@ -484,7 +486,9 @@ function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
       <Sheet open={confirming} onClose={() => setConfirming(false)} title={refunding ? "Cancel and get a full refund?" : "Cancel your booking?"} description={`${v.trip.c.name} · booking ${b.id}`}>
         <div className="space-y-3">
           <p>
-            Your booking is cancelled{joiners}, and the held slots are released.
+            {forfeits
+              ? `Your booking is cancelled${joiners}. Your seats are not sold to anyone else: they stay empty and the trip goes ahead.`
+              : `Your booking is cancelled${joiners}, and the held slots are released.`}
           </p>
           {forfeits ? (
             <p className="font-semibold">

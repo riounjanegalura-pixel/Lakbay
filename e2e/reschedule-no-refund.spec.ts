@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { approveRequest, dateIn, EMAILS, requestSeat, signInAs, slotsLeft, uploadReceipt } from "./helpers";
 
-test("non-refundable trip moved: the traveler can only accept, or cancel without a refund", async ({ page }) => {
+test("non-refundable trip moved: the traveler can only accept, or cancel without a refund and the seat stays empty", async ({ page }) => {
   // Batanes is the seeded non-refundable package (Liza).
   await signInAs(page, EMAILS.ben);
   await requestSeat(page, /Batanes/i);
@@ -39,5 +39,11 @@ test("non-refundable trip moved: the traveler can only accept, or cancel without
   await page.reload();
   await expect(page.getByText("You cancelled after the trip dates changed. Your booking's terms give no refund.")).toBeVisible();
   await page.screenshot({ path: "test-results/moved-cancelled.png", fullPage: true });
-  expect(await slotsLeft(page, /Batanes/i)).toBe(before + 1);
+  // The seat is paid for, so it is not offered to anyone else.
+  expect(await slotsLeft(page, /Batanes/i)).toBe(before);
+
+  await signInAs(page, EMAILS.liza);
+  await page.goto("/organizer/departures");
+  await page.getByRole("link", { name: /Batanes/i }).first().click();
+  await expect(page.getByText(/Includes 1 empty seat/)).toBeVisible();
 });

@@ -33,5 +33,6 @@ test("a paid traveler on a non-refundable package gives up the seat", async ({ p
   await expect(page.getByRole("heading", { name: "You gave up your seat" })).toBeVisible();
   await expect(page.getByText(/not refunded/i).first()).toBeVisible();
   await expect(page.getByText(/refund request|refund approved/i)).toHaveCount(0);
-  expect(await slotsLeft(page, /Batanes/i)).toBe(before + 1);
+  // Paid and not refunded, so the seat is not offered to anyone else.
+  expect(await slotsLeft(page, /Batanes/i)).toBe(before);
 });

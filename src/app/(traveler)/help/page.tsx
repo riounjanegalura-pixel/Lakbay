@@ -116,8 +116,8 @@ export default function HelpPage() {
           </p>
           <p>
             <strong>Paid, but no refund is possible?</strong> If your booking is non-refundable or its refund window has closed, you can still use{" "}
-            <strong>Give up my seat</strong> on the booking page before the trip starts. The booking is cancelled and the seats are released for
-            someone else, but nothing is paid back.
+            <strong>Give up my seat</strong> on the booking page before the trip starts. The booking is cancelled and nothing is paid back. Your
+            seats stay empty: they are not sold to anyone else.
           </p>
           <p>
             If an organizer cancels a departure, every joiner is notified with the reason, and paid bookings get a refund record. If you disagree
@@ -129,7 +129,7 @@ export default function HelpPage() {
           <p>
             <strong>If the dates change.</strong> An organizer can move a trip before it starts. The new dates take effect at once and the admins are
             notified. You are then asked on your booking page to accept the new dates or cancel. Cancelling then gets you a full refund only if your booking is
-            still within its refund terms, with any day limit counted from the original date; a non-refundable package, or a closed refund window, gives no refund and your slots reopen. While the change waits for your answer, payments and the 24-hour hold pause, and no overdue notice is sent. If you have not
+            still within its refund terms, with any day limit counted from the original date; a non-refundable package, or a closed refund window, gives no refund; your seats then stay empty and are not sold again, and the trip goes ahead. While the change waits for your answer, payments and the 24-hour hold pause, and no overdue notice is sent. If you have not
             answered by the new start date, the hold and the balance pause end: a held request expires and an unpaid balance counts as overdue.
             Accepting gives you a new balance due date, and a hold that was running starts a fresh 24 hours.
           </p>
