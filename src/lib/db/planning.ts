@@ -18,6 +18,10 @@ export function ageOn(birth: string | undefined, on: string): number | null {
 
 export interface ManifestRow {
   bookingId: string;
+  /** Position in the booking's joiner list. */
+  index: number;
+  present: boolean;
+  walkIn: boolean;
   /** 1-based position in the whole list. */
   no: number;
   name: string;
@@ -49,11 +53,14 @@ export function manifest(s: DbState, packageId: string): { rows: ManifestRow[]; 
     b.travelerNames.forEach((name, i) => {
       rows.push({
         bookingId: b.id,
+        index: i,
+        present: b.checkedIn?.includes(i) ?? false,
+        walkIn: !!b.walkIn,
         no: rows.length + 1,
         name,
         age: ageOn(b.travelerBirthdates?.[i], pkg.content.startDate),
-        bookedBy: b.travelerNames[0],
-        phone: u?.phone ?? "",
+        bookedBy: u?.name ?? b.travelerNames[0],
+        phone: b.walkIn?.phone ?? u?.phone ?? "",
         emergencyName: b.emergencyContact?.name ?? "",
         emergencyPhone: b.emergencyContact?.phone ?? "",
         paymentStatus: b.paymentStatus,

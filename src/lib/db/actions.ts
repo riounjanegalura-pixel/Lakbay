@@ -61,7 +61,11 @@ function iso(d: Date): string {
   return d.toISOString();
 }
 
+/** The stand-in traveler id of a booking the organizer typed in. */
+export const WALK_IN = "walkin:";
+
 function notify(s: DbState, userId: string, title: string, body: string, href: string, now: Date) {
+  if (userId.startsWith(WALK_IN)) return; // no account to notify
   s.notifications.unshift({
     id: nextId(s, "n"),
     userId,
@@ -1046,6 +1050,198 @@ export function removeChecklistItem(state: DbState, input: { bookingId: string; 
   return s;
 }
 
+// ── organizer: walk-in bookings ────────────────────────────────────────────
+
+export interface WalkInInput {
+  packageId: string;
+  organizerId: string;
+  travelerNames: string[];
+  /** Optional, same order as the names ("" when unknown). */
+  travelerBirthdates: string[];
+  phone: string;
+  emergencyContact?: EmergencyContact;
+  /** Whole pesos already received, 0 or more. */
+  amountPaid: number;
+}
+
+const wholePesos = (n: number) => Number.isInteger(n) && n >= 0;
+
+function cashPayment(s: DbState, b: Booking, amount: number, now: Date) {
+  const paid = verifiedPaid(s.payments, b.id);
+  s.payments.push({
+    id: nextId(s, "pay"),
+    bookingId: b.id,
+    kind: paid + amount >= bookingTotal(b) ? (paid > 0 ? "balance" : "full") : paid > 0 ? "balance" : "down",
+    amount,
+    method: "cash",
+    receiptName: "Recorded by the organizer",
+    receiptData: null,
+    status: "verified",
+    submittedAt: iso(now),
+    decidedAt: iso(now),
+  });
+  log(b, "receipt_verified", "organizer", now, "Received outside the app.");
+}
+
+/** Someone who booked in person or by chat: they take slots and show on the passenger list like anyone else. */
+export function addWalkInBooking(state: DbState, input: WalkInInput, now = nowOf(state)): { state: DbState; bookingId: string } {
+  const s = clone(reconcile(state, now));
+  const pkg = ownPackage(s, input.packageId, input.organizerId);
+  const c = pkg.content;
+  if (pkg.status !== "published") throw new RuleError("Only a published departure takes bookings.");
+  if (now.getTime() > endOfDay(c.endDate).getTime()) throw new RuleError("This trip has already ended.");
+  const names = input.travelerNames.map((n) => n.trim());
+  if (names.length < 1 || names.length > MAX_SEATS) throw new RuleError(`Add 1 to ${MAX_SEATS} joiners at a time.`);
+  if (names.some((n) => n.length < 2)) throw new RuleError("Enter every joiner's full name.");
+  if (input.phone.replace(/\D/g, "").length < 7) throw new RuleError("Enter a phone number you can reach them on.");
+  const left = slotsLeft(pkg, s.bookings);
+  if (names.length > left) throw new RuleError(left === 0 ? "This trip is full." : `Only ${left} slot${left === 1 ? "" : "s"} left.`);
+  const total = c.pricePerSeat * names.length;
+  if (!wholePesos(input.amountPaid) || input.amountPaid > total) throw new RuleError(`Enter what you received, from 0 to ${total} pesos.`);
+  const contact = input.emergencyContact && { name: input.emergencyContact.name.trim(), phone: input.emergencyContact.phone.trim() };
+
+  const id = nextId(s, "bk");
+  const b: Booking = {
+    id,
+    packageId: pkg.id,
+    travelerId: `${WALK_IN}${id}`,
+    walkIn: { phone: input.phone.trim() },
+    seats: names.length,
+    travelerNames: names,
+    travelerBirthdates: names.map((_, i) => input.travelerBirthdates[i] ?? ""),
+    ...(contact?.name || contact?.phone ? { emergencyContact: contact } : {}),
+    plan: input.amountPaid >= total ? "full" : "down_plus_balance",
+    status: "confirmed",
+    paymentStatus: "unpaid",
+    pricePerSeat: c.pricePerSeat,
+    downPaymentPerSeat: c.downPaymentPerSeat,
+    balanceDueDate: c.balanceDueDate,
+    refundTerms: refundTermsOf(c),
+    holdExpiresAt: null,
+    holdReason: null,
+    createdAt: iso(now),
+    timeline: [],
+  };
+  log(b, "approved", "organizer", now, "Added by the organizer.");
+  s.bookings.push(b);
+  if (input.amountPaid > 0) cashPayment(s, b, input.amountPaid, now);
+  refreshPayment(s, b);
+  return { state: s, bookingId: b.id };
+}
+
+function ownWalkIn(s: DbState, bookingId: string, organizerId: string) {
+  const b = bookingOf(s, bookingId);
+  const pkg = ownPackage(s, b.packageId, organizerId);
+  if (!b.walkIn) throw new RuleError("Only bookings you added yourself can be changed this way.");
+  if (b.status !== "confirmed" && b.status !== "completed") throw new RuleError("This booking is no longer active.");
+  return { b, pkg };
+}
+
+export function recordWalkInPayment(state: DbState, input: { bookingId: string; organizerId: string; amount: number }, now = nowOf(state)): DbState {
+  const s = clone(state);
+  const { b } = ownWalkIn(s, input.bookingId, input.organizerId);
+  const owed = bookingTotal(b) - verifiedPaid(s.payments, b.id);
+  if (!wholePesos(input.amount) || input.amount < 1 || input.amount > owed) throw new RuleError(`Enter an amount from 1 to ${owed} pesos.`);
+  cashPayment(s, b, input.amount, now);
+  refreshPayment(s, b);
+  return s;
+}
+
+/** The walk-in is not going. Money returned becomes a refund to record; money kept keeps the seats off sale. */
+export function cancelWalkInBooking(state: DbState, input: { bookingId: string; organizerId: string; reason: string; refund: boolean }, now = nowOf(state)): DbState {
+  const s = clone(state);
+  const { b } = ownWalkIn(s, input.bookingId, input.organizerId);
+  if (b.status !== "confirmed") throw new RuleError("This trip has already ended.");
+  if (!input.reason.trim()) throw new RuleError("Say why the booking is cancelled.");
+  const paid = verifiedPaid(s.payments, b.id);
+  b.status = "cancelled";
+  b.reason = input.reason.trim();
+  b.cancelKind = "traveler";
+  log(b, "cancelled", "organizer", now, b.reason);
+  if (paid > 0 && input.refund) {
+    s.refunds.push({ id: nextId(s, "rf"), bookingId: b.id, amount: paid, reason: b.reason, origin: "organizer", status: "approved", requestedAt: iso(now), decidedAt: iso(now) });
+  } else if (paid > 0) {
+    b.seatsKept = true;
+  }
+  refreshPayment(s, b);
+  return s;
+}
+
+// ── joiner replacement ─────────────────────────────────────────────────────
+
+/** Why a joiner on this booking can't be replaced right now (null = allowed). */
+export function swapRefusal(state: DbState, bookingId: string, now = nowOf(state)): string | null {
+  const b = state.bookings.find((x) => x.id === bookingId);
+  const pkg = b && state.packages.find((p) => p.id === b.packageId);
+  if (!b || !pkg) return "Booking not found.";
+  if (b.status !== "confirmed") return "Only a confirmed booking can change joiners.";
+  if (now.getTime() >= startOfDay(pkg.content.startDate).getTime()) return "The trip has already started.";
+  if (b.dateChange?.status === "open") return "Answer the date change first.";
+  if (state.refunds.some((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved"))) return "A refund is open on this booking.";
+  return null;
+}
+
+export function requestSwap(
+  state: DbState,
+  input: { bookingId: string; travelerId: string; index: number; name: string; birthdate: string },
+  now = nowOf(state),
+): DbState {
+  const s = clone(state);
+  const b = bookingOf(s, input.bookingId);
+  if (b.travelerId !== input.travelerId) throw new RuleError("This is not your booking.");
+  const refusal = swapRefusal(s, b.id, now);
+  if (refusal) throw new RuleError(refusal);
+  if (b.swap) throw new RuleError("A change is already waiting for the organizer.");
+  const name = input.name.trim();
+  if (!Number.isInteger(input.index) || input.index < 0 || input.index >= b.seats) throw new RuleError("Pick who is being replaced.");
+  if (name.length < 2) throw new RuleError("Enter the new joiner's full name.");
+  if (name.toLowerCase() === b.travelerNames[input.index].toLowerCase()) throw new RuleError("That is the same person.");
+  const today = manilaDate(now);
+  const d = input.birthdate;
+  if (!isCalendarDate(d) || d > today || d < "1900-01-01") throw new RuleError("Enter the new joiner's birth date.");
+  b.swap = { index: input.index, name, birthdate: d, requestedAt: iso(now) };
+  const pkg = packageOf(s, b.packageId);
+  const note = `${b.travelerNames[input.index]} to ${name}`;
+  log(b, "swap_requested", "traveler", now, note);
+  notify(s, pkg.organizerId, "Joiner change to review", `${pkg.content.name}: ${note}.`, `/organizer/departures/${pkg.id}`, now);
+  return s;
+}
+
+export function decideSwap(state: DbState, input: { bookingId: string; organizerId: string; approve: boolean }, now = nowOf(state)): DbState {
+  const s = clone(state);
+  const b = bookingOf(s, input.bookingId);
+  const pkg = ownPackage(s, b.packageId, input.organizerId);
+  const swap = b.swap;
+  if (!swap) throw new RuleError("There is no joiner change waiting.");
+  const note = `${b.travelerNames[swap.index]} to ${swap.name}`;
+  if (input.approve) {
+    const refusal = swapRefusal(s, b.id, now);
+    if (refusal) throw new RuleError(refusal);
+    b.travelerNames[swap.index] = swap.name;
+    const births = b.travelerNames.map((_, i) => b.travelerBirthdates?.[i] ?? "");
+    births[swap.index] = swap.birthdate;
+    b.travelerBirthdates = births;
+    b.checkedIn = b.checkedIn?.filter((i) => i !== swap.index);
+  }
+  delete b.swap;
+  log(b, input.approve ? "swap_approved" : "swap_declined", "organizer", now, note);
+  notify(s, b.travelerId, input.approve ? "Joiner change approved" : "Joiner change declined", `${pkg.content.name}: ${note}.`, `/bookings/${b.id}`, now);
+  return s;
+}
+
+// ── meeting point check-in ─────────────────────────────────────────────────
+
+export function setCheckIn(state: DbState, input: { bookingId: string; organizerId: string; index: number; present: boolean }): DbState {
+  const s = clone(state);
+  const b = bookingOf(s, input.bookingId);
+  ownPackage(s, b.packageId, input.organizerId);
+  if (b.status !== "confirmed" && b.status !== "completed") throw new RuleError("Only confirmed joiners can be checked in.");
+  if (!Number.isInteger(input.index) || input.index < 0 || input.index >= b.seats) throw new RuleError("Joiner not found.");
+  const others = (b.checkedIn ?? []).filter((i) => i !== input.index);
+  b.checkedIn = input.present ? [...others, input.index] : others;
+  return s;
+}
+
 // ── admin ──────────────────────────────────────────────────────────────────
 
 function assertAdmin(s: DbState, adminId: string) {
@@ -1078,6 +1274,14 @@ export function reviewOrganizer(
 function offerDateChange(s: DbState, pkg: Package, before: PackageContent, now: Date, reason?: string) {
   pkg.minAlertAt = undefined;
   for (const b of s.bookings.filter((x) => x.packageId === pkg.id && (x.status === "pending" || x.status === "awaiting_payment" || x.status === "confirmed"))) {
+    // A walk-in can't answer in the app: the booking follows the new dates, and the organizer tells them.
+    if (b.walkIn) {
+      b.balanceDueDate = pkg.content.balanceDueDate;
+      b.overdueNotifiedAt = undefined;
+      log(b, "dates_changed", "organizer", now, `${before.startDate} to ${pkg.content.startDate}`);
+      notify(s, pkg.organizerId, "Tell your walk-in joiner", `${b.travelerNames[0]} (${b.walkIn.phone}) doesn't use the app. Tell them ${pkg.content.name} moved to ${pkg.content.startDate}.`, `/organizer/departures/${pkg.id}`, now);
+      continue;
+    }
     // A move on top of an unanswered one: the traveler still agreed only to the first dates.
     const prev = b.dateChange?.status === "open" ? b.dateChange : null;
     b.dateChange = {

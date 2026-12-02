@@ -15,7 +15,7 @@ export * from "./phase5-selectors";
 export * from "./planning";
 export * from "./types";
 export { nowOf, graceEndsAt, refundEligibility, bookingTerms, bookingRefundEligibility, missingForPublish, needsApproval, APPROVAL_FIELDS } from "./rules";
-export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal } from "./actions";
+export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal, swapRefusal } from "./actions";
 export { ILLUSTRATIVE_NOTE } from "./seed";
 export {
   HOLD_MS,
@@ -129,6 +129,19 @@ export const repo = {
   setChecklistItem: wrap((s, input: { bookingId: string; travelerId: string; key: string; done: boolean }) => actions.setChecklistItem(s, input)),
   addChecklistItem: wrap((s, input: { bookingId: string; travelerId: string; text: string }) => actions.addChecklistItem(s, input)),
   removeChecklistItem: wrap((s, input: { bookingId: string; travelerId: string; id: string }) => actions.removeChecklistItem(s, input)),
+
+  // Walk-ins, joiner replacement, check-in
+  addWalkInBooking(input: actions.WalkInInput): string {
+    return commit((s) => {
+      const r = actions.addWalkInBooking(s, input);
+      return { state: r.state, result: r.bookingId };
+    });
+  },
+  recordWalkInPayment: wrap((s, input: { bookingId: string; organizerId: string; amount: number }) => actions.recordWalkInPayment(s, input)),
+  cancelWalkInBooking: wrap((s, input: { bookingId: string; organizerId: string; reason: string; refund: boolean }) => actions.cancelWalkInBooking(s, input)),
+  requestSwap: wrap((s, input: { bookingId: string; travelerId: string; index: number; name: string; birthdate: string }) => actions.requestSwap(s, input)),
+  decideSwap: wrap((s, input: { bookingId: string; organizerId: string; approve: boolean }) => actions.decideSwap(s, input)),
+  setCheckIn: wrap((s, input: { bookingId: string; organizerId: string; index: number; present: boolean }) => actions.setCheckIn(s, input)),
 
   // Session (demo role switcher)
   switchUser: wrap((s, userId: string) => ({ ...s, sessionUserId: userId })),

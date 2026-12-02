@@ -115,7 +115,7 @@ function PaymentRow({ p, onZoom }: { p: Payment; onZoom: () => void }) {
           <StatusChip kind="receipt" status={p.status} />
         </div>
         <p className="mt-1 text-sm text-ink-2">
-          {p.method === "gcash" ? "GCash" : "Bank transfer"} · uploaded{" "}
+          {p.method === "gcash" ? "GCash" : p.method === "cash" ? "Cash" : "Bank transfer"} · uploaded{" "}
           <time dateTime={p.submittedAt} className="font-mono tabular">
             {formatDateTime(p.submittedAt)}
           </time>

@@ -120,6 +120,10 @@ export default function HelpPage() {
             seats stay empty: they are not sold to anyone else.
           </p>
           <p>
+            <strong>Someone else going instead?</strong> On a confirmed booking you can ask to change a joiner before the trip starts. The
+            organizer approves it, and your price and payments stay the same.
+          </p>
+          <p>
             If an organizer cancels a departure, every joiner is notified with the reason, and paid bookings get a refund record. If you disagree
             with an organizer&apos;s decision, report the booking and an admin will look at it.
           </p>

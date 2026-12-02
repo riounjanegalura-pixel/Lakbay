@@ -154,7 +154,7 @@ function ReceiptCard({
             <span className="block font-sans text-base font-medium text-ink-2">{v.trip.c.name}</span>
           </h2>
           <p className="mt-1 text-sm text-ink-3">
-            {KIND[p.kind]} · {p.method === "gcash" ? "GCash" : "Bank transfer"} · uploaded{" "}
+            {KIND[p.kind]} · {p.method === "gcash" ? "GCash" : p.method === "cash" ? "Cash" : "Bank transfer"} · uploaded{" "}
             <span className="font-mono tabular">{formatDateTime(p.submittedAt)}</span>
           </p>
         </div>

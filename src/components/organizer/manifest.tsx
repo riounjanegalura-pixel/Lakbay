@@ -1,6 +1,6 @@
 "use client";
 
-import { manifest, organizerPackages, toCsv, type ManifestRow } from "@/lib/db/repo";
+import { manifest, organizerPackages, repo, toCsv, type ManifestRow } from "@/lib/db/repo";
 import { formatDateRange, formatTime } from "@/lib/format";
 import { BackTo } from "@/components/bookings/booking-frame";
 import { Button } from "@/components/ui/button";
@@ -41,8 +41,8 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
 
   const download = () => {
     const table = [
-      ["No.", "Name", "Age", "Booked by", "Phone", "Emergency contact", "Emergency phone", "Payment", "Balance (PHP)", "Booking"],
-      ...rows.map((r) => [r.no, r.name, r.age ?? "", r.bookedBy, r.phone, r.emergencyName, r.emergencyPhone, PAID[r.paymentStatus] ?? r.paymentStatus, r.balance ?? "", r.bookingId]),
+      ["No.", "Name", "Age", "Booked by", "Phone", "Emergency contact", "Emergency phone", "Payment", "Balance (PHP)", "Booking", "Present"],
+      ...rows.map((r) => [r.no, r.name, r.age ?? "", r.bookedBy, r.phone, r.emergencyName, r.emergencyPhone, PAID[r.paymentStatus] ?? r.paymentStatus, r.balance ?? "", r.bookingId, r.present ? "Yes" : ""]),
     ];
     // The byte order mark makes Excel read names like "Peñaflor" correctly.
     const url = URL.createObjectURL(new Blob(["\uFEFF" + toCsv(table)], { type: "text/csv;charset=utf-8" }));
@@ -68,7 +68,11 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-ink-2">
-          <span className="font-mono font-semibold tabular text-ink">{rows.length}</span> confirmed {rows.length === 1 ? "joiner" : "joiners"} · balance to collect{" "}
+          <span className="font-mono font-semibold tabular text-ink">{rows.length}</span> confirmed {rows.length === 1 ? "joiner" : "joiners"} ·{" "}
+          <span role="status" className="font-semibold text-ink">
+            {rows.filter((r) => r.present).length} present
+          </span>{" "}
+          · balance to collect{" "}
           <Money amount={totalBalance} className="font-semibold" />
           {unconfirmedSeats ? ` · ${unconfirmedSeats} more not yet confirmed, so not listed` : ""}
         </p>
@@ -95,7 +99,7 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
           <table className="manifest w-full min-w-[46rem] border-collapse text-left text-sm print:min-w-0">
             <thead>
               <tr className="border-b border-line-2 text-ink-3">
-                {["No.", "Name", "Age", "Contact", "Emergency contact", "Payment", "Balance", "Present"].map((h) => (
+                {["Present", "Name", "Age", "Contact", "Emergency contact", "Payment", "Balance"].map((h) => (
                   <th key={h} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold">
                     {h}
                   </th>
@@ -105,9 +109,22 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={`${r.bookingId}-${r.no}`} className="border-b border-line align-top last:border-0">
-                  <td className="px-3 py-2 font-mono tabular">{r.no}</td>
+                  <td className="px-3 py-1">
+                    {/* A real tick box on screen; on paper it prints as a box to mark (ticked if already checked in). */}
+                    <label className="flex min-h-11 min-w-11 cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        className="size-5 flex-none"
+                        checked={r.present}
+                        onChange={(e) => repo.setCheckIn({ bookingId: r.bookingId, organizerId: ctx.user.id, index: r.index, present: e.target.checked })}
+                        aria-label={`${r.name} is present`}
+                      />
+                      <span className="font-mono tabular text-ink-3">{r.no}</span>
+                    </label>
+                  </td>
                   <th scope="row" className="px-3 py-2 font-semibold [overflow-wrap:anywhere]">
                     {r.name}
+                    {r.walkIn ? <span className="block font-normal text-ink-3">Walk-in</span> : null}
                     {r.name !== r.bookedBy ? <span className="block font-normal text-ink-3">with {r.bookedBy}</span> : null}
                   </th>
                   <td className="px-3 py-2 font-mono tabular">{r.age ?? "—"}</td>
@@ -123,10 +140,6 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
                     <span className="hidden print:inline">{PAID[r.paymentStatus] ?? r.paymentStatus}</span>
                   </td>
                   <td className="px-3 py-2">{r.balance === null ? <span className="text-ink-3">see {r.bookedBy}</span> : <Money amount={r.balance} />}</td>
-                  <td className="px-3 py-2">
-                    <span aria-hidden="true" className="inline-block size-4 rounded-[3px] border border-line-3" />
-                    <span className="sr-only">Tick on the printed copy</span>
-                  </td>
                 </tr>
               ))}
             </tbody>

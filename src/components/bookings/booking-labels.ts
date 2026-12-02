@@ -22,6 +22,9 @@ export const EVENT: Record<TimelineKind, { title: string; icon: IconName; tone: 
   dates_changed: { title: "Trip dates changed", icon: "calendar", tone: "warn" },
   dates_accepted: { title: "New dates accepted", icon: "check", tone: "ok" },
   dates_declined: { title: "New dates declined", icon: "ban", tone: "neutral" },
+  swap_requested: { title: "Joiner change requested", icon: "users", tone: "info" },
+  swap_approved: { title: "Joiner changed", icon: "check", tone: "ok" },
+  swap_declined: { title: "Joiner change declined", icon: "x", tone: "danger" },
 };
 
 export const KIND_LABEL: Record<PaymentKind, string> = { full: "Full payment", down: "Down payment", balance: "Balance" };

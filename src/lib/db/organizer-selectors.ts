@@ -2,8 +2,14 @@ import { isOverdue, nowOf, slotsTaken } from "./rules";
 import { bookingView, tripView, type BookingView, type TripView } from "./selectors";
 import type { DbState, Organizer, Package, Payment, Refund, User } from "./types";
 
+/** A walk-in has no account: stand in with the first joiner's name and the phone the organizer typed. */
+const walkInUser = (s: DbState, id: string): User | undefined => {
+  const b = s.bookings.find((x) => x.travelerId === id && x.walkIn);
+  return b?.walkIn ? { id, name: b.travelerNames[0], email: "", phone: b.walkIn.phone, role: "traveler" } : undefined;
+};
+
 const userOf = (s: DbState, id: string): User =>
-  s.users.find((u) => u.id === id) ?? { id, name: "Unknown traveler", email: "", phone: "", role: "traveler" };
+  s.users.find((u) => u.id === id) ?? walkInUser(s, id) ?? { id, name: "Unknown traveler", email: "", phone: "", role: "traveler" };
 
 export function organizerProfile(s: DbState, organizerId: string): Organizer | null {
   return s.organizers.find((o) => o.userId === organizerId) ?? null;

@@ -26,6 +26,7 @@ import { JourneyMeter, WaitingChip, dateChangeOpen, gaveUpSeat, organizerJourney
 import { BlockedButton, BornOn, DateAnswerChip, Facts, MoneyOutsideNote, OrganizerScreen, PackageChips, PageHead, ReasonDialog, SlotsMeter, ViabilityChip, manilaToday, useFlash, type OrgCtx } from "./kit";
 import { RefundStateChip } from "./refunds";
 import { DepartureGroupChat } from "./group-chat";
+import { AddWalkIn, SwapReview, WalkInActions } from "./walk-in";
 
 /* ── List ───────────────────────────────────────────────────────────────── */
 
@@ -83,6 +84,7 @@ function DepartureGroup({ title, rows, ctx, empty }: { title: string; rows: Pack
             const joiners = departureJoiners(ctx.db, r.pkg.id);
             const overdue = joiners.filter((j) => j.view.overdue).length;
             const seats = joiners.reduce((n, j) => n + j.view.booking.seats, 0);
+            const swaps = joiners.filter((j) => j.view.booking.swap && j.view.booking.status === "confirmed").length;
             return (
               <li key={r.pkg.id} className="card-click rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -106,6 +108,11 @@ function DepartureGroup({ title, rows, ctx, empty }: { title: string; rows: Pack
                       {r.pendingRequests > 0 ? (
                         <Chip tone="accent" icon="inbox">
                           {r.pendingRequests} pending
+                        </Chip>
+                      ) : null}
+                      {swaps > 0 ? (
+                        <Chip tone="accent" icon="users">
+                          {swaps} joiner {swaps === 1 ? "change" : "changes"} to review
                         </Chip>
                       ) : null}
                       {overdue > 0 ? (
@@ -305,6 +312,15 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
               <Icon name="users" size={16} />
               Passenger list
             </ButtonLink>
+            {ended ? null : (
+              <AddWalkIn
+                packageId={pkg.id}
+                organizerId={ctx.user.id}
+                pricePerSeat={c.pricePerSeat}
+                slotsLeft={Math.max(0, c.totalSlots - row.taken)}
+                onAdded={(name) => flash.show(<>Added {name}&apos;s booking.</>)}
+              />
+            )}
             <ButtonLink href={`/organizer/announcements?pkg=${pkg.id}`} variant="secondary" size="sm">
               <Icon name="megaphone" size={16} />
               Post an announcement
@@ -331,7 +347,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
         ) : (
           <ul className="grid gap-3 xl:grid-cols-2 xl:items-start">
             {joiners.map((j) => (
-              <JoinerCard key={j.view.booking.id} joiner={j} onCancelOverdue={() => setOverdueFor(j)} />
+              <JoinerCard key={j.view.booking.id} joiner={j} organizerId={ctx.user.id} onCancelOverdue={() => setOverdueFor(j)} />
             ))}
           </ul>
         )}
@@ -609,7 +625,7 @@ function RescheduleDialog({
   );
 }
 
-function JoinerCard({ joiner, onCancelOverdue }: { joiner: Joiner; onCancelOverdue: () => void }) {
+function JoinerCard({ joiner, organizerId, onCancelOverdue }: { joiner: Joiner; organizerId: string; onCancelOverdue: () => void }) {
   const v = joiner.view;
   const b = v.booking;
   const j = organizerJourneyOf(v);
@@ -641,7 +657,13 @@ function JoinerCard({ joiner, onCancelOverdue }: { joiner: Joiner; onCancelOverd
           </Chip>
         ) : null}
         {dateChangeOpen(v) ? <DateAnswerChip /> : null}
+        {b.walkIn ? (
+          <Chip tone="neutral" icon="user">
+            Walk-in · {b.walkIn.phone}
+          </Chip>
+        ) : null}
       </div>
+      <SwapReview v={v} organizerId={organizerId} />
       <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-line pt-3">
         <WaitingChip journey={j} />
         <JourneyMeter journey={j} />
@@ -654,10 +676,11 @@ function JoinerCard({ joiner, onCancelOverdue }: { joiner: Joiner; onCancelOverd
           ["Remaining", <Money key="r" amount={v.remaining} className={v.overdue ? "text-danger" : undefined} />],
         ]}
       />
+      {b.walkIn ? <WalkInActions v={v} organizerId={organizerId} /> : null}
       {v.overdue && v.graceEndsAt ? (
         <div className="mt-4 rounded-md border border-danger/25 bg-danger-wash/60 p-3">
           <p className="text-sm text-ink">
-            <strong>Overdue.</strong> The balance was due {formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}. Both of you were notified. Grace
+            <strong>Overdue.</strong> The balance was due {formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}. {b.walkIn ? "This joiner has no account, so contact them yourself." : "Both of you were notified."} Grace
             period ends <span className="font-mono tabular font-semibold">{formatDateTime(v.graceEndsAt)}</span>.
           </p>
           {v.organizerMayCancelOverdue ? (

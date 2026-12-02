@@ -34,7 +34,8 @@ Lakbay never processes money. It tracks the booking and the payment trail (GCash
 - Slots can never be oversold. Requests hold slots for 24 hours (organizer reply, then receipt upload).
 - No card form, no payment gateway, no "approve in GCash app".
 - Light theme only. No dark mode, analytics, social feed or waitlist.
-- Travel planning (requested by the client): saved trips and comparison, a trip checklist on accepted bookings, call time, things to bring and an estimated extra budget. Organizers get a passenger list (print and CSV), money totals and a minimum-joiner indicator.
+- Travel planning (requested by the client): saved trips and comparison, a trip checklist on accepted bookings, call time, things to bring and an estimated extra budget. Organizers get a passenger list (print and CSV) with check-in, money totals and a minimum-joiner indicator, can add walk-in bookings (cash recorded outside the app), and approve joiner changes a traveler asks for.
+- Later phase, not built: PayMongo payments and Brevo email, which need a server and a real database.
 - Sample data is illustrative and must be marked as such. No invented testimonials or visible placeholder text.
 
 ## Accessibility

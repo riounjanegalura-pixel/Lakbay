@@ -36,6 +36,7 @@ import { ReviewQuote } from "@/components/ui/rating";
 import { BookingProgress, dateChangeOpen, gaveUpSeat, journeyOf } from "./booking-progress";
 import { REFUND_STATUS, RefundChip } from "./refund-chip";
 import { TripChecklist } from "./trip-checklist";
+import { SwapJoiner } from "./swap-joiner";
 import { EVENT, KIND_LABEL, eventNote } from "./booking-labels";
 
 const CTA: Partial<Record<NextActionKind, string>> = {
@@ -260,10 +261,11 @@ export function BookingDetail({ id }: { id: string }) {
                     <Icon name="user" size={18} className="text-ink-3" />
                     <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
                   </span>
-                  {i === 0 ? <span className="flex-none text-sm text-ink-3">Booked by</span> : null}
+                  {i === 0 && name === user.name ? <span className="flex-none text-sm text-ink-3">Booked by</span> : null}
                 </li>
               ))}
             </ol>
+            <SwapJoiner db={db} v={v} userId={user.id} />
           </section>
           <section aria-labelledby="manage">
               <h2 id="manage" className="text-xl font-bold">

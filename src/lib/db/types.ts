@@ -20,7 +20,7 @@ export type PaymentStatus =
 
 export type PaymentPlan = "full" | "down_plus_balance";
 export type PaymentKind = "full" | "down" | "balance";
-export type PaymentMethod = "gcash" | "bank";
+export type PaymentMethod = "gcash" | "bank" | "cash";
 export type ReceiptDecision = "submitted" | "verified" | "rejected";
 export type RefundStatus = "requested" | "approved" | "rejected" | "recorded";
 export type Verification = "unverified" | "pending" | "verified" | "rejected";
@@ -143,7 +143,10 @@ export type TimelineKind =
   | "refund_recorded"
   | "dates_changed"
   | "dates_accepted"
-  | "dates_declined";
+  | "dates_declined"
+  | "swap_requested"
+  | "swap_approved"
+  | "swap_declined";
 
 export interface TimelineEvent {
   at: string;
@@ -177,6 +180,12 @@ export interface Booking {
   dateChange?: DateChange;
   /** Cancelled by the traveler (date change, or giving up) with money paid and no refund: the seats stay paid for and empty, so nobody else can book them. */
   seatsKept?: boolean;
+  /** Added by the organizer for someone who booked outside the app: no account, so no notifications. */
+  walkIn?: { phone: string };
+  /** A joiner replacement waiting for the organizer's answer. */
+  swap?: JoinerSwap;
+  /** Seats (positions in travelerNames) marked present at the meeting point. */
+  checkedIn?: number[];
   /** Who to call if something happens on the trip. Older bookings may not have it. */
   emergencyContact?: EmergencyContact;
   /** The traveler's trip preparation: ticked items and their own reminders. */
@@ -187,6 +196,14 @@ export interface Booking {
   refundTerms?: RefundTerms;
   createdAt: string;
   timeline: TimelineEvent[];
+}
+
+export interface JoinerSwap {
+  /** Position in travelerNames being replaced. */
+  index: number;
+  name: string;
+  birthdate: string;
+  requestedAt: string;
 }
 
 export interface EmergencyContact {

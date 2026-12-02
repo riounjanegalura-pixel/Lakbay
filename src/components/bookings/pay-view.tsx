@@ -16,7 +16,7 @@ import { ReceiptUpload, type Receipt } from "./receipt-upload";
 import { dateChangeOpen, gaveUpSeat } from "./booking-progress";
 
 const KIND: Record<Payment["kind"], string> = { full: "Full payment", down: "Down payment", balance: "Balance" };
-const METHOD: Record<PaymentMethod, string> = { gcash: "GCash", bank: "Bank transfer" };
+const METHOD: Record<PaymentMethod, string> = { gcash: "GCash", bank: "Bank transfer", cash: "Cash" };
 
 const NEVER = "Lakbay never receives or holds money. You pay the organizer from your own GCash or bank app; this page only records the receipt.";
 

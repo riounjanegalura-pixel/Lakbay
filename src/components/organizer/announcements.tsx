@@ -32,8 +32,10 @@ function Announcements({ ctx }: { ctx: OrgCtx }) {
   const flash = useFlash();
 
   const confirmedOn = (id: string) =>
-    new Set(ctx.db.bookings.filter((b) => b.packageId === id && b.status === "confirmed").map((b) => b.travelerId)).size;
+    new Set(ctx.db.bookings.filter((b) => b.packageId === id && b.status === "confirmed" && !b.walkIn).map((b) => b.travelerId)).size;
   const recipients = pkgId ? confirmedOn(pkgId) : 0;
+  // Walk-ins have no account, so an announcement never reaches them.
+  const walkIns = ctx.db.bookings.filter((b) => b.packageId === pkgId && b.status === "confirmed" && b.walkIn).length;
   const titleErr = (touched.title || tried) && !title.trim() ? "Add a short title." : undefined;
   const textErr = (touched.text || tried) && !text.trim() ? "Write the message." : undefined;
   const past = ctx.db.announcements.filter((a) => a.organizerId === ctx.user.id);
@@ -82,7 +84,7 @@ function Announcements({ ctx }: { ctx: OrgCtx }) {
             </EmptyState>
           ) : (
             <form noValidate onSubmit={submit} className="mt-4 space-y-5">
-              <Field label="Departure" hint={`${recipients} confirmed ${recipients === 1 ? "joiner" : "joiners"} will be notified. Pending requests are not.`}>
+              <Field label="Departure" hint={`${recipients} confirmed ${recipients === 1 ? "joiner" : "joiners"} will be notified. Pending requests are not.${walkIns ? ` Tell your ${walkIns === 1 ? "walk-in booking" : `${walkIns} walk-in bookings`} yourself.` : ""}`}>
                 {(ids) => (
                   <Select {...ids} value={pkgId} onChange={(e) => setPkgId(e.target.value)}>
                     {deps.map((d) => (
