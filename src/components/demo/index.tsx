@@ -44,7 +44,8 @@ export function DemoControls() {
   };
 
   return (
-    <div className="bg-ink text-card">
+    // Sticky, so the shadcn sidebar (fixed, starting 2.75rem down) always sits right under it.
+    <div className="sticky top-0 z-40 bg-ink text-card">
       <div className="flex min-h-11 items-center justify-between gap-3 px-4 text-sm sm:px-6">
         <p className="flex min-w-0 items-center gap-2">
           <span className="flex-none rounded-sm border border-card/40 px-1.5 font-mono text-xs font-semibold tracking-wider">

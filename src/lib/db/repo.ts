@@ -13,7 +13,7 @@ export * from "./selectors";
 export * from "./organizer-selectors";
 export * from "./phase5-selectors";
 export * from "./types";
-export { nowOf, graceEndsAt, refundEligibility, bookingTerms, missingForPublish, needsApproval, APPROVAL_FIELDS } from "./rules";
+export { nowOf, graceEndsAt, refundEligibility, bookingTerms, bookingRefundEligibility, missingForPublish, needsApproval, APPROVAL_FIELDS } from "./rules";
 export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal } from "./actions";
 export { ILLUSTRATIVE_NOTE } from "./seed";
 export {

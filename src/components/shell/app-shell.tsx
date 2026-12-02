@@ -9,6 +9,7 @@ import {
   organizerReceipts,
   disputesAwaitingReply,
   organizerRefunds,
+  organizerProfile,
   organizerRequests,
   organizerThreads,
   repo,
@@ -21,11 +22,14 @@ import { Icon } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
 import { useNow } from "@/components/ui/use-now";
 import { BellButton, NotificationSheet } from "@/components/notifications/notifications";
-import { initials } from "@/components/account/session";
 import { ILLUSTRATIVE_NOTE, NAV, ROLE_HOME, ROLE_LABEL, isActive, splitForTabs, type NavItem } from "./nav";
 import { PublicHeader } from "./public-header";
+import { AppSidebar } from "./app-sidebar";
+import { InitialsTile, VerifiedLine } from "./account-menu";
+import { accountLine, isVerifiedOrganizer } from "./account-menu-model";
+import { SidebarProvider } from "@/components/shadcn/sidebar";
 import { RAIL_KEY, RAIL_WIDE_QUERY } from "./shell-boot";
-import { Wordmark } from "./wordmark";
+import { LogoMark, Wordmark } from "./wordmark";
 
 /**
  * One shell for all three roles, two faces:
@@ -44,6 +48,7 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
   // "auto": account pages (profile, notifications) wear the signed-in person's own shell.
   const role: Role = roleProp === "auto" ? (user?.role ?? "traveler") : roleProp;
   const [bellOpen, setBellOpen] = useState(false);
+  const [railOpen, setRailOpen] = useRailExpanded();
   const unread: Badges = {};
   if (db && user) {
     unread["/notifications"] = db.notifications.filter((n) => n.userId === user.id && !n.read).length;
@@ -64,6 +69,15 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
   const items = NAV[role];
   const home = role === "traveler" ? "/" : ROLE_HOME[role];
   const bellCount = unread["/notifications"] ?? 0;
+  // The account belongs to the person (their own role), whichever shell the page wears.
+  const organizer = db && user?.role === "organizer" ? organizerProfile(db, user.id) : null;
+  const account: Account | null = user
+    ? {
+        name: user.name,
+        line: accountLine(user.role, organizer),
+        verified: isVerifiedOrganizer(user.role, organizer),
+      }
+    : null;
   const openBell = () => setBellOpen(true);
   const router = useRouter();
   const signOut = () => {
@@ -77,31 +91,50 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
   }, [mode]);
 
   return (
-    <div className="app-shell">
+    // shadcn/ui SidebarProvider: open state is the saved rail choice (set before paint by
+    // shell-boot.ts), so a collapsed sidebar stays collapsed across pages and visits.
+    <SidebarProvider open={railOpen ?? true} onOpenChange={setRailOpen} className="app-shell">
       {mode !== "public" ? (
-        <Rail
+        <AppSidebar
           role={role}
           items={items}
           unread={unread}
           home={home}
-          userName={user?.name ?? null}
-          ready={db !== null}
-          bell={<BellButton count={bellCount} onClick={openBell} />}
+          user={user}
+          organizer={organizer}
           onSignOut={signOut}
+          onOpenNotifications={openBell}
         />
       ) : null}
 
-      <div className="flex min-h-dvh min-w-0 flex-col">
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
         {mode !== "app" ? <PublicHeader className="public-only" /> : null}
         {mode !== "public" ? (
           <header className="app-only flex min-h-[3.75rem] items-center justify-between gap-2 border-b border-line px-4 py-2 md:hidden">
-            <span className="flex min-w-0 items-center gap-2">
-              <Wordmark href={home} />
-              {role !== "traveler" && user ? (
-                <span className="rounded-sm border border-line-2 px-1.5 py-0.5 text-xs font-semibold text-ink-2">{ROLE_LABEL[role]}</span>
-              ) : null}
-            </span>
-            {user ? <BellButton count={bellCount} onClick={openBell} className="-mr-2" /> : null}
+            {role === "organizer" && user?.role === "organizer" && account ? (
+              // Organizer: their business is the place they work in, so it names the bar.
+              <Link
+                href={home}
+                aria-label={`${account.line}, Organizer home`}
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-sm text-ink no-underline"
+              >
+                <LogoMark size={32} className="flex-none" />
+                <span className="grid min-w-0 leading-tight">
+                  <span className="truncate font-display text-[0.9375rem] font-bold" title={account.line}>
+                    {account.line}
+                  </span>
+                  <span className="text-[0.8125rem] text-ink-3">{ROLE_LABEL.organizer}</span>
+                </span>
+              </Link>
+            ) : (
+              <span className="flex min-w-0 items-center gap-2">
+                <Wordmark href={home} />
+                {role !== "traveler" && user ? (
+                  <span className="rounded-sm border border-line-2 px-1.5 py-0.5 text-xs font-semibold text-ink-2">{ROLE_LABEL[role]}</span>
+                ) : null}
+              </span>
+            )}
+            {user ? <BellButton count={bellCount} onClick={openBell} className="-mr-2 flex-none" /> : null}
           </header>
         ) : null}
 
@@ -114,7 +147,7 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
           {/* Hidden by CSS while the page shows a loading shape (`main:has([aria-busy])`): otherwise the
               footer sits in view under the short skeleton and is pushed down when the real content
               arrives (a layout shift). Appearing below the content shifts nothing. */}
-          <Footer signedIn={user !== null} onSignOut={signOut} />
+          <Footer signedIn={user !== null} onSignOut={signOut} phoneLinks={splitForTabs(items).more.length === 0} />
         </main>
       </div>
 
@@ -123,26 +156,28 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
       </Suspense>
       {mode !== "public" ? (
         <div className="app-only contents">
-          <Suspense fallback={<TabBar items={items} pathname={null} unread={unread} onSignOut={signOut} signedIn={user !== null} />}>
-            <TabBarLive items={items} unread={unread} onSignOut={signOut} signedIn={user !== null} />
+          <Suspense fallback={<TabBar items={items} pathname={null} unread={unread} onSignOut={signOut} account={account} />}>
+            <TabBarLive items={items} unread={unread} onSignOut={signOut} account={account} />
           </Suspense>
         </div>
       ) : null}
       <NotificationSheet open={bellOpen} onClose={() => setBellOpen(false)} />
-    </div>
+    </SidebarProvider>
   );
 }
 
-function Footer({ signedIn, onSignOut }: { signedIn: boolean; onSignOut: () => void }) {
+/**
+ * The sample-data and no-money lines on every page. Signed out it also links Help and Sign in.
+ * Signed in, Help, Profile and Sign out live in the sidebar's account menu (768px+) and the
+ * phone More sheet. A phone role with no More sheet (traveler, admin: five tabs) keeps them
+ * here below 768px, or Help and Sign out would have no way in on a phone.
+ */
+function Footer({ signedIn, onSignOut, phoneLinks }: { signedIn: boolean; onSignOut: () => void; phoneLinks: boolean }) {
   const link = "inline-flex min-h-11 items-center font-semibold text-harbor";
+  if (signedIn && !phoneLinks) return <FooterNotes />;
   return (
-    <footer className="app-footer page-col mt-14 border-t border-line pt-4 text-sm text-ink-3">
-      <p>{ILLUSTRATIVE_NOTE}</p>
-      <p className="mt-1">
-        Lakbay never handles money. You pay the organizer directly by GCash or bank transfer, then upload the
-        receipt here.
-      </p>
-      <nav aria-label="Footer" className="mt-2">
+    <FooterNotes>
+      <nav aria-label="Footer" className={cx("mt-2", signedIn && "md:hidden")}>
         <ul className="flex flex-wrap gap-x-5">
           <li>
             <Link href="/help" className={link}>
@@ -171,9 +206,28 @@ function Footer({ signedIn, onSignOut }: { signedIn: boolean; onSignOut: () => v
           )}
         </ul>
       </nav>
+    </FooterNotes>
+  );
+}
+
+function FooterNotes({ children }: { children?: ReactNode }) {
+  return (
+    <footer className="app-footer page-col mt-14 border-t border-line pt-4 text-sm text-ink-3">
+      <p>{ILLUSTRATIVE_NOTE}</p>
+      <p className="mt-1">
+        Lakbay never handles money. You pay the organizer directly by GCash or bank transfer, then upload the
+        receipt here.
+      </p>
+      {children}
     </footer>
   );
 }
+
+/** Who is signed in, as the account button and the More sheet show it. */
+type Account = { name: string; line: string; verified: boolean };
+
+/** Help at the end of the phone More sheet (the signed-in footer no longer links it). */
+const HELP_ITEM: NavItem = { href: "/help", label: "Help", icon: "info" };
 
 function NavBadge({ count, className }: { count: number; className?: string }) {
   if (count <= 0) return null;
@@ -231,14 +285,15 @@ function subscribeRail(onChange: () => void) {
     wide.removeEventListener("change", onViewport);
   };
 }
-function useRailExpanded(): [expanded: boolean | null, toggle: () => void] {
+function useRailExpanded(): [expanded: boolean | null, toggle: (open?: boolean) => void] {
   const expanded = useSyncExternalStore(
     subscribeRail,
     () => document.documentElement.dataset.rail === "expanded",
     () => null,
   );
-  const toggle = () => {
-    const next = document.documentElement.dataset.rail === "expanded" ? "collapsed" : "expanded";
+  const toggle = (open?: boolean) => {
+    const wasOpen = document.documentElement.dataset.rail === "expanded";
+    const next = (open ?? !wasOpen) ? "expanded" : "collapsed";
     document.documentElement.dataset.rail = next;
     try {
       localStorage.setItem(RAIL_KEY, next);
@@ -247,109 +302,6 @@ function useRailExpanded(): [expanded: boolean | null, toggle: () => void] {
     }
   };
   return [expanded, toggle];
-}
-
-/** A rail row: icon only when collapsed (the label stays for screen readers and as a tooltip), icon + label when open. */
-const railRow =
-  "flex min-h-11 w-full items-center justify-center gap-3 rounded-md px-2 py-2 text-[0.9375rem] rail-open:justify-start rail-open:px-3";
-const railLabel =
-  "rail-label sr-only whitespace-nowrap rail-open:not-sr-only rail-open:min-w-0 rail-open:flex-1 rail-open:truncate";
-
-type Tip = (label: string) => string | undefined;
-
-function Rail({
-  role,
-  items,
-  unread,
-  home,
-  userName,
-  ready,
-  bell,
-  onSignOut,
-}: {
-  role: Role;
-  items: NavItem[];
-  unread: Badges;
-  home: string;
-  userName: string | null;
-  ready: boolean;
-  bell: ReactNode;
-  onSignOut: () => void;
-}) {
-  const [expanded, toggle] = useRailExpanded();
-  // Tooltips only while labels are hidden.
-  const tip: Tip = (label) => (expanded ? undefined : label);
-
-  return (
-    <aside className="app-only sticky top-0 hidden h-dvh flex-col overflow-hidden border-r border-line bg-paper-2 md:flex">
-      <div className="flex flex-col items-center gap-2 px-2 pb-4 pt-5 rail-open:items-start rail-open:px-4">
-        <span className="rail-open:hidden">
-          <Wordmark href={home} compact />
-        </span>
-        <span className="rail-label hidden rail-open:block">
-          <Wordmark href={home} />
-        </span>
-        {/* Organizer and admin layouts know their role on the server: show the label before the store loads too. */}
-        {role !== "traveler" && (userName || !ready) ? (
-          <span className="whitespace-nowrap rounded-sm border border-line-2 px-1.5 py-0.5 text-[0.6875rem] font-semibold text-ink-2 rail-open:text-xs">
-            {ROLE_LABEL[role]}
-          </span>
-        ) : null}
-        {/* The bell's slot is reserved before the store loads, so the nav below never jumps when it appears. */}
-        <span className="flex min-h-11 items-center">{ready && userName ? bell : null}</span>
-      </div>
-      <nav id="rail-nav" aria-label="Main" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pt-1 pb-4 rail-open:px-3">
-        <Suspense fallback={<RailList items={items} unread={unread} pathname={null} tip={tip} />}>
-          <RailListLive items={items} unread={unread} tip={tip} />
-        </Suspense>
-      </nav>
-      <div className="flex flex-col gap-0.5 border-t border-line px-2 py-2 rail-open:px-3">
-        {userName ? (
-          <>
-            <Link href="/profile" title={tip(userName)} className={cx(railRow, "nav-item hover:bg-card")}>
-              <span
-                aria-hidden="true"
-                className="grid size-7 flex-none place-items-center rounded-full bg-harbor-wash font-mono text-xs font-semibold text-harbor-ink"
-              >
-                {initials(userName)}
-              </span>
-              <span className={cx(railLabel, "text-sm leading-tight")}>
-                <span className="sr-only">Signed in as </span>
-                <span className="block truncate font-semibold text-ink-2">{userName}</span>
-                <span className="block text-xs" aria-hidden="true">
-                  Profile
-                </span>
-                <span className="sr-only">, open your profile</span>
-              </span>
-            </Link>
-            <button
-              type="button"
-              onClick={onSignOut}
-              title={tip("Sign out")}
-              className={cx(railRow, "nav-item border-0 bg-transparent hover:bg-card")}
-            >
-              <Icon name="door" size={22} className="flex-none" />
-              <span className={railLabel}>Sign out</span>
-            </button>
-          </>
-        ) : null}
-        {/* 44px target, aria-expanded, a visible label when open and a tooltip when collapsed. */}
-        <button
-          type="button"
-          onClick={toggle}
-          aria-expanded={expanded ?? undefined}
-          aria-controls="rail-nav"
-          title={expanded === null ? undefined : expanded ? "Collapse menu" : "Expand menu"}
-          className={cx(railRow, "nav-item border-0 bg-transparent hover:bg-card")}
-        >
-          <Icon name="rail-expand" size={22} className="flex-none rail-open:hidden" />
-          <Icon name="rail-collapse" size={22} className="hidden flex-none rail-open:block" />
-          <span className="sr-only rail-open:hidden">Expand menu</span>
-          <span className="rail-label hidden whitespace-nowrap rail-open:inline">Collapse menu</span>
-        </button>
-      </div>
-    </aside>
-  );
 }
 
 /** After a client-side navigation, start keyboard focus at the new page's content. */
@@ -364,57 +316,14 @@ function RouteFocus() {
   return null;
 }
 
-function RailListLive({ items, unread, tip }: { items: NavItem[]; unread: Badges; tip: Tip }) {
-  return <RailList items={items} unread={unread} tip={tip} pathname={usePathname()} />;
-}
-
-/**
- * The current place is strong at both widths: harbor-wash fill, a 3px harbor bar on the
- * inner edge, bold harbor-ink label (.nav-item + .rail-item) and aria-current="page".
- * Parents stay current on child routes (isActive). Badges sit on the icon when collapsed
- * and at the row's end when open.
- */
-function RailList({ items, unread, pathname, tip }: { items: NavItem[]; unread: Badges; pathname: string | null; tip: Tip }) {
-  return (
-    <ul className="flex flex-col gap-0.5">
-      {items.map((item) => {
-        const on = pathname !== null && isActive(item, pathname);
-        return (
-          <li key={item.href}>
-            <Link
-              href={item.href}
-              aria-current={on ? "page" : undefined}
-              title={tip(item.label)}
-              className={cx(
-                railRow,
-                "nav-item rail-item before:left-0 before:top-2 before:bottom-2 before:w-[3px]",
-                !on && "hover:bg-card",
-              )}
-            >
-              <span className="relative flex-none">
-                <Icon name={item.icon} size={22} />
-                <NavBadge count={countFor(item, unread)} className="absolute -right-2.5 -top-1.5 rail-open:hidden" />
-              </span>
-              <span className={railLabel}>
-                {item.label}
-                {srUnread(item, unread)}
-              </span>
-              <NavBadge count={countFor(item, unread)} className="hidden rail-open:grid" />
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-type TabBarProps = { items: NavItem[]; unread: Badges; signedIn: boolean; onSignOut: () => void };
+type TabBarProps = { items: NavItem[]; unread: Badges; account: Account | null; onSignOut: () => void };
 
 function TabBarLive(props: TabBarProps) {
   return <TabBar {...props} pathname={usePathname()} />;
 }
 
-function TabBar({ items, pathname, unread, signedIn, onSignOut }: TabBarProps & { pathname: string | null }) {
+function TabBar({ items, pathname, unread, account, onSignOut }: TabBarProps & { pathname: string | null }) {
+  const signedIn = account !== null;
   const [moreOpen, setMoreOpen] = useState(false);
   const { tabs, more } = splitForTabs(items);
   const moreActive = pathname !== null && more.some((i) => isActive(i, pathname));
@@ -492,8 +401,26 @@ function TabBar({ items, pathname, unread, signedIn, onSignOut }: TabBarProps & 
             ) : undefined
           }
         >
+          {account ? (
+            // Who is signed in, the same block as the sidebar's account menu; opens Profile.
+            <Link
+              href="/profile"
+              aria-current={pathname === "/profile" ? "page" : undefined}
+              onClick={() => setMoreOpen(false)}
+              className="mb-3 flex items-center gap-3 rounded-lg border border-line bg-card p-3 text-ink no-underline"
+            >
+              <InitialsTile name={account.name} size="lg" />
+              <span className="grid min-w-0 flex-1 leading-snug">
+                <span className="truncate font-bold">{account.name}</span>
+                <span className="truncate text-sm text-ink-2">{account.line}</span>
+                {account.verified ? <VerifiedLine /> : null}
+                <span className="sr-only">, open your profile</span>
+              </span>
+              <Icon name="chevron-right" size={18} className="flex-none text-ink-3" />
+            </Link>
+          ) : null}
           <ul className="-mx-2 flex flex-col">
-            {more.map((item) => {
+            {[...more, HELP_ITEM].map((item) => {
               const on = pathname !== null && isActive(item, pathname);
               return (
                 <li key={item.href}>

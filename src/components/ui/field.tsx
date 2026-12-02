@@ -34,7 +34,8 @@ export function Field({
   const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
   return (
     <div className={className}>
-      <label className="field-label" htmlFor={id}>
+      {/* The id lets a composite control (a role="group" date field) name itself with aria-labelledby. */}
+      <label className="field-label" htmlFor={id} id={`${id}-label`}>
         {label}
       </label>
       {children({ id, "aria-describedby": describedBy, "aria-invalid": error ? true : undefined })}

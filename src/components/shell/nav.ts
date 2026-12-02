@@ -9,38 +9,42 @@ export interface NavItem {
   primary?: boolean;
   /** Match only the exact path (role overview pages). */
   exact?: boolean;
+  /** Sidebar section heading (shadcn-style groups). Items with the same group sit together. */
+  group?: string;
+  /** Lives in the account menu (sidebar footer), so it is filtered out of the sidebar's places. Phones still list it (tabs or More). */
+  accountMenu?: boolean;
 }
 
 /** One shell, three nav configs. Order = rail order. */
 export const NAV: Record<Role, NavItem[]> = {
   traveler: [
-    { href: "/trips", label: "Trips", icon: "compass", primary: true },
-    { href: "/bookings", label: "Bookings", icon: "ticket", primary: true },
-    { href: "/messages", label: "Messages", icon: "chat", primary: true },
-    { href: "/notifications", label: "Notifications", icon: "bell", primary: true },
-    { href: "/profile", label: "Profile", icon: "user", primary: true },
+    { href: "/trips", label: "Trips", icon: "compass", primary: true, group: "Find and book" },
+    { href: "/bookings", label: "Bookings", icon: "ticket", primary: true, group: "Find and book" },
+    { href: "/messages", label: "Messages", icon: "chat", primary: true, group: "Inbox" },
+    { href: "/notifications", label: "Notifications", icon: "bell", primary: true, group: "Inbox" },
+    { href: "/profile", label: "Profile", icon: "user", primary: true, group: "Account", accountMenu: true },
   ],
   organizer: [
     // Phone tabs: what an organizer answers every day (the overview, the two queues, and
     // travelers' questions). Packages are edited now and then, so they sit under More.
-    { href: "/organizer", label: "Overview", icon: "grid", primary: true, exact: true },
-    { href: "/organizer/requests", label: "Requests", icon: "inbox", primary: true },
-    { href: "/organizer/receipts", label: "Receipts", icon: "receipt", primary: true },
-    { href: "/organizer/messages", label: "Messages", icon: "chat", primary: true },
-    { href: "/organizer/packages", label: "Packages", icon: "package" },
-    { href: "/organizer/departures", label: "Departures", icon: "departures" },
-    { href: "/organizer/refunds", label: "Refunds", icon: "refund" },
-    { href: "/organizer/disputes", label: "Disputes", icon: "flag" },
-    { href: "/organizer/announcements", label: "Announcements", icon: "megaphone" },
-    { href: "/organizer/reviews", label: "Reviews", icon: "star" },
-    { href: "/organizer/settings", label: "Settings", icon: "settings" },
+    { href: "/organizer", label: "Overview", icon: "grid", primary: true, exact: true, group: "Daily work" },
+    { href: "/organizer/requests", label: "Requests", icon: "inbox", primary: true, group: "Daily work" },
+    { href: "/organizer/receipts", label: "Receipts", icon: "receipt", primary: true, group: "Daily work" },
+    { href: "/organizer/messages", label: "Messages", icon: "chat", primary: true, group: "Daily work" },
+    { href: "/organizer/packages", label: "Packages", icon: "package", group: "Trips" },
+    { href: "/organizer/departures", label: "Departures", icon: "departures", group: "Trips" },
+    { href: "/organizer/refunds", label: "Refunds", icon: "refund", group: "Trips" },
+    { href: "/organizer/disputes", label: "Disputes", icon: "flag", group: "Trips" },
+    { href: "/organizer/announcements", label: "Announcements", icon: "megaphone", group: "Joiners" },
+    { href: "/organizer/reviews", label: "Reviews", icon: "star", group: "Joiners" },
+    { href: "/organizer/settings", label: "Business settings", icon: "settings", group: "Account", accountMenu: true },
   ],
   admin: [
-    { href: "/admin", label: "Overview", icon: "grid", primary: true, exact: true },
-    { href: "/admin/organizers", label: "Organizers", icon: "shield", primary: true },
-    { href: "/admin/listings", label: "Listings", icon: "list", primary: true },
-    { href: "/admin/reports", label: "Reports", icon: "flag", primary: true },
-    { href: "/admin/users", label: "Users", icon: "users", primary: true },
+    { href: "/admin", label: "Overview", icon: "grid", primary: true, exact: true, group: "Daily work" },
+    { href: "/admin/organizers", label: "Organizers", icon: "shield", primary: true, group: "Review" },
+    { href: "/admin/listings", label: "Listings", icon: "list", primary: true, group: "Review" },
+    { href: "/admin/reports", label: "Reports", icon: "flag", primary: true, group: "Review" },
+    { href: "/admin/users", label: "Users", icon: "users", primary: true, group: "People" },
   ],
 };
 

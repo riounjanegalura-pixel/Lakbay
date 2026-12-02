@@ -11,6 +11,8 @@ import { Sheet } from "@/components/ui/sheet";
 import { EmptyState, Loading } from "@/components/ui/surface";
 import { CompareTray } from "@/components/compare/compare-picker";
 import { TripCard, TripCardSkeleton } from "./trip-card";
+import { splitByOpen } from "./trip-order";
+import { PriceRange, priceBoundsOf } from "./price-range";
 
 type Sort = "soonest" | "price_asc" | "price_desc" | "slots";
 
@@ -83,6 +85,20 @@ function apply(trips: TripView[], f: Filters): TripView[] {
   return [...out].sort(by[f.sort]);
 }
 
+function TripList({ trips }: { trips: TripView[] }) {
+  return (
+    <ul className="trip-grid">
+      {trips.map((t) => (
+        <li key={t.pkg.id} className="flex">
+          <div className="flex w-full [&>article]:w-full">
+            <TripCard trip={t} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function activeCount(f: Filters) {
   return [f.min, f.max, f.month, f.slots, f.org].filter((v) => v.trim() !== "").length;
 }
@@ -102,7 +118,9 @@ export function TripDiscovery() {
 
   const all = useMemo(() => (db ? publishedTrips(db) : []), [db]);
   const results = useMemo(() => apply(all, f), [all, f]);
+  const groups = useMemo(() => splitByOpen(results), [results]);
   const months = useMemo(() => [...new Set(all.map((t) => t.c.startDate.slice(0, 7)))].sort(), [all]);
+  const priceBounds = useMemo(() => priceBoundsOf(all.map((t) => t.c.pricePerSeat)), [all]);
   const organizers = useMemo(() => {
     const m = new Map<string, string>();
     all.forEach((t) => m.set(t.pkg.organizerId, t.organizer.brand));
@@ -115,23 +133,13 @@ export function TripDiscovery() {
 
   const filterFields = (prefix: string) => (
     <div className="space-y-5">
-      <fieldset>
-        <legend className="field-label">Price per joiner (₱)</legend>
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label htmlFor={`${prefix}-min`} className="mb-1 block text-sm text-ink-3">
-              From
-            </label>
-            <Input id={`${prefix}-min`} inputMode="numeric" autoComplete="off" value={f.min} onChange={(e) => set({ min: e.target.value })} placeholder="0" />
-          </div>
-          <div>
-            <label htmlFor={`${prefix}-max`} className="mb-1 block text-sm text-ink-3">
-              Up to
-            </label>
-            <Input id={`${prefix}-max`} inputMode="numeric" autoComplete="off" value={f.max} onChange={(e) => set({ max: e.target.value })} placeholder="Any" />
-          </div>
-        </div>
-      </fieldset>
+      <PriceRange
+        id={`${prefix}-price`}
+        bounds={priceBounds}
+        min={toInt(f.min)}
+        max={toInt(f.max)}
+        onChange={(min, max) => set({ min: min === null ? "" : String(min), max: max === null ? "" : String(max) })}
+      />
       <SelectField label="Departure month" value={f.month} onChange={(e) => set({ month: e.target.value })}>
         <option value="">Any month</option>
         {months.map((m) => (
@@ -264,15 +272,17 @@ export function TripDiscovery() {
                 </p>
               </EmptyState>
             ) : (
-              <ul className="trip-grid">
-                {results.map((t) => (
-                  <li key={t.pkg.id} className="flex">
-                    <div className="flex w-full [&>article]:w-full">
-                      <TripCard trip={t} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <>
+                {groups.open.length > 0 ? <TripList trips={groups.open} /> : null}
+                {groups.full.length > 0 ? (
+                  <section aria-labelledby="full-trips" className={groups.open.length > 0 ? "mt-8" : undefined}>
+                    <h2 id="full-trips" className="mb-3 font-mono text-sm font-semibold uppercase tracking-wider text-ink-3">
+                      Full trips · <span className="tabular">{groups.full.length}</span>
+                    </h2>
+                    <TripList trips={groups.full} />
+                  </section>
+                ) : null}
+              </>
             )}
           </div>
         </div>

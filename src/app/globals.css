@@ -1,9 +1,15 @@
+/* Material UI's styles sit in their own "mui" layer, after Tailwind's base and before its utilities,
+   so a Tailwind class on an MUI component still wins. */
+@layer theme, base, mui, components, utilities;
 @import "tailwindcss";
 /* Shell (top bar, collapsible rail) and landing styles. */
 @import "./shell.css";
 
 /* The signed-in rail when it shows labels (html[data-rail], set before paint by shell-boot.ts). */
 @custom-variant rail-open (&:where(html[data-rail="expanded"] *));
+/* Light only: the shadcn components carry `dark:` classes, which by default follow the OS's dark
+   mode. Redefined to a selector that never matches, so they stay inert (also in future copies). */
+@custom-variant dark (&:not(&));
 
 /*
  * Lakbay tokens: "printed itinerary".
@@ -80,6 +86,27 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /*
+   * shadcn/ui role names, mapped onto the Lakbay tokens above, so shadcn components
+   * (src/components/shadcn) print on the same paper with the same ink. Never add raw values here.
+   */
+  --color-popover: var(--color-card);
+  --color-popover-foreground: var(--color-ink);
+  --color-accent: var(--color-harbor-wash);
+  --color-accent-foreground: var(--color-harbor-ink);
+  --color-muted-foreground: var(--color-ink-3);
+  --color-input: var(--color-line-3);
+  --color-border: var(--color-line);
+  --color-ring: var(--color-harbor-ink);
+  --color-destructive: var(--color-danger);
+  --color-background: var(--color-paper);
+  --color-foreground: var(--color-ink);
+  --color-primary: var(--color-harbor);
+  --color-primary-foreground: var(--color-card);
+  --color-secondary: var(--color-paper-2);
+  --color-secondary-foreground: var(--color-ink);
+  --color-muted: var(--color-paper-2);
 }
 
 :root {
@@ -91,6 +118,15 @@
   /* Focus ring: harbor-ink, 2px, offset 2px. 12.4:1 on paper, 13.1:1 on card,
      11.0:1 on harbor-wash. On the orange button it switches to ink (3.5:1 on sun). */
   --focus-ring: var(--color-harbor-ink);
+  /* shadcn/ui Sidebar roles on Lakbay tokens: paper-2 panel, ink text, harbor for the current place. */
+  --sidebar: var(--color-paper-2);
+  --sidebar-foreground: var(--color-ink-2);
+  --sidebar-primary: var(--color-harbor);
+  --sidebar-primary-foreground: var(--color-card);
+  --sidebar-accent: var(--color-harbor-wash);
+  --sidebar-accent-foreground: var(--color-harbor-ink);
+  --sidebar-border: var(--color-line);
+  --sidebar-ring: var(--color-harbor-ink);
 }
 @media (pointer: coarse) {
   :root {
@@ -102,6 +138,8 @@
    of the fixed phone tab bar and, on Book and Pay, of the sticky submit bar. */
 html {
   scroll-padding-block-end: calc(var(--tabbar-h) + var(--safe-bottom) + 0.5rem);
+  /* The sticky DEMO strip (2.75rem) never covers a focused or linked-to element. */
+  scroll-padding-block-start: 3.25rem;
 }
 html:has(.submit-bar) {
   scroll-padding-block-end: calc(var(--tabbar-h) + var(--safe-bottom) + var(--submit-bar-h, 7rem) + 1rem);
@@ -1359,4 +1397,16 @@ html:has(.submit-bar) {
   #main:has([role="status"][aria-busy="true"]) > .app-footer {
     display: none;
   }
+}
+
+
+@theme inline {
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
 }

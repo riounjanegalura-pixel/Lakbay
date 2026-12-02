@@ -10,7 +10,7 @@ import { Notice } from "@/components/ui/surface";
 import { OrganizerScreen, PageHead, VERIFICATION, VerificationChip, errorText, useFlash, type OrgCtx } from "./kit";
 
 export function OrganizerSettings() {
-  return <OrganizerScreen title="Settings">{(ctx) => <Settings ctx={ctx} />}</OrganizerScreen>;
+  return <OrganizerScreen title="Business settings">{(ctx) => <Settings ctx={ctx} />}</OrganizerScreen>;
 }
 
 function Settings({ ctx }: { ctx: OrgCtx }) {
@@ -18,7 +18,7 @@ function Settings({ ctx }: { ctx: OrgCtx }) {
   const needsDocs = ctx.org.verification === "unverified" || ctx.org.verification === "rejected";
   return (
     <>
-      <PageHead title="Settings">Your public profile, where joiners send payments, and your verification documents.</PageHead>
+      <PageHead title="Business settings">Your public profile, where joiners send payments, and your verification documents.</PageHead>
       {flash.node}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
         <ProfileForm ctx={ctx} primary={!needsDocs} onSaved={() => flash.show("Profile saved.", { focus: false })} />

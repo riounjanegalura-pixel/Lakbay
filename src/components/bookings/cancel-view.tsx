@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { RuleError, bookingTerms, currentUser, nowOf, refundEligibility, repo, seatReleaseRefusal, useDb, type BookingView } from "@/lib/db/repo";
+import { RuleError, bookingTerms, currentUser, nowOf, bookingRefundEligibility, repo, seatReleaseRefusal, useDb, type BookingView } from "@/lib/db/repo";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
@@ -29,11 +29,11 @@ export function CancelView({ id }: { id: string }) {
 
   if (v.canTravelerCancel) return <CancelForm v={v} />;
 
-  // Refund requests pause while a date change waits; cancelling there gives a full refund instead.
+  // Refund requests pause while a date change waits; the traveler answers it on the booking page.
   if (dateChangeOpen(v))
     return (
       <Gate back={back} backLabel="Booking details" icon="calendar" title="The trip dates changed" action={<ButtonLink href={back} variant="primary">Answer the date change</ButtonLink>}>
-        {v.trip.organizer.brand} moved this trip. On the booking page you can accept the new dates, or cancel and get a full refund of what you paid.
+        {v.trip.organizer.brand} moved this trip. On the booking page you can accept the new dates, or cancel your booking{v.dateRefund && v.paid > 0 ? " and get a full refund of what you paid" : ""}.
       </Gate>
     );
 
@@ -67,9 +67,9 @@ export function CancelView({ id }: { id: string }) {
     }
     // The terms this booking was made under; later package edits don't change them.
     const terms = bookingTerms(b, v.trip.c);
-    const eligible = refundEligibility(terms, nowOf(db));
+    const eligible = bookingRefundEligibility(b, v.trip.c, nowOf(db));
     if (eligible.kind !== "eligible") {
-      const window = terms.refundDaysBefore !== undefined && terms.refundDaysBefore !== null ? ` (${terms.refundDaysBefore} days before departure)` : " (until the trip started)";
+      const window = terms.refundDaysBefore !== undefined && terms.refundDaysBefore !== null ? ` (${terms.refundDaysBefore} days before ${b.dateChange ? "the original departure date" : "departure"})` : " (until the trip started)";
       const user = currentUser(db);
       const refusal = user ? seatReleaseRefusal(db, { bookingId: b.id, travelerId: user.id }) : "Sign in again to continue.";
       return (

@@ -14,6 +14,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { splitDestination } from "@/components/trips/trip-meta";
 import { SignInGate } from "@/components/account/session";
 import { JourneyMeter, journeyOf } from "./booking-progress";
+import { isYourTurn, yourTurnFirst } from "./booking-order";
 
 const TABS: { id: BookingTab; title: string }[] = [
   { id: "pending", title: "Pending" },
@@ -51,7 +52,8 @@ export function BookingList() {
   const params = useSearchParams();
   const user = db ? currentUser(db) : null;
   const all = db && user ? travelerBookings(db, user.id) : [];
-  const by = (t: BookingTab) => all.filter((v) => bookingTab(v.booking) === t);
+  // Bookings waiting on the traveler (pay, re-upload) come first, soonest deadline first.
+  const by = (t: BookingTab) => yourTurnFirst(all.filter((v) => bookingTab(v.booking) === t));
   const fromUrl = params.get("tab");
   const firstWithRows = TABS.find((t) => by(t.id).length > 0)?.id ?? "pending";
   const tab: BookingTab = isTab(fromUrl) ? fromUrl : firstWithRows;
@@ -125,9 +127,9 @@ export function BookingList() {
                   </EmptyState>
                 ) : (
                   <ul className="grid gap-3 xl:grid-cols-2">{/* two per row from 1280px, like the organizer queues */}
-                    {rows.map((v) => (
+                    {rows.map((v, i) => (
                       <li key={v.booking.id}>
-                        <BookingRow v={v} />
+                        <BookingRow v={v} next={i === 0 && isYourTurn(v)} />
                       </li>
                     ))}
                   </ul>
@@ -140,20 +142,34 @@ export function BookingList() {
   );
 }
 
-function BookingRow({ v }: { v: BookingView }) {
+/**
+ * One booking. `next` marks the first booking waiting on the traveler: "Next up", sun border and
+ * lift (the organizer queues' pattern), the deadline with its date and time, and the list's one
+ * orange button straight to the step.
+ */
+function BookingRow({ v, next = false }: { v: BookingView; next?: boolean }) {
   const { booking: b, trip } = v;
   const { place } = splitDestination(trip.c.destination);
   const j = journeyOf(v);
   const a = v.nextAction;
   const yours = j.waitingOn === "you";
+  // The reschedule reason below only matters while the booking is still alive.
   const terminal = ["declined", "expired", "cancelled"].includes(b.status);
-  const line = !terminal && yours && ["pay", "reupload", "pay_balance"].includes(a.kind) ? `Your turn: ${a.label}` : j.now;
+  const line = yours && isYourTurn(v) ? `Your turn: ${a.label}` : j.now;
+  const titleId = `booking-${b.id}`;
 
   return (
-    <article className="card-click h-full rounded-lg border border-line bg-card p-4 shadow-paper">
+    <article
+      aria-labelledby={titleId}
+      className={cx(
+        "card-click h-full rounded-lg border bg-card p-4",
+        next ? "border-2 border-sun/60 shadow-lift" : "border-line shadow-paper",
+      )}
+    >
+      {next ? <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-sun-ink">Next up</p> : null}
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="font-semibold leading-snug">
+          <h3 id={titleId} className="font-semibold leading-snug">
             <Link href={`/bookings/${b.id}`} className="card-link no-underline">
               {trip.c.name}
             </Link>
@@ -185,7 +201,7 @@ function BookingRow({ v }: { v: BookingView }) {
         <p className={cx("min-w-0 flex-1 basis-[14rem] text-sm", yours ? "font-semibold text-ink" : "text-ink-2")}>
           {yours ? <Icon name="arrow-right" size={15} className="mr-1 inline align-[-2px] text-sun-ink" /> : null}
           {line}
-          {a.deadline && (a.kind === "pay" || a.kind === "reupload" || a.kind === "wait_organizer") ? (
+          {!next && a.deadline && (a.kind === "pay" || a.kind === "reupload" || a.kind === "wait_organizer") ? (
             <span className="font-normal text-ink-3">
               {" "}
               · <Countdown to={a.deadline} showAbsolute={false} />
@@ -193,6 +209,16 @@ function BookingRow({ v }: { v: BookingView }) {
           ) : null}
         </p>
       </div>
+      {next ? (
+        <div className="mt-3 grid gap-2.5">
+          {a.deadline ? <Countdown to={a.deadline} className="text-sm" /> : null}
+          {a.href ? (
+            <ButtonLink href={a.href} variant="primary" block>
+              {a.label}
+            </ButtonLink>
+          ) : null}
+        </div>
+      ) : null}
     </article>
   );
 }

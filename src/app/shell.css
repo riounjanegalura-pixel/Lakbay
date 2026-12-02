@@ -7,47 +7,21 @@
  * AppShell, so the first frame already has the right chrome and nothing jumps.
  */
 @layer components {
-  .app-shell {
-    --rail-w: 5.5rem;
+  /* Signed out (and before the store loads for a signed-out visitor): no sidebar. */
+  html[data-auth="out"] [data-slot="sidebar"],
+  html[data-auth="out"] [data-slot="sidebar-gap"] {
+    display: none;
   }
-  html[data-rail="expanded"] .app-shell {
-    --rail-w: 15rem;
+  /* The sidebar's places still scroll on very short screens (wheel, touch, keyboard focus), without a visible scrollbar. */
+  .app-sidebar [data-sidebar="content"] {
+    scrollbar-width: none;
   }
-  @media (min-width: 48rem) {
-    .app-shell {
-      display: grid;
-      grid-template-columns: var(--rail-w) minmax(0, 1fr);
-    }
-    html[data-auth="out"] .app-shell {
-      display: block;
-    }
+  .app-sidebar [data-sidebar="content"]::-webkit-scrollbar {
+    display: none;
   }
-  /* Collapse / expand animates the rail's width only; the content column simply gains the room. */
-  @media (min-width: 48rem) and (prefers-reduced-motion: no-preference) {
-    .app-shell {
-      transition: grid-template-columns 260ms var(--ease-in-out);
-    }
-  }
-  /* Labels fade in once the rail has started to open; on collapse they go at once. */
-  .rail-label {
-    opacity: 0;
-  }
-  html[data-rail="expanded"] .rail-label {
-    opacity: 1;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    html[data-rail="expanded"] .rail-label {
-      transition: opacity 180ms var(--ease-out) 120ms;
-    }
-  }
-  /* Current rail place: harbor wash fill, plus the 3px harbor bar and weight from .nav-item. */
-  .rail-item[aria-current="page"] {
+  /* The shadcn sidebar's current place in Lakbay's words: harbor-wash fill, bold harbor ink. */
+  .app-sidebar [data-sidebar="menu-button"][data-active="true"] {
     background: var(--color-harbor-wash);
-  }
-  @media (forced-colors: active) {
-    .rail-item[aria-current="page"] {
-      outline: 1px solid CanvasText;
-    }
   }
 
   /* Light button on the dark harbor band (organizer pitch). Never orange. */
@@ -122,9 +96,25 @@
   .perforation-v {
     display: none;
   }
+  /*
+   * Phones: budget and group size wait behind "More filters" so the orange button stays on the
+   * first screen. From a 34rem container all four fields show and the toggle goes away.
+   */
+  .ticket-search[data-more="false"] .ticket-field-extra {
+    display: none;
+  }
+  .ticket-search-more {
+    padding: 0 0.875rem 0.25rem;
+  }
   @container ticket-search (inline-size >= 34rem) {
     .ticket-search-fields {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ticket-search[data-more="false"] .ticket-field-extra {
+      display: flex;
+    }
+    .ticket-search-more {
+      display: none;
     }
   }
   @container ticket-search (inline-size >= 60rem) {
@@ -302,4 +292,54 @@ html:not([data-auth="out"]) .public-only {
 /* No tab bar when signed out: sticky bars and the scroll padding drop to the screen edge. */
 html[data-auth="out"] {
   --tabbar-h: 0px;
+}
+
+/*
+ * Short screens: tighter sidebar rows and group labels so every place fits without scrolling
+ * (an organizer has Notifications plus 10 places, then the account button). Outside @layer on
+ * purpose: the shadcn sizes are Tailwind utilities, which beat anything in the components layer.
+ * The large buttons (brand, account) keep their size: they hold two lines.
+ */
+@media (min-width: 48rem) and (max-height: 50rem) {
+  .app-sidebar [data-sidebar="menu-button"]:not([data-size="lg"]) {
+    height: 1.875rem;
+  }
+  .app-sidebar [data-sidebar="group-label"] {
+    height: 1.5rem;
+  }
+  .app-sidebar [data-sidebar="group"] {
+    padding-block: 0;
+  }
+  .app-sidebar [data-sidebar="footer"] {
+    padding-block: 0.375rem;
+  }
+}
+
+/*
+ * Coarse pointers (touch tablets): every sidebar row is a 44px target (--target-size), short
+ * screens included (this comes after the rule above, so it wins). The collapsed rail widens to
+ * hold a 44px square plus the group padding. Fine pointers are unchanged.
+ */
+@media (pointer: coarse) {
+  .app-sidebar [data-sidebar="menu-button"]:not([data-size="lg"]) {
+    height: var(--target-size);
+  }
+  [data-slot="sidebar"]:has(> .app-sidebar) {
+    --sidebar-width-icon: calc(var(--target-size) + 1rem);
+  }
+}
+/* shadcn sizes collapsed rows with !important utilities (size-8! p-2!, utilities layer). Between
+   !important declarations an earlier layer wins (and any layer beats unlayered), so these sit in
+   the base layer on purpose. */
+@layer base {
+  @media (pointer: coarse) {
+    [data-collapsible="icon"] .app-sidebar [data-sidebar="menu-button"] {
+      width: var(--target-size) !important;
+      height: var(--target-size) !important;
+    }
+    /* Keep the 18px icon centred in the wider square. */
+    [data-collapsible="icon"] .app-sidebar [data-sidebar="menu-button"]:not([data-size="lg"]) {
+      padding: calc((var(--target-size) - 18px) / 2) !important;
+    }
+  }
 }

@@ -1,0 +1,256 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Suspense } from "react";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+  SidebarSeparator,
+  SidebarTrigger,
+} from "@/components/shadcn/sidebar";
+import { Icon } from "@/components/ui/icon";
+import type { Role, User } from "@/lib/db/repo";
+import { AccountMenu } from "./account-menu";
+import { needsNotificationsRow, type AccountOrganizer } from "./account-menu-model";
+import { ROLE_LABEL, isActive, type NavItem } from "./nav";
+
+/** Counts per nav href (unread notifications, the organizer's and admin's waiting queues). */
+export type Badges = Record<string, number>;
+
+/** Items in nav order, gathered into their groups (first appearance sets the group's place). */
+function groupsOf(items: NavItem[]): { label: string | null; items: NavItem[] }[] {
+  const out: { label: string | null; items: NavItem[] }[] = [];
+  for (const item of items) {
+    const label = item.group ?? null;
+    const last = out[out.length - 1];
+    if (last && last.label === label) last.items.push(item);
+    else out.push({ label, items: [item] });
+  }
+  return out;
+}
+
+/**
+ * The signed-in sidebar, built from shadcn/ui's Sidebar (collapsible to icons, tooltips when
+ * collapsed, Ctrl/Cmd+B to toggle, the rail edge toggles too). Header: the brand and the
+ * collapse trigger. Content: Notifications (for roles whose nav has no Notifications place),
+ * then the role's places in labelled groups; collapsed, a divider line stands in for each label.
+ * Footer: the account button and its menu (Profile, Business settings, Help, Sign out).
+ * Phones keep the bottom tab bar instead.
+ */
+export function AppSidebar({
+  role,
+  items,
+  unread,
+  home,
+  user,
+  organizer,
+  onSignOut,
+  onOpenNotifications,
+}: {
+  role: Role;
+  items: NavItem[];
+  unread: Badges;
+  home: string;
+  /** The signed-in person, or null while the store loads. Their own role drives the account menu. */
+  user: Pick<User, "name" | "role"> | null;
+  organizer: AccountOrganizer | null;
+  onSignOut: () => void;
+  onOpenNotifications: () => void;
+}) {
+  // Profile and Business settings live in the account menu, not among the places.
+  const navItems = items.filter((i) => !i.accountMenu);
+  const bellRow = needsNotificationsRow(items);
+
+  return (
+    // Starts under the DEMO strip (2.75rem, sticky), so the two never overlap.
+    <Sidebar collapsible="icon" className="app-sidebar top-11 h-[calc(100svh-2.75rem)]">
+      <SidebarHeader className="h-16 flex-row items-center gap-1 border-b border-sidebar-border group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:py-3">
+        <SidebarMenu className="min-w-0 flex-1">
+          <SidebarMenuItem>
+            <SidebarMenuButton size="lg" asChild tooltip={`Lakbay ${ROLE_LABEL[role]}`}>
+              <Link href={home} className="no-underline">
+                <span aria-hidden="true" className="grid size-8 flex-none place-items-center rounded-md bg-harbor text-card">
+                  <Icon name="ticket" size={18} />
+                </span>
+                <span className="grid min-w-0 flex-1 leading-tight">
+                  <span className="truncate font-display text-[0.9375rem] font-bold text-ink">Lakbay</span>
+                  <span className="truncate text-xs text-ink-3">{ROLE_LABEL[role]}</span>
+                </span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+        {/* shadcn's SidebarTrigger (aria-label, Ctrl/Cmd+B works anywhere). */}
+        <SidebarTrigger className="size-9 flex-none text-ink-3 hover:bg-card hover:text-ink" title="Collapse or expand the sidebar (Ctrl+B)" />
+      </SidebarHeader>
+
+      <SidebarContent>
+        {bellRow ? (
+          <SidebarGroup className="pt-2 pb-1">
+            <SidebarGroupContent>
+              {/* In the markup from the first render (the count fills in when the store loads), so nothing jumps. */}
+              <NotificationsRow count={unread["/notifications"] ?? 0} onOpen={onOpenNotifications} />
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ) : null}
+        <Suspense fallback={<NavGroups items={navItems} unread={unread} pathname={null} afterRow={bellRow} />}>
+          <NavGroupsLive items={navItems} unread={unread} afterRow={bellRow} />
+        </Suspense>
+      </SidebarContent>
+
+      {/* Height reserved while the store loads, so the places above never shift. */}
+      <SidebarFooter className="min-h-16 border-t border-sidebar-border">
+        {user ? <AccountMenu user={user} role={user.role} organizer={organizer} onSignOut={onSignOut} /> : null}
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}
+
+/** A count riding on the icon, shown only when the sidebar is collapsed. */
+function IconCount({ n }: { n: number }) {
+  if (n <= 0) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute -right-2 -top-1.5 hidden h-4 min-w-4 place-items-center rounded-full bg-harbor-ink px-1 font-mono text-[0.625rem] font-semibold leading-none text-white group-data-[collapsible=icon]:grid"
+    >
+      {n > 9 ? "9+" : n}
+    </span>
+  );
+}
+
+/** A count at the row's end when the sidebar is open (shadcn hides it when collapsed). */
+function RowCount({ n }: { n: number }) {
+  if (n <= 0) return null;
+  return (
+    <SidebarMenuBadge
+      aria-hidden="true"
+      className="rounded-full bg-harbor-ink font-mono text-[0.6875rem] text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white"
+    >
+      {n > 9 ? "9+" : n}
+    </SidebarMenuBadge>
+  );
+}
+
+/**
+ * Notifications for organizers and admins (travelers have it among their places). Opens the
+ * existing NotificationSheet, like the phone header's bell; screen readers hear the unread count.
+ */
+function NotificationsRow({ count, onOpen }: { count: number; onOpen: () => void }) {
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          onClick={onOpen}
+          aria-haspopup="dialog"
+          tooltip={count > 0 ? `Notifications, ${count} unread` : "Notifications"}
+          className="text-ink-2"
+        >
+          <span className="relative flex-none">
+            <Icon name="bell" size={18} />
+            <IconCount n={count} />
+          </span>
+          <span>
+            Notifications
+            {count > 0 ? <span className="sr-only">, {count} unread</span> : null}
+          </span>
+        </SidebarMenuButton>
+        <RowCount n={count} />
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
+function NavGroupsLive({ items, unread, afterRow }: { items: NavItem[]; unread: Badges; afterRow: boolean }) {
+  return <NavGroups items={items} unread={unread} pathname={usePathname()} afterRow={afterRow} />;
+}
+
+/**
+ * shadcn SidebarGroup + SidebarGroupLabel per group ("Daily work", "Trips", ...). Collapsed,
+ * the labels go (they would be clipped under the icons) and a short SidebarSeparator divides
+ * the groups. `afterRow`: a row (Notifications) sits above the first group, so it gets one too.
+ */
+function NavGroups({
+  items,
+  unread,
+  pathname,
+  afterRow,
+}: {
+  items: NavItem[];
+  unread: Badges;
+  pathname: string | null;
+  afterRow: boolean;
+}) {
+  return (
+    <>
+      {groupsOf(items).map((g, gi) => (
+        <SidebarGroup key={g.label ?? gi} className="py-1">
+          {gi > 0 || afterRow ? (
+            <SidebarSeparator className="mx-auto mb-1 hidden bg-line-2 group-data-[collapsible=icon]:block data-[orientation=horizontal]:w-7" />
+          ) : null}
+          {g.label ? (
+            <SidebarGroupLabel className="text-ink-3 group-data-[collapsible=icon]:hidden">{g.label}</SidebarGroupLabel>
+          ) : null}
+          <SidebarGroupContent>
+            <NavRows items={g.items} unread={unread} pathname={pathname} />
+          </SidebarGroupContent>
+        </SidebarGroup>
+      ))}
+    </>
+  );
+}
+
+/**
+ * One SidebarMenuButton per place. The current place has the harbor-wash fill, bold harbor-ink
+ * label and aria-current="page". Counts show at the row's end when open and on the icon when
+ * collapsed; screen readers hear them as words.
+ */
+function NavRows({ items, unread, pathname }: { items: NavItem[]; unread: Badges; pathname: string | null }) {
+  return (
+    <SidebarMenu>
+      {items.map((item) => {
+        const on = pathname !== null && isActive(item, pathname);
+        const n = unread[item.href] ?? 0;
+        const what = item.href.endsWith("/notifications") ? "unread" : "waiting";
+        return (
+          <SidebarMenuItem key={item.href}>
+            <SidebarMenuButton
+              asChild
+              isActive={on}
+              tooltip={n > 0 ? `${item.label}, ${n} ${what}` : item.label}
+              className="text-ink-2 data-[active=true]:font-semibold data-[active=true]:text-harbor-ink"
+            >
+              <Link href={item.href} aria-current={on ? "page" : undefined} className="no-underline">
+                <span className="relative flex-none">
+                  <Icon name={item.icon} size={18} />
+                  <IconCount n={n} />
+                </span>
+                <span>
+                  {item.label}
+                  {n > 0 ? (
+                    <span className="sr-only">
+                      , {n} {what}
+                    </span>
+                  ) : null}
+                </span>
+              </Link>
+            </SidebarMenuButton>
+            <RowCount n={n} />
+          </SidebarMenuItem>
+        );
+      })}
+    </SidebarMenu>
+  );
+}

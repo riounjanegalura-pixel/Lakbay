@@ -9,10 +9,11 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Notice } from "@/components/ui/surface";
-import { OrganizerScreen, PackageChips, PageHead, SlotsMeter, errorText, useCreatePackage, type OrgCtx } from "./kit";
+import { OrganizerScreen, PackageChips, PageHead, errorText, useCreatePackage, type OrgCtx } from "./kit";
 
 /**
- * Packages in three groups: live, in progress, cancelled. Row actions are
+ * Packages in three groups: live, in progress, cancelled. This page is about
+ * editing and status; slots and joiners live on Departures. Row actions are
  * small outlined/quiet buttons; the screen's one orange button is New package.
  */
 export function OrganizerPackages() {
@@ -96,7 +97,7 @@ function Group({ title, rows, onDuplicate, empty }: { title: string; rows: Packa
 }
 
 function PackageItem({ row, onDuplicate }: { row: PackageRow; onDuplicate: () => void }) {
-  const { pkg, taken, pendingRequests } = row;
+  const { pkg, pendingRequests } = row;
   const c = pkg.content;
   const name = c.name.trim() || "Untitled package";
   const live = pkg.status === "published" || pkg.status === "cancelled";
@@ -116,7 +117,6 @@ function PackageItem({ row, onDuplicate }: { row: PackageRow; onDuplicate: () =>
         <span className="font-mono tabular">{c.startDate && c.endDate ? formatDateRange(c.startDate, c.endDate) : "dates not set"}</span>
       </p>
 
-      {live && c.totalSlots > 0 ? <SlotsMeter taken={taken} total={c.totalSlots} className="mt-3" /> : null}
       {pendingRequests > 0 ? (
         <p className="mt-2">
           <Chip tone="accent" icon="inbox">

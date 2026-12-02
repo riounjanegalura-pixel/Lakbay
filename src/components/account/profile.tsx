@@ -37,7 +37,7 @@ function linksFor(user: User): LinkRow[] {
   if (user.role === "organizer")
     return [
       { href: "/organizer", label: "Organizer overview", hint: "Requests, receipts and departures", icon: "grid" },
-      { href: "/organizer/settings", label: "Settings", hint: "Brand, payment details and verification documents", icon: "settings" },
+      { href: "/organizer/settings", label: "Business settings", hint: "Brand, payment details and verification documents", icon: "settings" },
       { href: `/organizers/${user.id}`, label: "Your public page", hint: "What joiners see about you", icon: "shield" },
       { href: "/notifications", label: "Notifications", hint: "Everything that changed, newest first", icon: "bell" },
       { href: "/help", label: "Help", hint: "How booking, payments and refunds work", icon: "info" },

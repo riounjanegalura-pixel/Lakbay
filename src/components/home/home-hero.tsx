@@ -21,13 +21,13 @@ export function HomeHero() {
           >
             Find a group trip. Know exactly what you owe.
           </h1>
-          <p className="mt-5 max-w-[52ch] text-lg text-ink-2 min-[90rem]:text-xl">
-            Group trips from local organizers around the Philippines, gathered so you can compare them, request a
-            slot, and see what you have paid without chasing anyone.
+          {/* One sentence on phones so the search ticket starts on the first screen (360x740). */}
+          <p className="mt-4 max-w-[52ch] text-lg text-ink-2 md:mt-5 min-[90rem]:text-xl">
+            Group trips from local organizers, in one place. Compare, request a slot, and track what you&apos;ve paid.
           </p>
-          <p className="mt-3 max-w-[52ch] text-ink-3">
+          <p className="mt-2 max-w-[52ch] text-sm text-ink-3 md:mt-3 md:text-base">
             <strong className="font-semibold text-ink">Lakbay never handles money.</strong> You pay the organizer
-            directly; the payment record is one you both see.
+            directly.
           </p>
         </div>
         <div className="hidden lg:block">

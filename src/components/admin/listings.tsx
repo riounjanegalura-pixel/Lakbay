@@ -243,8 +243,8 @@ function Rescheduled({ rows }: { rows: RescheduledRow[] }) {
         Rescheduled departures
       </h2>
       <p className="mt-1 mb-4 max-w-[65ch] text-ink-2">
-        Organizers moved these trips themselves. At each move, travelers with a booking were asked to accept the new dates or cancel with a full
-        refund of what they paid. A trip the organizer cancelled later is marked Cancelled. Nothing here needs your approval.
+        Organizers moved these trips themselves. At each move, travelers with a booking were asked to accept the new dates or cancel (refunded only if their
+        booking&apos;s terms allowed it). A trip the organizer cancelled later is marked Cancelled. Nothing here needs your approval.
       </p>
       <ul className="space-y-4">
         {rows.map((r) => (
@@ -434,7 +434,7 @@ function Changes({ row }: { row: ListingRow }) {
       ) : null}
       {dates ? (
         <Notice tone="warn" icon="calendar" title={datesLine(activeBookings)} className="mb-4">
-          On approval, each of them is asked to accept the new dates or cancel with a full refund of what they paid.
+          On approval, each of them is asked to accept the new dates or cancel (refunded only if their booking&apos;s terms still allow it).
         </Notice>
       ) : null}
       {changes.length === 0 ? (

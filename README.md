@@ -45,11 +45,11 @@ illustrative.
 | Traveler | Cara Dizon | `cara@example.test` | Fills several trips. |
 | Organizer | Marco Villanueva (Tabing Dagat Trips) | `marco@example.test` | Verified. Siargao, El Nido, Moalboal (full), Coron, and a package waiting in admin review. |
 | Organizer | Liza Mendoza (Bundok at Bayan) | `liza@example.test` | Verified. Batanes, Sagada, Mt. Pulag, Camiguin. |
-| Organizer | Rico Aquino (Bagong Biyahe) | `rico@example.test` | **Not verified.** Can draft packages but not publish; upload documents in Settings. |
+| Organizer | Rico Aquino (Bagong Biyahe) | `rico@example.test` | **Not verified.** Can draft packages but not publish; upload documents in Business settings. |
 | Admin | Admin Demo | `admin@example.test` | Verifies organizers, approves listings, resolves reports. |
 
 You can also **sign up** as a new traveler or organizer at `/signup`. A new organizer goes to
-Settings to upload a government ID and a business permit, then waits for the admin to verify them.
+Business settings to upload a government ID and a business permit, then waits for the admin to verify them.
 
 ## Walk the whole flow
 

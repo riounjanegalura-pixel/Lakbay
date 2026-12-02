@@ -35,7 +35,7 @@ export function TripCard({
     <article className="ticket card-click flex min-w-0 flex-col" data-full={trip.isFull}>
       <div
         className={cx(
-          "ticket-stub flex items-start justify-between gap-3 px-4 pb-5 pt-4",
+          "ticket-stub flex items-start justify-between gap-3 px-4 pb-4 pt-3.5",
           feature && "min-h-36 flex-1 sm:px-6 sm:pt-6 sm:pb-7",
         )}
       >
@@ -58,15 +58,20 @@ export function TripCard({
         </p>
       </div>
       <div className="perforation" aria-hidden="true" />
-      <div className={cx("flex flex-col gap-2 px-4 pb-4 pt-4", feature ? "sm:px-6" : "flex-1")}>
-        <H className={cx("font-semibold leading-snug", feature ? "text-xl" : "text-lg")}>
+      {/* Compact by default (about two tickets per phone screen): the stub already gives the start
+          date and length, so the full date range and the per-day line stay on the featured ticket
+          and the trip page. */}
+      <div className={cx("flex flex-col px-4 pb-3 pt-3", feature ? "gap-2 pb-4 pt-4 sm:px-6" : "flex-1 gap-1.5")}>
+        <H className={cx("font-semibold leading-snug", feature ? "text-xl" : "text-base")}>
           <Link href={`/trips/${trip.pkg.id}`} className="card-link no-underline">
             {c.name}
           </Link>
         </H>
-        <p className="text-sm text-ink-2">
-          <span className="font-mono tabular">{formatDateRange(c.startDate, c.endDate)}</span>
-        </p>
+        {feature ? (
+          <p className="text-sm text-ink-2">
+            <span className="font-mono tabular">{formatDateRange(c.startDate, c.endDate)}</span>
+          </p>
+        ) : null}
         <p className="flex gap-1.5 text-sm text-ink-2">
           <Icon name="pin" size={16} className="mt-0.5 flex-none text-ink-3" />
           <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -83,15 +88,22 @@ export function TripCard({
           </span>
           <RatingLine rating={trip.rating} reviewCount={trip.reviewCount} />
         </p>
-        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-t border-line pt-3">
+        <div
+          className={cx(
+            "mt-auto flex flex-wrap justify-between gap-x-3 gap-y-2 border-t border-line",
+            feature ? "items-end pt-3" : "items-center pt-2.5",
+          )}
+        >
           <div className="min-w-0">
             <p className="leading-tight">
               <Money amount={c.pricePerSeat} className="text-xl font-semibold" />{" "}
               <span className="text-sm text-ink-2">per joiner</span>
             </p>
-            <p className="mt-0.5 text-sm text-ink-3">
-              <Money amount={trip.pricePerDay} /> a day · <DownPaymentLine c={c} />
-            </p>
+            {feature ? (
+              <p className="mt-0.5 text-sm text-ink-3">
+                <Money amount={trip.pricePerDay} /> a day · <DownPaymentLine c={c} />
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             {slots === "stamp" ? <SlotsStamp trip={trip} /> : <SlotsChip trip={trip} />}
@@ -134,7 +146,7 @@ function Bar({ className }: { className?: string }) {
 export function TripCardSkeleton() {
   return (
     <div className="ticket flex min-w-0 flex-col" aria-hidden="true">
-      <div className="ticket-stub flex items-start justify-between gap-3 px-4 pb-5 pt-4">
+      <div className="ticket-stub flex items-start justify-between gap-3 px-4 pb-4 pt-3.5">
         <div className="min-w-0 flex-1">
           <p className="font-display text-2xl font-bold leading-[1.05]">
             <Bar className="w-2/3 bg-harbor-wash" />
@@ -153,13 +165,10 @@ export function TripCardSkeleton() {
         </p>
       </div>
       <div className="perforation" />
-      <div className="flex flex-1 flex-col gap-2 px-4 pb-4 pt-4">
-        <p className="text-lg font-semibold leading-snug">
+      <div className="flex flex-1 flex-col gap-1.5 px-4 pb-3 pt-3">
+        <p className="text-base font-semibold leading-snug">
           <Bar className="w-11/12" />
           <br />
-          <Bar className="w-1/2" />
-        </p>
-        <p className="text-sm">
           <Bar className="w-1/2" />
         </p>
         <p className="text-sm">
@@ -168,16 +177,10 @@ export function TripCardSkeleton() {
         <p className="text-sm">
           <Bar className="w-2/3" />
         </p>
-        {/* In a ticket column the per-day and down-payment line takes two lines and the slots chip wraps under it. */}
-        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-t border-line pt-3">
-          <div className="min-w-0 basis-full">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line pt-2.5">
+          <div className="min-w-0">
             <p className="text-xl leading-tight">
               <Bar className="w-28" />
-            </p>
-            <p className="mt-0.5 text-sm">
-              <Bar className="w-11/12" />
-              <br />
-              <Bar className="w-1/2" />
             </p>
           </div>
           <span className="skeleton inline-flex">

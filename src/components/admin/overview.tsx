@@ -5,13 +5,13 @@ import { adminOverview, pendingListings, reportsForAdmin } from "@/lib/db/repo";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { PageHead } from "@/components/organizer/kit";
-import { QueueTile } from "@/components/organizer/overview";
+import { TodayLine, WaitingOnYou, type QueueSpec } from "@/components/organizer/overview";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
 
 /**
- * The admin's first glance: three queues that wait on them, then two plain
- * totals. The one orange action goes to the most urgent queue: open reports
- * first (a traveler or organizer is stuck on a problem now), then organizers
+ * The admin's first glance: the queues that have something waiting (the
+ * empty ones fold into one quiet line), then plain totals. The one orange
+ * action goes to the most urgent queue: open reports first (a traveler or organizer is stuck on a problem now), then organizers
  * (every listing of theirs is blocked until they are verified), then listings.
  */
 export function AdminOverview() {
@@ -53,42 +53,40 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
       </ButtonLink>
     ) : undefined;
 
-  const nothing = ov.reportsOpen + ov.organizersPending + ov.listingsPending === 0;
+  const queues: QueueSpec[] = [
+    {
+      key: "reports",
+      href: "/admin/reports",
+      icon: "flag",
+      label: "Open reports",
+      count: ov.reportsOpen,
+      baseline: oldestReport ? <>oldest <span className="font-mono tabular">{ago(oldestReport.report.createdAt, ctx.now)}</span> ago</> : null,
+    },
+    {
+      key: "organizers",
+      href: "/admin/organizers",
+      icon: "shield",
+      label: "Organizers to verify",
+      count: ov.organizersPending,
+      baseline: ov.organizersPending ? "documents sent" : null,
+    },
+    {
+      key: "listings",
+      href: "/admin/listings",
+      icon: "list",
+      label: "Listings to approve",
+      count: ov.listingsPending,
+      baseline: ov.listingsPending ? [newCount ? `${newCount} new` : null, editCount ? `${plural(editCount, "edit", "edits")}` : null].filter(Boolean).join(" · ") : null,
+    },
+  ];
 
   return (
     <>
       <PageHead title="Overview" action={primary}>
-        {nothing ? "Nothing is waiting on you. New documents, listings and reports show up here." : "What is waiting on you, most urgent first."}
+        <TodayLine />
       </PageHead>
 
-      <section aria-labelledby="aq-h">
-        <h2 id="aq-h" className="mb-3 text-xl font-bold">
-          Waiting on you
-        </h2>
-        <ul className="grid gap-3 sm:grid-cols-3">
-          <QueueTile
-            href="/admin/reports"
-            icon="flag"
-            label="Open reports"
-            count={ov.reportsOpen}
-            baseline={oldestReport ? <>oldest <span className="font-mono tabular">{ago(oldestReport.report.createdAt, ctx.now)}</span> ago</> : null}
-          />
-          <QueueTile
-            href="/admin/organizers"
-            icon="shield"
-            label="Organizers to verify"
-            count={ov.organizersPending}
-            baseline={ov.organizersPending ? "documents sent" : null}
-          />
-          <QueueTile
-            href="/admin/listings"
-            icon="list"
-            label="Listings to approve"
-            count={ov.listingsPending}
-            baseline={ov.listingsPending ? [newCount ? `${newCount} new` : null, editCount ? `${plural(editCount, "edit", "edits")}` : null].filter(Boolean).join(" · ") : null}
-          />
-        </ul>
-      </section>
+      <WaitingOnYou id="aq-h" queues={queues} />
 
       <section aria-labelledby="at-h" className="mt-10">
         <h2 id="at-h" className="mb-3 text-xl font-bold">

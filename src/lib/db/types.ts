@@ -165,7 +165,7 @@ export interface Booking {
   overdueNotifiedAt?: string;
   /** Birth dates (YYYY-MM-DD), same order as travelerNames. Older bookings may not have them. */
   travelerBirthdates?: string[];
-  /** The organizer moved the trip dates after this booking was made: the traveler accepts, or cancels with a full refund. */
+  /** The organizer moved the trip dates after this booking was made: the traveler accepts, or cancels (refunded only within the refund terms). */
   dateChange?: DateChange;
   /** Automatic reminders already sent, so each goes out once ("balance-3d", "trip-7d", "trip-1d"). */
   remindersSent?: string[];

@@ -56,9 +56,7 @@ function Requests({ ctx }: { ctx: OrgCtx }) {
               See your departures
             </ButtonLink>
           }
-        >
-          <p>New requests land here with a 24-hour answer clock. You are notified when one arrives.</p>
-        </EmptyState>
+        />
       ) : (
         <ol aria-label={`${rows.length} ${rows.length === 1 ? "request" : "requests"}, soonest to expire first`} className="grid gap-4 xl:grid-cols-2 xl:items-start">
           {rows.map((r, i) => (

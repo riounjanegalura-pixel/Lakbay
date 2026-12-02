@@ -11,8 +11,8 @@ import {
   MIN_ALERT_DAYS,
   nextRequiredPayment,
   nowOf,
-  refundEligibility,
-  bookingTerms,
+  bookingRefundEligibility,
+  dateChangeRefundable,
   refundTermsOf,
   validRefundDays,
   slotsLeft,
@@ -324,7 +324,7 @@ export function submitReceipt(state: DbState, input: SubmitReceiptInput, now = n
   if (s.refunds.some((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved")))
     throw new RuleError("A refund is open on this booking, so no more payments can be sent.");
   if (b.dateChange?.status === "open")
-    throw new RuleError("The trip dates changed. Accept the new dates, or cancel for a full refund, before you pay.");
+    throw new RuleError("The trip dates changed. Accept the new dates, or cancel, before you pay.");
   const payments = s.payments.filter((p) => p.bookingId === b.id);
   const next = nextRequiredPayment(b, payments);
   if (!next) throw new RuleError("Nothing left to pay on this booking.");
@@ -444,7 +444,7 @@ export function requestRefund(state: DbState, input: { bookingId: string; travel
   if (b.travelerId !== input.travelerId) throw new RuleError("This is not your booking.");
   if (b.status !== "confirmed") throw new RuleError("A refund can only be requested on a confirmed booking.");
   if (b.dateChange?.status === "open")
-    throw new RuleError("The trip dates changed. You can cancel for a full refund by declining the new dates.");
+    throw new RuleError("The trip dates changed. Answer the date change on your booking page first.");
   const paid = verifiedPaid(s.payments, b.id);
   if (paid <= 0) throw new RuleError("Nothing has been paid on this booking.");
   if (s.payments.some((p) => p.bookingId === b.id && p.status === "submitted"))
@@ -452,7 +452,7 @@ export function requestRefund(state: DbState, input: { bookingId: string; travel
   if (s.refunds.some((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved")))
     throw new RuleError("A refund request is already open.");
   if (!input.reason.trim()) throw new RuleError("Tell the organizer why you are cancelling.");
-  const eligible = refundEligibility(bookingTerms(b, pkg.content), now);
+  const eligible = bookingRefundEligibility(b, pkg.content, now);
   if (eligible.kind === "non_refundable") throw new RuleError("This package is non-refundable, so a refund can't be requested.");
   if (eligible.kind === "closed") throw new RuleError("The refund window for this package has closed.");
   s.refunds.push({
@@ -487,11 +487,11 @@ export function seatReleaseRefusal(state: DbState, input: { bookingId: string; t
   if (b.status !== "confirmed") return "Only a confirmed booking can give up its seat.";
   if (now.getTime() >= startOfDay(pkg.content.startDate).getTime()) return "This trip has already started.";
   if (verifiedPaid(state.payments, b.id) <= 0) return "Nothing has been paid on this booking. Cancel it instead.";
-  if (b.dateChange?.status === "open") return "The trip dates changed. Decline the new dates to cancel with a full refund.";
+  if (b.dateChange?.status === "open") return "The trip dates changed. Answer the date change on your booking page first.";
   if (state.payments.some((p) => p.bookingId === b.id && p.status === "submitted"))
     return "Your latest receipt is still being checked. Wait for the result first.";
   if (state.refunds.some((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved"))) return "A refund is open on this booking.";
-  if (refundEligibility(bookingTerms(b, pkg.content), now).kind === "eligible")
+  if (bookingRefundEligibility(b, pkg.content, now).kind === "eligible")
     return "You can still ask for a refund on this booking. Request a refund instead.";
   return null;
 }
@@ -691,7 +691,7 @@ export function cancelDeparture(state: DbState, input: { packageId: string; orga
 
 // ── traveler: answer a date change ─────────────────────────────────────────
 
-/** After the organizer moved the dates: accept them, or cancel and get everything back. */
+/** After the organizer moved the dates: accept them, or cancel. Money comes back only if `dateChangeRefundable`. */
 export function respondToDateChange(
   state: DbState,
   input: { bookingId: string; travelerId: string; accept: boolean },
@@ -731,6 +731,7 @@ export function respondToDateChange(
     p.decidedAt = iso(now);
   }
   const paid = verifiedPaid(s.payments, b.id);
+  const refunding = paid > 0 && dateChangeRefundable(b, pkg.content, s.refunds, now);
   b.status = "cancelled";
   b.holdExpiresAt = null;
   b.holdReason = null;
@@ -744,7 +745,7 @@ export function respondToDateChange(
       open.decisionNote = reason;
       open.decidedAt = iso(now);
     }
-  } else if (paid > 0) {
+  } else if (refunding) {
     s.refunds.push({
       id: nextId(s, "rf"),
       bookingId: b.id,
@@ -762,8 +763,8 @@ export function respondToDateChange(
     s,
     pkg.organizerId,
     "Joiner cancelled after the date change",
-    `${lead} cancelled ${pkg.content.name}.${paid > 0 ? " A full refund is approved. Send it, then record it." : ""}`,
-    paid > 0 ? "/organizer/refunds" : "/organizer/requests",
+    `${lead} cancelled ${pkg.content.name}. The slots are open again.${refunding ? " A full refund is approved. Send it, then record it." : paid > 0 ? " No refund is due under the booking's terms." : ""}`,
+    refunding ? "/organizer/refunds" : `/organizer/departures/${pkg.id}`,
     now,
   );
   refreshPayment(s, b);
@@ -1012,7 +1013,7 @@ export function reviewOrganizer(
   return s;
 }
 
-/** People who already booked did not agree to new dates: they accept, or cancel with a full refund. */
+/** People who already booked did not agree to new dates: they accept, or cancel (see `dateChangeRefundable`). */
 function offerDateChange(s: DbState, pkg: Package, before: PackageContent, now: Date, reason?: string) {
   pkg.minAlertAt = undefined;
   for (const b of s.bookings.filter((x) => x.packageId === pkg.id && (x.status === "pending" || x.status === "awaiting_payment" || x.status === "confirmed"))) {
@@ -1027,12 +1028,18 @@ function offerDateChange(s: DbState, pkg: Package, before: PackageContent, now: 
       status: "open",
       ...(reason ? { reason } : {}),
     };
+    const choice =
+      verifiedPaid(s.payments, b.id) <= 0
+        ? "Accept the new dates, or cancel your booking."
+        : dateChangeRefundable(b, pkg.content, s.refunds, now)
+          ? "Accept the new dates, or cancel for a full refund."
+          : "Accept the new dates, or cancel your booking. Your booking's terms give no refund.";
     log(b, "dates_changed", "organizer", now, reason ? `${before.startDate} to ${pkg.content.startDate}. ${reason}` : `${before.startDate} to ${pkg.content.startDate}`);
     notify(
       s,
       b.travelerId,
       "The trip dates changed",
-      `${pkg.content.name} moved to ${pkg.content.startDate}${reason ? ` (${reason})` : ""}. Accept the new dates, or cancel for a full refund.`,
+      `${pkg.content.name} moved to ${pkg.content.startDate}${reason ? ` (${reason})` : ""}. ${choice}`,
       `/bookings/${b.id}`,
       now,
     );
@@ -1054,7 +1061,7 @@ function isCalendarDate(v: string): boolean {
 
 /**
  * The organizer moves a live departure (a typhoon, a closed road). It takes effect at once, no admin wait:
- * every booked traveler is protected because they accept the new dates or cancel for a full refund.
+ * every booked traveler gets to accept the new dates or cancel (refunded when their terms still allow it).
  * The balance due date moves with the trip. The admins are told.
  */
 export function rescheduleDeparture(

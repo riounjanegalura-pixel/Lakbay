@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { MAX_SEATS, publishedTrips, useDb, type TripView } from "@/lib/db/repo";
 import { createSeed } from "@/lib/db/seed";
 import { formatDate, formatPeso } from "@/lib/format";
@@ -33,11 +34,12 @@ export function HomeSearch() {
   const trips = db ? publishedTrips(db) : [];
   const months = monthsOf(trips);
   const places = db ? placesOf(trips) : firstPlaces();
+  const [more, setMore] = useState(false);
 
   return (
     <>
       <div className="ticket-search-wrap mt-8 md:mt-10">
-        <form action="/trips" method="get" role="search" aria-label="Trips" className="ticket ticket-search shadow-lift">
+        <form action="/trips" method="get" role="search" aria-label="Trips" className="ticket ticket-search shadow-lift" data-more={more}>
           <div className="ticket-search-fields">
             <div className="ticket-field">
               <label htmlFor="home-q">Where to</label>
@@ -62,7 +64,19 @@ export function HomeSearch() {
                 ))}
               </select>
             </div>
-            <div className="ticket-field">
+            <div className="ticket-search-more">
+              <button
+                type="button"
+                aria-expanded={more}
+                aria-controls="home-max-field home-slots-field"
+                onClick={() => setMore((m) => !m)}
+                className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-harbor underline-offset-4 hover:underline"
+              >
+                <Icon name="sliders" size={16} />
+                {more ? "Fewer filters" : "More filters: budget, group size"}
+              </button>
+            </div>
+            <div id="home-max-field" className="ticket-field ticket-field-extra">
               <label htmlFor="home-max">Budget per joiner</label>
               <select id="home-max" name="max" defaultValue="">
                 <option value="">Any budget</option>
@@ -73,7 +87,7 @@ export function HomeSearch() {
                 ))}
               </select>
             </div>
-            <div className="ticket-field">
+            <div id="home-slots-field" className="ticket-field ticket-field-extra">
               <label htmlFor="home-slots">How many of you</label>
               <select id="home-slots" name="slots" defaultValue="">
                 <option value="">Not sure yet</option>

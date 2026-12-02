@@ -220,7 +220,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
               <li className="flex gap-2">
                 <Icon name="calendar" size={18} className="mt-0.5 flex-none text-ink-3" />
                 <span>
-                  <strong className="text-ink">Move the date.</strong> It takes effect at once, no admin approval needed. Everyone booked is asked to accept the new dates or cancel with a full refund.
+                  <strong className="text-ink">Move the date.</strong> It takes effect at once, no admin approval needed. Everyone booked is asked to accept the new dates or cancel (refunded only if their booking&apos;s terms still allow it).
                 </span>
               </li>
             ) : null}
@@ -342,7 +342,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
                   </div>
                   {gaveUpSeat(v) ? (
                     <p className="mt-1 text-sm text-ink-2">
-                      Gave up the seat. <Money amount={v.paid} className="font-semibold" /> was paid; no refund is due under the booking&apos;s terms.
+                      {v.booking.cancelKind === "dates" ? "Cancelled after the date change." : "Gave up the seat."} <Money amount={v.paid} className="font-semibold" /> was paid; no refund is due under the booking&apos;s terms.
                     </p>
                   ) : null}
                   {v.booking.reason ? <p className="mt-1 text-sm text-ink-3">{v.booking.reason}</p> : null}
@@ -374,7 +374,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
           </h2>
           <p className="mt-1 max-w-[62ch] text-ink-2">
             For a typhoon, a road closure or anything that stops the trip on its date. Pick new dates and tell joiners why. Each joiner then accepts the new
-            dates or cancels for a full refund. No admin approval needed.
+            dates or cancels, with a refund only if their booking&apos;s terms still allow it. No admin approval needed.
           </p>
           <Button variant="secondary" className="mt-3 max-sm:w-full" onClick={() => setRescheduleOpen(true)} aria-haspopup="dialog">
             <Icon name="calendar" size={18} />
@@ -412,7 +412,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
           setRescheduleOpen(false);
           flash.show(
             <>
-              Departure moved to {formatDateRange(startDate, endDate)}. {affectedPeople} {affectedPeople === 1 ? "joiner was" : "joiners were"} asked to accept the new dates or cancel for a full refund.
+              Departure moved to {formatDateRange(startDate, endDate)}. {affectedPeople} {affectedPeople === 1 ? "joiner was" : "joiners were"} asked to accept the new dates or cancel.
             </>,
           );
         }}
@@ -580,7 +580,7 @@ function RescheduleDialog({
             <strong className="text-ink">
               {people} {people === 1 ? "joiner" : "joiners"}
             </strong>{" "}
-            on {bookings} {bookings === 1 ? "booking" : "bookings"} are told and choose: accept the new dates, or cancel for a full refund.
+            on {bookings} {bookings === 1 ? "booking" : "bookings"} are told and choose: accept the new dates, or cancel (refunded only if their booking&apos;s terms still allow it).
           </span>
         </li>
         <li className="flex gap-2">

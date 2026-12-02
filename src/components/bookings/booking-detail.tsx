@@ -8,7 +8,7 @@ import {
   currentUser,
   nowOf,
   seatReleaseRefusal,
-  refundEligibility,
+  bookingRefundEligibility,
   repo,
   reviewOf,
   travelerReports,
@@ -72,9 +72,11 @@ function cancelStory(v: BookingView): { title: string; reason: string | null; by
     return {
       title: "This booking was cancelled",
       reason:
-        v.paid > 0 || v.refunds.length
+        v.refunds.some((r) => r.status !== "rejected")
           ? "You cancelled after the trip dates changed. A full refund was approved."
-          : "You cancelled after the trip dates changed. Nothing was paid, so there is nothing to refund.",
+          : v.paid > 0
+            ? "You cancelled after the trip dates changed. Your booking's terms give no refund."
+            : "You cancelled after the trip dates changed. Nothing was paid, so there is nothing to refund.",
       byOrganizer: false,
       label: "What happened",
     };
@@ -187,7 +189,7 @@ export function BookingDetail({ id }: { id: string }) {
   const inGroup = b.status === "confirmed" || b.status === "completed";
   const review = v.reviewed ? reviewOf(db, b.id) : null;
   // No refund is possible (non-refundable, or the window closed): the cancel page offers giving up the seat instead.
-  const noRefund = refundable && !openRefund && refundEligibility(bookingTerms(b, v.trip.c), nowOf(db)).kind !== "eligible";
+  const noRefund = refundable && !openRefund && bookingRefundEligibility(b, v.trip.c, nowOf(db)).kind !== "eligible";
   const canRelease = noRefund && seatReleaseRefusal(db, { bookingId: b.id, travelerId: user.id }) === null;
 
   return (
@@ -370,7 +372,7 @@ function BookingHeader({ v }: { v: BookingView }) {
 function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ kind: "accepted" | "declined"; paid: number } | null>(null);
+  const [done, setDone] = useState<{ kind: "accepted" | "declined"; paid: number; refund: boolean } | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -395,7 +397,11 @@ function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
           </Notice>
         ) : (
           <Notice tone="ok" icon="check" title="Booking cancelled">
-            {done.paid > 0 ? `A full refund of ${formatPeso(done.paid)} is approved. ${org} sends it to you, then records it here.` : "Nothing was paid, so there is nothing to refund."}
+            {done.paid <= 0
+              ? "Nothing was paid, so there is nothing to refund."
+              : done.refund
+                ? `A full refund of ${formatPeso(done.paid)} is approved. ${org} sends it to you, then records it here.`
+                : `Your slots are open again. The ${formatPeso(done.paid)} you paid is not refunded under your booking's terms.`}
           </Notice>
         )}
       </div>
@@ -405,10 +411,11 @@ function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
   const answer = (accept: boolean) => {
     setError(null);
     const paid = v.paid;
+    const refund = v.dateRefund;
     try {
       repo.respondToDateChange({ bookingId: b.id, travelerId: userId, accept });
       setConfirming(false);
-      setDone({ kind: accept ? "accepted" : "declined", paid });
+      setDone({ kind: accept ? "accepted" : "declined", paid, refund });
     } catch (err) {
       setConfirming(false);
       setError(errorText(err));
@@ -417,6 +424,9 @@ function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
 
   const waitingReceipt = v.payments.some((p) => p.status === "submitted");
   const joiners = b.seats > 1 ? ` for all ${b.seats} joiners` : "";
+  const refunding = v.paid > 0 && v.dateRefund;
+  const forfeits = v.paid > 0 && !v.dateRefund;
+  const cancelLabel = refunding ? "Cancel and get a full refund" : "Cancel my booking";
 
   return (
     <section aria-labelledby="dates-h" className="rounded-lg border border-sun/40 bg-card p-5 shadow-lift sm:p-6">
@@ -429,7 +439,16 @@ function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
             The trip dates changed
           </h2>
           <p className="mt-1 text-ink-2">
-            {dc.reason ? <>{org} moved this trip: {dc.reason}. </> : <>{org} moved this trip and an admin approved it. </>}Accept the new dates to keep your booking, or cancel and get a full refund of what you paid.
+            {dc.reason ? <>{org} moved this trip: {dc.reason}. </> : <>{org} moved this trip and an admin approved it. </>}Accept the new dates to keep your booking, or cancel it.
+          </p>
+          <p className="mt-2 font-semibold text-ink">
+            {refunding
+              ? "You are eligible for a refund: cancelling gets you back everything you paid."
+              : forfeits
+                ? bookingTerms(b, v.trip.c).refundable === false
+                  ? "This package is non-refundable: if you cancel, what you paid does not come back."
+                  : "The refund window, counted from the original date, has closed: if you cancel, what you paid does not come back."
+                : "Nothing is paid yet, so there is nothing to refund."}
           </p>
           <dl className="mt-4 grid gap-3 rounded-md border border-line bg-paper p-3.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
             <div>
@@ -442,7 +461,7 @@ function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
               <dd className="font-mono font-semibold text-ink tabular">{formatDateRange(dc.newStart, dc.newEnd)}</dd>
             </div>
           </dl>
-          <p className="mt-3 text-sm text-ink-3">Payments and refund requests pause until you answer.</p>
+          <p className="mt-3 text-sm text-ink-3">Payments{refunding ? " and refund requests" : ""} pause until you answer.</p>
           {error ? (
             <div ref={errorRef} tabIndex={-1} role="alert" className="mt-4 focus:outline-none">
               <Notice tone="danger" icon="alert" title="Your answer wasn't saved">
@@ -456,18 +475,22 @@ function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
               Accept the new dates
             </Button>
             <Button variant="secondary" onClick={() => setConfirming(true)}>
-              Cancel and get a full refund
+              {cancelLabel}
             </Button>
           </div>
         </div>
       </div>
 
-      <Sheet open={confirming} onClose={() => setConfirming(false)} title="Cancel and get a full refund?" description={`${v.trip.c.name} · booking ${b.id}`}>
+      <Sheet open={confirming} onClose={() => setConfirming(false)} title={refunding ? "Cancel and get a full refund?" : "Cancel your booking?"} description={`${v.trip.c.name} · booking ${b.id}`}>
         <div className="space-y-3">
           <p>
             Your booking is cancelled{joiners}, and the held slots are released.
           </p>
-          {v.paid > 0 ? (
+          {forfeits ? (
+            <p className="font-semibold">
+              The <Money amount={v.paid} /> you paid will not come back. Your booking&apos;s terms give no refund, so {org} keeps it.
+            </p>
+          ) : v.paid > 0 ? (
             <p>
               A full refund of <Money amount={v.paid} className="font-semibold" /> is approved at once: everything {org} has verified as paid. {org} sends it to
               you by GCash or bank transfer, then records it here.
@@ -487,7 +510,7 @@ function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
             Keep my booking
           </Button>
           <Button variant="danger" onClick={() => answer(false)}>
-            Cancel and get a full refund
+            {cancelLabel}
           </Button>
         </div>
       </Sheet>
@@ -755,7 +778,7 @@ function Ledger({ v }: { v: BookingView }) {
             <Money amount={v.paid} />
           </LedgerRow>
           {v.seatGivenUp ? (
-            <LedgerRow term="Remaining">Not due: seat given up</LedgerRow>
+            <LedgerRow term="Remaining">Not due: booking cancelled</LedgerRow>
           ) : (
             <LedgerRow term="Remaining" strong>
               <Money amount={v.remaining} className={v.overdue ? "text-danger" : undefined} />

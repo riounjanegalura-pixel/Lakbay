@@ -121,7 +121,7 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
         title="Send back the documents"
         description={sendBack ? `${sendBack.organizer.brand} · ${sendBack.user.name}` : undefined}
         label="What should they fix?"
-        hint="Required. The organizer sees it in Settings and gets a notification."
+        hint="Required. The organizer sees it in Business settings and gets a notification."
         missingMessage="Tell the organizer what to fix."
         confirmLabel="Send back"
         confirmIcon="rotate"

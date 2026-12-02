@@ -11,6 +11,7 @@ import {
   slotsLeft,
   verifiedPaid,
   canOrganizerCancelOverdue,
+  dateChangeRefundable,
 } from "./rules";
 import type { Booking, DateChange, DbState, Organizer, Package, Payment, Refund, RefundStatus, Review, User } from "./types";
 
@@ -131,6 +132,8 @@ export interface BookingView {
   remaining: number;
   /** The traveler gave up a paid seat that had no refund: money was paid and stays with the organizer, no refund is coming. */
   seatGivenUp: boolean;
+  /** If the dates changed: cancelling now still refunds what was paid. */
+  dateRefund: boolean;
   overdue: boolean;
   /** Organizer may cancel this overdue booking now (after the 3-day grace). */
   graceEndsAt: string | null;
@@ -158,8 +161,11 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
   const dateOpen = booking.dateChange?.status === "open" && (booking.status === "pending" || booking.status === "awaiting_payment" || booking.status === "confirmed");
   const nextRequired = hasOpenRefund || dateOpen ? null : nextRequiredPayment(booking, payments);
   const reviewed = s.reviews.some((r) => r.bookingId === booking.id);
+  // Cancelled by the traveler with money paid and no refund: given up outright, or after a date change.
   const seatGivenUp =
-    booking.status === "cancelled" && booking.cancelKind === "traveler" && paid > 0 && refunds.every((r) => r.status === "rejected");
+    booking.status === "cancelled" && (booking.cancelKind === "traveler" || booking.cancelKind === "dates") && paid > 0 && refunds.every((r) => r.status === "rejected");
+
+  const dateRefund = dateChangeRefundable(booking, trip.c, refunds, now);
 
   const hasSubmitted = payments.some((p) => p.status === "submitted");
   const canTravelerCancel =
@@ -174,7 +180,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
       kind: "respond_dates",
       waitingOn: "traveler",
       label: "The trip dates changed",
-      detail: "Accept the new dates, or cancel for a full refund.",
+      detail: paid > 0 && dateRefund ? "Accept the new dates, or cancel for a full refund." : "Accept the new dates, or cancel your booking.",
       href: base,
     };
   } else if (openRefund) {
@@ -263,6 +269,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
     paid,
     remaining: seatGivenUp ? 0 : Math.max(0, total - paid),
     seatGivenUp,
+    dateRefund,
     overdue,
     graceEndsAt: overdue ? graceEndsAt(booking).toISOString() : null,
     organizerMayCancelOverdue: canOrganizerCancelOverdue(booking, payments, now),

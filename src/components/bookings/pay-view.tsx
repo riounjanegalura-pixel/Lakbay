@@ -39,7 +39,7 @@ export function PayView({ id }: { id: string }) {
   if (dateChangeOpen(v)) {
     return (
       <Gate back={back} backLabel="Booking details" icon="calendar" title="Answer the date change first" action={<ButtonLink href={back} variant="primary">Answer the date change</ButtonLink>}>
-        {v.trip.organizer.brand} moved this trip. Payments pause until you accept the new dates or cancel for a full refund on the booking page.
+        {v.trip.organizer.brand} moved this trip. Payments pause until you accept the new dates or cancel on the booking page.
       </Gate>
     );
   }
@@ -57,7 +57,7 @@ export function PayView({ id }: { id: string }) {
       <Gate back={back} backLabel="Booking details" icon="ban" title={`This booking is ${word}`} action={<ButtonLink href="/trips" variant="primary">Find another trip</ButtonLink>}>
         There is nothing to pay on it.
         {gaveUpSeat(v)
-          ? ` You gave up your seat. What you paid stays with ${v.trip.organizer.brand} under this booking's terms, and nothing more is owed.`
+          ? ` ${b.cancelKind === "dates" ? "You cancelled after the date change" : "You gave up your seat"}. What you paid stays with ${v.trip.organizer.brand} under this booking's terms, and nothing more is owed.`
           : v.paid > 0
             ? " Money already paid goes through the refund steps."
             : ""}

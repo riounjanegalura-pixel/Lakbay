@@ -26,6 +26,7 @@ import { SubmitBar } from "@/components/ui/submit-bar";
 import { Card, EmptyState, Loading, Money, Notice, Skeleton } from "@/components/ui/surface";
 import { hasDownPayment, splitDestination } from "@/components/trips/trip-meta";
 import { BookingProgress, requestJourney } from "./booking-progress";
+import { BIRTH_DATE_FORMAT, BirthDateField } from "./birth-date-field";
 
 const ordinal = ["first", "second", "third", "fourth"];
 
@@ -125,7 +126,7 @@ function RequestForm({
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
-  const birthInputs = useRef<(HTMLInputElement | null)[]>([]);
+  const birthInputs = useRef<(HTMLDivElement | null)[]>([]);
   const alertRef = useRef<HTMLDivElement>(null);
   const [announce, setAnnounce] = useState("");
 
@@ -155,7 +156,7 @@ function RequestForm({
         return;
       }
       if (birthErrors[i]) {
-        birthInputs.current[i]?.focus();
+        birthInputs.current[i]?.querySelector<HTMLElement>('[role="spinbutton"], input')?.focus();
         return;
       }
     }
@@ -244,7 +245,7 @@ function RequestForm({
             ) : null}
             <div className="space-y-4">
               {Array.from({ length: n }, (_, i) => (
-                <div key={i} className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_13rem] sm:items-start">
+                <div key={i} className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_20rem] sm:items-start">
                 <Field
                   label={i === 0 ? "Joiner 1: your full name" : `Joiner ${i + 1}: full name`}
                   error={shown(i) || undefined}
@@ -274,28 +275,27 @@ function RequestForm({
                     />
                   )}
                 </Field>
-                <Field label={`Joiner ${i + 1}: birth date`} error={birthShown(i) || undefined}>
+                <Field
+                  label={`Joiner ${i + 1}: birth date`}
+                  hint={`Month / day / year (${BIRTH_DATE_FORMAT}), e.g. 04/12/1995 for 12 April 1995`}
+                  error={birthShown(i) || undefined}
+                >
                   {(ids) => (
-                    <Input
-                      {...ids}
-                      ref={(el) => {
+                    <BirthDateField
+                      id={ids.id}
+                      labelId={`${ids.id}-label`}
+                      describedBy={ids["aria-describedby"]}
+                      invalid={Boolean(birthShown(i))}
+                      value={births[i]}
+                      today={today}
+                      autoComplete={i === 0 ? "bday" : "off"}
+                      firstRef={(el) => {
                         birthInputs.current[i] = el;
                       }}
-                      type="date"
-                      name={`joiner-${i + 1}-birth-date`}
-                      autoComplete={i === 0 ? "bday" : "off"}
-                      min="1900-01-01"
-                      max={today}
-                      required
-                      aria-invalid={birthShown(i) ? true : false}
-                      value={births[i]}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setBirths((cur) => cur.map((x, k) => (k === i ? v : x)));
-                      }}
-                      onBlur={(e) => {
+                      onChange={(v) => setBirths((cur) => cur.map((x, k) => (k === i ? v : x)))}
+                      onBlur={(v) => {
                         if (!birthTouched[i]) setBirthTouched((cur) => cur.map((x, k) => (k === i ? true : x)));
-                        const err = birthError(e.currentTarget.value, i, today);
+                        const err = birthError(v, i, today);
                         setAnnounce(err ? `Error: ${err}` : "");
                       }}
                     />

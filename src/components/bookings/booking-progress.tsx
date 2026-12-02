@@ -64,7 +64,7 @@ export function journeyOf(v: BookingView): Journey {
     return {
       current: b.status === "pending" ? 1 : b.status === "awaiting_payment" ? (submitted ? 3 : 2) : 5,
       waitingOn: "you",
-      now: "Your turn: the trip dates changed. Accept the new dates, or cancel for a full refund.",
+      now: `Your turn: the trip dates changed. Accept the new dates, or cancel${v.paid > 0 && v.dateRefund ? " for a full refund" : ""}.`,
       next: "Payments pause until you answer.",
     };
 
@@ -140,7 +140,7 @@ export function journeyOf(v: BookingView): Journey {
             : requested
               ? `This booking was cancelled. Waiting on ${org} to decide your refund.`
               : gaveUpSeat(v)
-                ? `You gave up your seat. The ${formatPeso(v.paid)} you paid is not refunded under this booking's terms.`
+                ? `${b.cancelKind === "dates" ? "You cancelled after the date change" : "You gave up your seat"}. The ${formatPeso(v.paid)} you paid is not refunded under this booking's terms.`
                 : v.paid > 0
                 ? "This booking was cancelled. Money paid goes through the refund steps."
                 : "This booking was cancelled.",
@@ -171,12 +171,12 @@ export function organizerJourneyOf(v: BookingView): Journey {
               : t.ended.label === "Expired"
                 ? "The hold expired and the slots were released."
                 : gaveUpSeat(v)
-                  ? `${lead} gave up the seat. The ${formatPeso(v.paid)} paid stays with you; no refund is due under the booking's terms.`
+                  ? `${lead} ${b.cancelKind === "dates" ? "cancelled after the date change" : "gave up the seat"}. The ${formatPeso(v.paid)} paid stays with you; no refund is due under the booking's terms.`
                   : "This booking was cancelled.",
         };
   }
   if (dateChangeOpen(v))
-    return { ...t, waitingOn: "joiner", now: `Waiting on ${lead} to accept the new dates or cancel for a full refund.`, next: undefined };
+    return { ...t, waitingOn: "joiner", now: `Waiting on ${lead} to accept the new dates or cancel${v.paid > 0 && v.dateRefund ? " for a full refund" : ""}.`, next: undefined };
   if (openRefund)
     return {
       ...t,

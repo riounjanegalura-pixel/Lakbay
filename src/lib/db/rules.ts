@@ -182,7 +182,7 @@ function daysBefore(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Can a traveler with money paid ask for a refund today, by these terms? Pass `bookingTerms(...)` for an existing booking. */
+/** Can a traveler with money paid ask for a refund today, by these terms? For an existing booking use `bookingRefundEligibility`. */
 export function refundEligibility(c: PackageContent, now: Date): RefundEligibility {
   if (c.refundable === false) return { kind: "non_refundable" };
   const days = c.refundDaysBefore;
@@ -214,6 +214,26 @@ export function bookingTerms(b: Booking, c: PackageContent): PackageContent {
   const t = b.refundTerms;
   if (!t) return c;
   return { ...c, refundable: t.refundable, refundDaysBefore: t.refundDaysBefore, refundPolicy: t.refundPolicy };
+}
+
+/**
+ * After the dates moved: does cancelling still bring the money back? Only if the booking's own terms give a
+ * refund today (refundable, window still open counting from the old date), or a refund is already open.
+ */
+export function dateChangeRefundable(b: Booking, c: PackageContent, refunds: Refund[], now: Date): boolean {
+  if (refunds.some((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved"))) return true;
+  return bookingRefundEligibility(b, c, now).kind === "eligible";
+}
+
+/**
+ * `refundEligibility` for an existing booking. After a move, a day-limited window still counts from the date
+ * before the move: suppliers may already be paid, so moving the trip never pushes the deadline later.
+ * With no day limit, refunds stay open until the trip actually starts.
+ */
+export function bookingRefundEligibility(b: Booking, c: PackageContent, now: Date): RefundEligibility {
+  const terms = bookingTerms(b, c);
+  const limited = terms.refundDaysBefore !== undefined && terms.refundDaysBefore !== null;
+  return refundEligibility(limited && b.dateChange ? { ...terms, startDate: b.dateChange.oldStart } : terms, now);
 }
 
 /** Refund window: empty, or a whole number of days, 0 or more. */
