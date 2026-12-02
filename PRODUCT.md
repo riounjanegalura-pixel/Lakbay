@@ -33,7 +33,8 @@ Lakbay never processes money. It tracks the booking and the payment trail (GCash
 - Peso amounts; dates and times in Asia/Manila.
 - Slots can never be oversold. Requests hold slots for 24 hours (organizer reply, then receipt upload).
 - No card form, no payment gateway, no "approve in GCash app".
-- Light theme only. No dark mode, analytics, social feed, saved trips or waitlist.
+- Light theme only. No dark mode, analytics, social feed or waitlist.
+- Travel planning (requested by the client): saved trips and comparison, a trip checklist on accepted bookings, call time, things to bring and an estimated extra budget. Organizers get a passenger list (print and CSV), money totals and a minimum-joiner indicator.
 - Sample data is illustrative and must be marked as such. No invented testimonials or visible placeholder text.
 
 ## Accessibility

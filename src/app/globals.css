@@ -1410,3 +1410,27 @@ html:has(.submit-bar) {
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 }
+
+/* Printing a page that has a .print-area prints only that area (the passenger list). */
+@media print {
+  @page {
+    size: landscape;
+    margin: 12mm;
+  }
+  body:has(.print-area) {
+    background: white;
+  }
+  body:has(.print-area) :not(:has(.print-area), .print-area, .print-area *) {
+    display: none !important;
+  }
+  body:has(.print-area) :has(.print-area) {
+    display: block !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .manifest tr {
+    break-inside: avoid;
+  }
+}

@@ -6,6 +6,7 @@ import { cx } from "@/components/ui/cx";
 import { Chip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
 import { CompareToggle } from "@/components/compare/compare-picker";
+import { SaveToggle } from "./save-trip";
 import { DownPaymentLine, MinimumChip, RatingLine, SlotsChip, splitDestination } from "./trip-meta";
 
 /**
@@ -111,8 +112,9 @@ export function TripCard({
           </div>
         </div>
         {compareToggle ? (
-          <div className="-mx-1.5 -mb-1.5">
+          <div className="-mx-1.5 -mb-1.5 flex flex-wrap items-center justify-between gap-1">
             <CompareToggle id={trip.pkg.id} name={splitDestination(c.destination).place} />
+            <SaveToggle id={trip.pkg.id} name={splitDestination(c.destination).place} />
           </div>
         ) : null}
       </div>

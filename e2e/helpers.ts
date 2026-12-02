@@ -38,6 +38,8 @@ export async function requestSeat(page: Page, tripName: RegExp, who = "Ben Lim")
   // A date picker with separate month, day and year parts; typing moves along on its own.
   await page.getByRole("group", { name: "Joiner 1: birth date" }).getByRole("spinbutton", { name: "Month" }).click();
   await page.keyboard.type("04121995");
+  await page.getByLabel("Contact name").fill("Lita Lim");
+  await page.getByLabel("Contact phone").fill("0917 555 0142");
   await page.getByRole("radio", { name: /pay in full/i }).check();
   await page.getByRole("button", { name: /send request for 1 joiner/i }).click();
   await expect(page).toHaveURL(/\/bookings\//);

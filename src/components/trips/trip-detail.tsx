@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { MAX_SEATS, nowOf, tripView, useDb, type TripView } from "@/lib/db/repo";
-import { formatDate, formatDateRange } from "@/lib/format";
+import { formatDate, formatDateRange, formatTime } from "@/lib/format";
+import { SaveToggle } from "./save-trip";
 import { ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
@@ -84,7 +85,8 @@ export function TripDetail({ id }: { id: string }) {
           </Notice>
         ) : null}
         {!cancelled && !departed ? (
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <SaveToggle id={trip.pkg.id} name={splitDestination(trip.c.destination).place} />
             <CompareInline id={trip.pkg.id} name={splitDestination(trip.c.destination).place} />
           </div>
         ) : null}
@@ -177,6 +179,7 @@ function TicketHeader({ trip }: { trip: TripView }) {
         <dl className="mt-5 grid gap-x-6 gap-y-4 border-t border-line pt-4 sm:grid-cols-2">
           <Fact icon="pin" term="Meeting point">
             {c.meetingPoint}
+            {c.callTime ? <span className="block text-sm text-ink-2">Call time {formatTime(c.callTime)}, day 1</span> : null}
           </Fact>
           <Fact icon="users" term="Group size">
             {c.totalSlots} joiners ·{" "}
@@ -365,6 +368,42 @@ function TripBody({ trip }: { trip: TripView }) {
           )}
         </section>
       </div>
+
+      {c.thingsToBring?.length ? (
+        <section aria-labelledby="bring">
+          <h2 id="bring" className="text-xl font-bold">
+            What to bring
+          </h2>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {c.thingsToBring.map((x) => (
+              <li key={x} className="flex gap-2.5">
+                <Icon name="check" size={20} className="mt-0.5 text-harbor" />
+                <span>{x}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {c.extraCostPerSeat ? (
+        <section aria-labelledby="budget">
+          <h2 id="budget" className="text-xl font-bold">
+            Budget per joiner
+          </h2>
+          <dl className="mt-3 max-w-md space-y-2">
+            <Row term="Package price">
+              <Money amount={c.pricePerSeat} />
+            </Row>
+            <Row term="Extra expenses (organizer's estimate)">
+              <Money amount={c.extraCostPerSeat} />
+            </Row>
+            <Row term="Estimated total" strong>
+              <Money amount={c.pricePerSeat + c.extraCostPerSeat} />
+            </Row>
+          </dl>
+          <p className="mt-2 text-sm text-ink-3">Only the package price is paid to book. The rest is what you may spend yourself.</p>
+        </section>
+      ) : null}
 
       <section aria-labelledby="refunds">
         <h2 id="refunds" className="text-xl font-bold">

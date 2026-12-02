@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { groupFor, repo, useDb, type GroupView as Group } from "@/lib/db/repo";
-import { formatDateRange, formatDateTime } from "@/lib/format";
+import { formatDateRange, formatDateTime, formatTime } from "@/lib/format";
 import { ButtonLink } from "@/components/ui/button";
 import { BOOKING_STATUS } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
@@ -168,7 +168,10 @@ function Itinerary({ g }: { g: Group }) {
           <Icon name="pin" size={20} className="mt-0.5 text-harbor" />
           <div>
             <dt className="text-sm text-ink-3">Meeting point</dt>
-            <dd className="font-medium">{c.meetingPoint}</dd>
+            <dd className="font-medium">
+              {c.meetingPoint}
+              {c.callTime ? <span className="block text-sm text-ink-2">Call time {formatTime(c.callTime)}</span> : null}
+            </dd>
           </div>
         </div>
       </dl>

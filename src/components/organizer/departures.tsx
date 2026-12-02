@@ -23,7 +23,7 @@ import { Icon } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { BackTo } from "@/components/bookings/booking-frame";
 import { JourneyMeter, WaitingChip, dateChangeOpen, gaveUpSeat, organizerJourneyOf } from "@/components/bookings/booking-progress";
-import { BlockedButton, BornOn, DateAnswerChip, Facts, MoneyOutsideNote, OrganizerScreen, PackageChips, PageHead, ReasonDialog, SlotsMeter, manilaToday, useFlash, type OrgCtx } from "./kit";
+import { BlockedButton, BornOn, DateAnswerChip, Facts, MoneyOutsideNote, OrganizerScreen, PackageChips, PageHead, ReasonDialog, SlotsMeter, ViabilityChip, manilaToday, useFlash, type OrgCtx } from "./kit";
 import { RefundStateChip } from "./refunds";
 import { DepartureGroupChat } from "./group-chat";
 
@@ -102,6 +102,7 @@ function DepartureGroup({ title, rows, ctx, empty }: { title: string; rows: Pack
                         <span className="font-mono tabular font-semibold text-ink">{joiners.length}</span> {joiners.length === 1 ? "booking" : "bookings"},{" "}
                         <span className="font-mono tabular">{seats}</span> {seats === 1 ? "joiner" : "joiners"}
                       </span>
+                      {r.pkg.content.endDate >= manilaToday(ctx.now) ? <ViabilityChip status={minimumStatus(r.pkg, ctx.db.bookings)} /> : null}
                       {r.pendingRequests > 0 ? (
                         <Chip tone="accent" icon="inbox">
                           {r.pendingRequests} pending
@@ -113,6 +114,10 @@ function DepartureGroup({ title, rows, ctx, empty }: { title: string; rows: Pack
                         </Chip>
                       ) : null}
                     </p>
+                    <ButtonLink href={`/organizer/departures/${r.pkg.id}/manifest`} variant="quiet" size="sm" className="relative z-[1] mt-2 -ml-2">
+                      <Icon name="users" size={16} />
+                      Passenger list<span className="sr-only"> for {r.pkg.content.name}</span>
+                    </ButtonLink>
                   </>
                 ) : r.pkg.cancelReason ? (
                   <p className="mt-2 text-sm text-ink-2">Reason: {r.pkg.cancelReason}</p>
@@ -296,6 +301,10 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
         />
         {live ? (
           <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+            <ButtonLink href={`/organizer/departures/${pkg.id}/manifest`} variant="secondary" size="sm">
+              <Icon name="users" size={16} />
+              Passenger list
+            </ButtonLink>
             <ButtonLink href={`/organizer/announcements?pkg=${pkg.id}`} variant="secondary" size="sm">
               <Icon name="megaphone" size={16} />
               Post an announcement

@@ -111,7 +111,7 @@ export default function HelpPage() {
           <p>
             <strong>Already paid?</strong> Ask for a refund from the booking page. The organizer approves or rejects it with a reason, following the
             refund terms you booked under. If the organizer changes the trip&apos;s refund policy later, your booking keeps the terms it was made
-            under. A refund window counts back from the trip&apos;s current start date. If approved, the organizer sends the money back to you
+            under. A refund window counts back from the trip&apos;s start date (after a date change, from the original one). If approved, the organizer sends the money back to you
             directly and records it in Lakbay.
           </p>
           <p>

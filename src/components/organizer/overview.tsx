@@ -5,18 +5,20 @@ import type { ReactNode } from "react";
 import {
   organizerOverdue,
   organizerOverview,
+  moneySummary,
+  minimumStatus,
   organizerReceipts,
   organizerRefunds,
   organizerRequests,
 } from "@/lib/db/repo";
-import { formatCountdown, formatDateRange } from "@/lib/format";
+import { formatCountdown, formatDateRange, formatPeso } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { EmptyState, Notice } from "@/components/ui/surface";
+import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { useNow } from "@/components/ui/use-now";
-import { OrganizerScreen, PageHead, SlotsMeter, VERIFICATION, manilaToday, useCreatePackage, type OrgCtx } from "./kit";
+import { OrganizerScreen, PageHead, SlotsMeter, VERIFICATION, ViabilityChip, manilaToday, useCreatePackage, type OrgCtx } from "./kit";
 import { inProgressLine, quietQueuesLine, visibleQueues } from "./queue-rules";
 
 /**
@@ -118,6 +120,17 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
     },
   ];
   const inProgress = inProgressLine(ov.inReview, ov.drafts);
+  const money = moneySummary(db, user.id);
+  const totals = [
+    { label: "Collected", amount: money.collected, href: "/organizer/receipts", note: "Verified payments, less refunds sent" },
+    { label: "Still to collect", amount: money.toCollect, href: "/organizer/departures", note: "Balances of confirmed joiners" },
+    {
+      label: "Refunds to send",
+      amount: money.toRefund,
+      href: "/organizer/refunds",
+      note: money.refundsToDecide ? `Plus ${formatPeso(money.refundsToDecide)} waiting for your decision` : "Approved, not yet recorded",
+    },
+  ];
 
   return (
     <>
@@ -136,6 +149,24 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
           </p>
         </Notice>
       ) : null}
+
+      <section aria-labelledby="money-h" className="mb-10">
+        <h2 id="money-h" className="mb-3 text-xl font-bold">
+          Money
+        </h2>
+        <ul className="grid gap-3 sm:grid-cols-3">
+          {totals.map((t) => (
+            <li key={t.label} className="min-w-0">
+              <Link href={t.href} className="card-click flex h-full flex-col gap-1 rounded-lg border border-line bg-card p-4 no-underline shadow-paper">
+                <span className="text-sm font-semibold text-ink-2">{t.label}</span>
+                <Money amount={t.amount} className="text-2xl font-semibold text-ink [overflow-wrap:anywhere]" />
+                <span className="text-sm text-ink-3">{t.note}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-sm text-ink-3">Counted from receipts you verified. Lakbay never holds the money.</p>
+      </section>
 
       <WaitingOnYou id="queues-h" queues={queues} />
 
@@ -164,8 +195,9 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
                     <span className="font-mono text-sm tabular text-ink-2">{formatDateRange(p.pkg.content.startDate, p.pkg.content.endDate)}</span>
                   </span>
                   <SlotsMeter taken={p.taken} total={p.pkg.content.totalSlots} className="mt-2" />
-                  {p.pendingRequests > 0 || p.pkg.pendingEdit ? (
+                  {p.pendingRequests > 0 || p.pkg.pendingEdit || minimumStatus(p.pkg, db.bookings).min !== null ? (
                     <span className="mt-2 flex flex-wrap gap-1.5">
+                      <ViabilityChip status={minimumStatus(p.pkg, db.bookings)} />
                       {p.pendingRequests > 0 ? (
                         <Chip tone="accent" icon="inbox">
                           {p.pendingRequests} waiting for your answer

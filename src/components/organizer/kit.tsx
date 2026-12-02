@@ -26,6 +26,20 @@ import { EmptyState, Loading, Notice, Skeleton } from "@/components/ui/surface";
 import { SignInGate } from "@/components/account/session";
 import { formatDate } from "@/lib/format";
 
+/** Can this departure run? Only for packages with a minimum number of joiners. */
+export function ViabilityChip({ status }: { status: { min: number | null; reached: boolean; needed: number } }) {
+  if (status.min === null) return null;
+  return status.reached ? (
+    <Chip tone="ok" icon="check">
+      Ready to go
+    </Chip>
+  ) : (
+    <Chip tone="warn" icon="users">
+      Below minimum: needs {status.needed} more
+    </Chip>
+  );
+}
+
 /* ── Context and guard ──────────────────────────────────────────────────── */
 
 export interface OrgCtx {

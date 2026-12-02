@@ -11,6 +11,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { EmptyState, Loading } from "@/components/ui/surface";
 import { CompareTray } from "@/components/compare/compare-picker";
 import { TripCard, TripCardSkeleton } from "./trip-card";
+import { TripTabs } from "./save-trip";
 import { splitByOpen } from "./trip-order";
 import { PriceRange, priceBoundsOf } from "./price-range";
 
@@ -173,6 +174,7 @@ export function TripDiscovery() {
         <h1 className="text-3xl font-bold md:text-4xl">Trips</h1>
         <p className="mt-1 text-ink-2">Group trips around the Philippines, open for requests.</p>
       </header>
+      <TripTabs active="all" className="mb-5" />
 
       {/* Filters beside the results from 1024px. The 1.5rem gap (2rem from 1536px) keeps two cards beside them at 1024 and three at 1440. */}
       <div className="lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:items-start lg:gap-6 2xl:gap-8">

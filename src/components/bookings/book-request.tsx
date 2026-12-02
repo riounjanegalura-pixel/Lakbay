@@ -35,6 +35,11 @@ function nameError(v: string, i: number): string | null {
   return i === 0 ? "Enter your full name." : `Enter the ${ordinal[i]} joiner's full name.`;
 }
 
+function contactError(field: "name" | "phone", v: string): string | null {
+  if (field === "name") return v.trim().length >= 2 ? null : "Enter your emergency contact's name.";
+  return v.replace(/\D/g, "").length >= 7 ? null : "Enter your emergency contact's phone number.";
+}
+
 /** Same bounds as the data layer: a real YYYY-MM-DD date, from 1900 up to today (Manila). */
 function birthError(v: string, i: number, today: string): string | null {
   const who = i === 0 ? "your" : `the ${ordinal[i]} joiner's`;
@@ -120,6 +125,9 @@ function RequestForm({
   const [births, setBirths] = useState<string[]>(["", "", "", ""]);
   const [birthTouched, setBirthTouched] = useState<boolean[]>([false, false, false, false]);
   const [submitted, setSubmitted] = useState(false);
+  const [contact, setContact] = useState({ name: "", phone: "" });
+  const [contactTouched, setContactTouched] = useState({ name: false, phone: false });
+  const contactInputs = useRef<{ name: HTMLInputElement | null; phone: HTMLInputElement | null }>({ name: null, phone: null });
   const downOpen = hasDownPayment(c) && c.balanceDueDate >= today;
   const [plan, setPlan] = useState<PaymentPlan>(downOpen ? "down_plus_balance" : "full");
   const [ruleError, setRuleError] = useState<string | null>(null);
@@ -140,6 +148,7 @@ function RequestForm({
   const shown = (i: number) => (touched[i] || submitted) && errors[i];
   const birthErrors = births.slice(0, n).map((v, i) => birthError(v, i, today));
   const birthShown = (i: number) => (birthTouched[i] || submitted) && birthErrors[i];
+  const contactShown = (f: "name" | "phone") => ((contactTouched[f] || submitted) && contactError(f, contact[f])) || undefined;
   const total = c.pricePerSeat * n;
   const down = c.downPaymentPerSeat * n;
   const { place, region } = splitDestination(c.destination);
@@ -160,6 +169,12 @@ function RequestForm({
         return;
       }
     }
+    for (const f of ["name", "phone"] as const) {
+      if (contactError(f, contact[f])) {
+        contactInputs.current[f]?.focus();
+        return;
+      }
+    }
     sending.current = true;
     setBusy(true);
     try {
@@ -168,6 +183,7 @@ function RequestForm({
         travelerId: userId,
         travelerNames: names.slice(0, n).map((s) => s.trim()),
         travelerBirthdates: births.slice(0, n),
+        emergencyContact: contact,
         plan: plan === "down_plus_balance" && !downOpen ? "full" : plan,
         // The prices this form shows: the request is refused (RuleError, shown in the alert above) if they changed meanwhile.
         expectedPricePerSeat: c.pricePerSeat,
@@ -302,6 +318,46 @@ function RequestForm({
                   )}
                 </Field>
                 </div>
+              ))}
+            </div>
+          </section>
+
+          <section aria-labelledby="emergency" className="space-y-4">
+            <div>
+              <h2 id="emergency" className="text-xl font-bold">
+                Emergency contact
+              </h2>
+              <p className="mt-0.5 text-sm text-ink-3">Someone not on this trip. Only your organizer sees it, on the passenger list.</p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+              {(["name", "phone"] as const).map((f) => (
+                <Field key={f} label={f === "name" ? "Contact name" : "Contact phone"} error={contactShown(f)}>
+                  {(ids) => (
+                    <Input
+                      {...ids}
+                      ref={(el) => {
+                        contactInputs.current[f] = el;
+                      }}
+                      name={`emergency-${f}`}
+                      type={f === "phone" ? "tel" : "text"}
+                      autoComplete="off"
+                      autoCapitalize={f === "name" ? "words" : undefined}
+                      maxLength={f === "name" ? 80 : 24}
+                      required
+                      aria-invalid={contactShown(f) ? true : false}
+                      value={contact[f]}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setContact((cur) => ({ ...cur, [f]: v }));
+                      }}
+                      onBlur={() => {
+                        setContactTouched((cur) => ({ ...cur, [f]: true }));
+                        const err = contactError(f, contact[f]);
+                        setAnnounce(err ? `Error: ${err}` : "");
+                      }}
+                    />
+                  )}
+                </Field>
               ))}
             </div>
           </section>

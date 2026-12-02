@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { nowOf, tripView, useDb, type TripView } from "@/lib/db/repo";
-import { formatDate, formatDateRange } from "@/lib/format";
+import { formatDate, formatDateRange, formatTime } from "@/lib/format";
 import { ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
@@ -123,8 +123,13 @@ function groups(): { title: string; attrs: Attr[] }[] {
         {
           key: "meet",
           label: "Meeting point",
-          same: (t) => t.c.meetingPoint,
-          render: (t) => <span className="text-[0.9375rem]">{t.c.meetingPoint}</span>,
+          same: (t) => `${t.c.meetingPoint}|${t.c.callTime ?? ""}`,
+          render: (t) => (
+            <span className="text-[0.9375rem]">
+              {t.c.meetingPoint}
+              {t.c.callTime ? <span className="block text-ink-3">Call time {formatTime(t.c.callTime)}</span> : null}
+            </span>
+          ),
         },
       ],
     },

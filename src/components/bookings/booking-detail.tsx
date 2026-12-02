@@ -35,6 +35,7 @@ import { ReportAction } from "@/components/reports/report-dialog";
 import { ReviewQuote } from "@/components/ui/rating";
 import { BookingProgress, dateChangeOpen, gaveUpSeat, journeyOf } from "./booking-progress";
 import { REFUND_STATUS, RefundChip } from "./refund-chip";
+import { TripChecklist } from "./trip-checklist";
 import { EVENT, KIND_LABEL, eventNote } from "./booking-labels";
 
 const CTA: Partial<Record<NextActionKind, string>> = {
@@ -234,6 +235,7 @@ export function BookingDetail({ id }: { id: string }) {
         ) : null}
         <DateAnswer v={v} userId={user.id} />
         {dateChangeOpen(v) && v.nextAction.kind === "respond_dates" ? null : <NextActionCard v={v} review={review} />}
+        {b.status === "awaiting_payment" || b.status === "confirmed" ? <TripChecklist v={v} userId={user.id} /> : null}
         <YourReports rows={travelerReports(db, b.id)} />
       </div>
 
@@ -293,7 +295,7 @@ export function BookingDetail({ id }: { id: string }) {
                       openRefund
                         ? "See where your request stands"
                         : canRelease
-                          ? "No refund on this booking. Free your slots for someone else"
+                          ? "No refund on this booking. Tell the organizer you won't make it"
                           : noRefund
                             ? "No refund on this booking. See why and what you can do"
                             : "The organizer decides, following the refund policy"
