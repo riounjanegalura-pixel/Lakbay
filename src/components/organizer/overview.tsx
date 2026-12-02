@@ -46,7 +46,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
   const toSend = refunds.length - toDecide;
   const today = manilaToday(now);
   const upcoming = ov.upcoming.filter((p) => p.pkg.content.startDate >= today).sort((a, b) => a.pkg.content.startDate.localeCompare(b.pkg.content.startDate));
-  const nextHold = requests[0]?.view.booking.holdExpiresAt;
+  const nextHold = requests[0]?.view.holdDeadline;
   const verified = org.verification === "verified";
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 

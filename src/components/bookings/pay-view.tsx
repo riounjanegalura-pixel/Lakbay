@@ -13,7 +13,7 @@ import { SubmitBar } from "@/components/ui/submit-bar";
 import { Money, Notice } from "@/components/ui/surface";
 import { BookingPageHead, FrameSkeleton, Gate, LedgerCard, ownedBooking } from "./booking-frame";
 import { ReceiptUpload, type Receipt } from "./receipt-upload";
-import { dateChangeOpen } from "./booking-progress";
+import { dateChangeOpen, gaveUpSeat } from "./booking-progress";
 
 const KIND: Record<Payment["kind"], string> = { full: "Full payment", down: "Down payment", balance: "Balance" };
 const METHOD: Record<PaymentMethod, string> = { gcash: "GCash", bank: "Bank transfer" };
@@ -55,7 +55,12 @@ export function PayView({ id }: { id: string }) {
     const word = b.status === "declined" ? "declined" : b.status === "expired" ? "expired" : "cancelled";
     return (
       <Gate back={back} backLabel="Booking details" icon="ban" title={`This booking is ${word}`} action={<ButtonLink href="/trips" variant="primary">Find another trip</ButtonLink>}>
-        There is nothing to pay on it.{v.paid > 0 ? " Money already paid goes through the refund steps." : ""}
+        There is nothing to pay on it.
+        {gaveUpSeat(v)
+          ? ` You gave up your seat. What you paid stays with ${v.trip.organizer.brand} under this booking's terms, and nothing more is owed.`
+          : v.paid > 0
+            ? " Money already paid goes through the refund steps."
+            : ""}
       </Gate>
     );
   }
@@ -202,11 +207,11 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
             </p>
           </section>
         ) : null}
-        {b.status === "awaiting_payment" && b.holdExpiresAt ? (
+        {b.status === "awaiting_payment" && v.holdDeadline ? (
           <Notice tone="warn" icon="hourglass" title="Your slots are held until you upload">
             <p className="flex flex-wrap items-baseline gap-x-2">
               <span>Upload within</span>
-              <Countdown to={b.holdExpiresAt} className="text-ink" />
+              <Countdown to={v.holdDeadline} className="text-ink" />
             </p>
             <p className="mt-0.5">If no receipt arrives in time, the hold expires and the slots go to other joiners.</p>
           </Notice>

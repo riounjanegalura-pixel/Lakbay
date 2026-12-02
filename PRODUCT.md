@@ -14,7 +14,7 @@ Confirmed by the owner: Next.js (App Router), TypeScript, Tailwind CSS with desi
 
 - **Traveler / joiner.** Someone in the Philippines, often travelling alone or with one to three companions, who joins an organizer's group trip. Their job: find a trip, compare options, request a seat, pay the organizer outside the app, and keep track of what is confirmed and what is owed.
 - **Travel organizer.** A small operator or guide who runs scheduled group departures. Their job: publish packages, approve requests, check payment receipts, manage slots, send announcements, handle refunds and cancellations.
-- **System administrator.** Verifies organizers' documents, approves new packages and edits to price, dates, inclusions or refund policy, and resolves reports and disputes.
+- **System administrator.** Verifies organizers' documents, approves new packages and edits to price, dates, inclusions or refund policy (an organizer's move of a published departure goes live at once; the admin is notified and can review it under Rescheduled departures), and resolves reports and disputes.
 
 "Independent traveler" means a person travelling alone who joins a group trip. Private tour booking is out of scope.
 

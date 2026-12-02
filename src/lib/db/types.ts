@@ -104,7 +104,18 @@ export interface Package {
   minAlertAt?: string;
   reviewNote?: string;
   cancelReason?: string;
+  /** Every organizer reschedule, oldest first. Old dates are the package's dates just before that move. */
+  reschedules?: Reschedule[];
   createdAt: string;
+}
+
+export interface Reschedule {
+  at: string;
+  oldStart: string;
+  oldEnd: string;
+  newStart: string;
+  newEnd: string;
+  reason: string;
 }
 
 export type TimelineKind =
@@ -158,8 +169,17 @@ export interface Booking {
   dateChange?: DateChange;
   /** Automatic reminders already sent, so each goes out once ("balance-3d", "trip-7d", "trip-1d"). */
   remindersSent?: string[];
+  /** Snapshot of the package's refund terms when the booking was made. Older bookings may not have it (they use the package's current terms). */
+  refundTerms?: RefundTerms;
   createdAt: string;
   timeline: TimelineEvent[];
+}
+
+/** The refund terms a traveler agreed to when booking. Later package edits never change them. */
+export interface RefundTerms {
+  refundable?: boolean;
+  refundDaysBefore?: number;
+  refundPolicy: string;
 }
 
 export interface DateChange {
@@ -223,7 +243,7 @@ export interface Question {
 
 export interface Message {
   id: string;
-  /** "booking:<id>" group chat or "dm:<packageId>:<travelerId>" */
+  /** "group:<packageId>" group chat or "dm:<packageId>:<travelerId>" */
   channel: string;
   authorId: string;
   text: string;

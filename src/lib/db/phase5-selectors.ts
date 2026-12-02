@@ -8,8 +8,10 @@ import type {
   Organizer,
   Package,
   PackageContent,
+  PackageStatus,
   Payment,
   Report,
+  Reschedule,
   Review,
   TimelineEvent,
   User,
@@ -226,6 +228,30 @@ export function pendingListings(s: DbState): ListingRow[] {
   return rows.sort((a, b) => a.pkg.createdAt.localeCompare(b.pkg.createdAt));
 }
 
+export interface RescheduledRow {
+  packageId: string;
+  name: string;
+  brand: string;
+  /** The package's status now: "published", or "cancelled" if the organizer cancelled it after moving it. */
+  status: PackageStatus;
+  /** Newest move first (a copy; the package's own log stays oldest first). */
+  moves: Reschedule[];
+}
+
+/** Departures an organizer moved, for the admin to read. Packages ordered by their latest move. */
+export function rescheduledListings(s: DbState): RescheduledRow[] {
+  return s.packages
+    .filter((p) => (p.reschedules?.length ?? 0) > 0)
+    .map((p) => ({
+      packageId: p.id,
+      name: p.content.name,
+      brand: s.organizers.find((o) => o.userId === p.organizerId)?.brand ?? userOf(s, p.organizerId).name,
+      status: p.status,
+      moves: [...p.reschedules!].sort((a, b) => b.at.localeCompare(a.at)),
+    }))
+    .sort((a, b) => b.moves[0].at.localeCompare(a.moves[0].at));
+}
+
 export interface OrganizerReviewRow {
   organizer: Organizer;
   user: User;
@@ -301,6 +327,22 @@ export function reportEvidence(s: DbState, reportId: string): DisputeEvidence | 
 /** Reports filed about one booking (newest first), so the booking itself shows where they stand. */
 export function bookingReports(s: DbState, bookingId: string): Report[] {
   return s.reports.filter((r) => r.bookingId === bookingId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/**
+ * What the traveler may see about reports on their own booking: their own reports in full; a report
+ * someone else filed (the organizer) only once resolved, and then only the outcome and when, never its reason.
+ */
+export type TravelerReportRow = { own: true; report: Report } | { own: false; id: string; resolution: string; resolvedAt?: string };
+
+export function travelerReports(s: DbState, bookingId: string): TravelerReportRow[] {
+  const b = s.bookings.find((x) => x.id === bookingId);
+  if (!b) return [];
+  return bookingReports(s, bookingId).flatMap((r): TravelerReportRow[] => {
+    if (r.reporterId === b.travelerId) return [{ own: true, report: r }];
+    if (r.status !== "resolved") return [];
+    return [{ own: false, id: r.id, resolution: r.resolution ?? "", ...(r.resolvedAt ? { resolvedAt: r.resolvedAt } : {}) }];
+  });
 }
 
 export function reportsForAdmin(s: DbState): { open: ReportRow[]; resolved: ReportRow[] } {

@@ -174,6 +174,12 @@ function BookingRow({ v }: { v: BookingView }) {
           </Chip>
         ) : null}
       </div>
+      {b.dateChange?.reason && !terminal && b.status !== "completed" ? (
+        <p className="mt-2.5 text-sm text-ink-2 [overflow-wrap:anywhere]">
+          <Icon name="calendar" size={15} className="mr-1 inline align-[-2px] text-sun-ink" />
+          Rescheduled by {trip.organizer.brand}: {b.dateChange.reason}
+        </p>
+      ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2.5">
         <JourneyMeter journey={j} />
         <p className={cx("min-w-0 flex-1 basis-[14rem] text-sm", yours ? "font-semibold text-ink" : "text-ink-2")}>

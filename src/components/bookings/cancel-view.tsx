@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { RuleError, currentUser, nowOf, refundEligibility, repo, useDb, type BookingView } from "@/lib/db/repo";
-import { formatDate, formatDateTime, formatPeso } from "@/lib/format";
+import { RuleError, bookingTerms, currentUser, nowOf, refundEligibility, repo, seatReleaseRefusal, useDb, type BookingView } from "@/lib/db/repo";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
+import { Sheet } from "@/components/ui/sheet";
 import { Money, Notice } from "@/components/ui/surface";
 import { BookingPageHead, FrameSkeleton, Gate, LedgerCard, ownedBooking } from "./booking-frame";
 import { REFUND_STATUS, RefundChip } from "./refund-chip";
@@ -64,16 +65,28 @@ export function CancelView({ id }: { id: string }) {
         </>
       );
     }
-    const eligible = refundEligibility(v.trip.c, nowOf(db));
-    if (eligible.kind !== "eligible")
+    // The terms this booking was made under; later package edits don't change them.
+    const terms = bookingTerms(b, v.trip.c);
+    const eligible = refundEligibility(terms, nowOf(db));
+    if (eligible.kind !== "eligible") {
+      const window = terms.refundDaysBefore !== undefined && terms.refundDaysBefore !== null ? ` (${terms.refundDaysBefore} days before departure)` : " (until the trip started)";
+      const user = currentUser(db);
+      const refusal = user ? seatReleaseRefusal(db, { bookingId: b.id, travelerId: user.id }) : "Sign in again to continue.";
       return (
-        <Gate back={back} backLabel="Booking details" icon="ban" title={eligible.kind === "non_refundable" ? "This package is non-refundable" : "The refund window has closed"} action={<ButtonLink href={back} variant="secondary">Keep my booking</ButtonLink>}>
-          {eligible.kind === "non_refundable"
-            ? `You have paid ${formatPeso(v.paid)}. ${v.trip.organizer.brand} set this package as non-refundable, so cancelling now won't bring a refund. Their policy: ${v.trip.c.refundPolicy}`
-            : `Refunds on this package were open until ${formatDate(eligible.deadline)} (${v.trip.c.refundDaysBefore} days before departure). Their policy: ${v.trip.c.refundPolicy} You can still message ${v.trip.organizer.brand} if something came up.`}
-        </Gate>
+        <NoRefundView
+          v={v}
+          title={eligible.kind === "non_refundable" ? "This package is non-refundable" : "The refund window has closed"}
+          why={
+            eligible.kind === "non_refundable"
+              ? `${v.trip.organizer.brand} set this package as non-refundable when you booked, so cancelling won't bring a refund.`
+              : `Refunds on this package were open until ${formatDate(eligible.deadline)}${window}. That date has passed, so cancelling won't bring a refund.`
+          }
+          policy={terms.refundPolicy}
+          refusal={refusal}
+        />
       );
-    return <RefundForm v={v} deadline={eligible.deadline} />;
+    }
+    return <RefundForm v={v} deadline={eligible.deadline} policy={terms.refundPolicy} />;
   }
 
   const submitted = v.payments.some((p) => p.status === "submitted");
@@ -176,7 +189,7 @@ function CancelForm({ v }: { v: BookingView }) {
   );
 }
 
-function RefundForm({ v, deadline }: { v: BookingView; deadline: string | null }) {
+function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string | null; policy: string }) {
   const db = useDb();
   const user = db ? currentUser(db) : null;
   const b = v.booking;
@@ -212,7 +225,7 @@ function RefundForm({ v, deadline }: { v: BookingView; deadline: string | null }
             <h2 id="pol-h" className="text-lg font-bold">
               Refund policy for this trip
             </h2>
-            <p className="mt-1.5 max-w-[65ch] text-ink-2">{v.trip.c.refundPolicy}</p>
+            <p className="mt-1.5 max-w-[65ch] text-ink-2">{policy}</p>
             <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 border-t border-line pt-3 text-sm">
               <div>
                 <dt className="inline text-ink-3">Paid and verified: </dt>
@@ -263,6 +276,140 @@ function RefundForm({ v, deadline }: { v: BookingView; deadline: string | null }
         </div>
         <LedgerCard v={v} />
       </form>
+    </>
+  );
+}
+
+/**
+ * No refund is possible (non-refundable, or the window closed). Keeping the booking stays the easy
+ * way out; giving the seat up is the outlined danger button, and a confirm sheet says plainly that
+ * the money does not come back before anything happens. No orange here: neither choice is a "next step".
+ */
+function NoRefundView({ v, title, why, policy, refusal }: { v: BookingView; title: string; why: string; policy: string; refusal: string | null }) {
+  const db = useDb();
+  const user = db ? currentUser(db) : null;
+  const b = v.booking;
+  const org = v.trip.organizer.brand;
+  const back = `/bookings/${b.id}`;
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const { busy, error, run } = useSubmit();
+  const slots = b.seats === 1 ? "slot" : `${b.seats} slots`;
+
+  const confirm = (e: FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    run(() => repo.releaseSeat({ bookingId: b.id, travelerId: user.id, reason: reason.trim() || undefined }), back);
+  };
+
+  return (
+    <>
+      <BookingPageHead v={v} title={title} />
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10">
+        <div className="space-y-5">
+          <section aria-labelledby="nr-h" className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
+            <h2 id="nr-h" className="text-lg font-bold">
+              You have paid <Money amount={v.paid} />
+            </h2>
+            <p className="mt-1.5 max-w-[65ch] text-ink-2">{why}</p>
+            <div className="mt-3 border-t border-line pt-3">
+              <p className="text-sm font-semibold text-ink-3">{org}&apos;s refund policy for your booking</p>
+              <p className="mt-0.5 max-w-[65ch] text-ink-2">{policy}</p>
+            </div>
+          </section>
+
+          <section aria-labelledby="opt-h" className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
+            <h2 id="opt-h" className="text-lg font-bold">
+              If you can&apos;t go
+            </h2>
+            <ul className="mt-2 space-y-2 text-ink-2">
+              <Bullet>
+                <strong className="font-semibold text-ink">Keep your booking.</strong> Your {slots} stay yours, and you can message {org} if something came up. For a
+                genuine problem with the trip or the organizer, use <strong className="font-semibold text-ink">Report a problem with this booking</strong>{" "}
+                on your booking page, and an admin will look at it.
+              </Bullet>
+              <Bullet>
+                <strong className="font-semibold text-ink">Give up your seat.</strong> The booking is cancelled{b.seats > 1 ? ` for all ${b.seats} joiners` : ""} and the {slots}{" "}
+                {b.seats === 1 ? "goes" : "go"} back on sale for someone else. The <Money amount={v.paid} /> you paid does not come back.
+              </Bullet>
+            </ul>
+          </section>
+
+          {refusal ? (
+            <Notice tone="info" icon="info" title="You can't give up your seat right now">
+              {refusal}
+            </Notice>
+          ) : null}
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+            <ButtonLink href={back} variant="secondary">
+              Keep my booking
+            </ButtonLink>
+            {refusal ? null : (
+              <Button variant="danger" onClick={() => setOpen(true)} aria-haspopup="dialog">
+                <Icon name="ban" size={18} />
+                Give up my seat
+              </Button>
+            )}
+          </div>
+        </div>
+        <LedgerCard v={v} />
+      </div>
+
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        dismiss="closerequest"
+        title="Give up your seat?"
+        description={`${v.trip.c.name} · booking ${b.id}`}
+      >
+        <form onSubmit={confirm} aria-label="Give up my seat" className="space-y-4">
+          <div className="rounded-md border border-danger/25 bg-danger-wash px-3.5 py-3">
+            <p className="font-semibold text-ink">
+              The <Money amount={v.paid} /> you paid will not come back.
+            </p>
+            <p className="mt-0.5 text-sm text-ink-2">
+              Your booking has no refund, so {org} keeps it.
+              {v.remaining > 0 ? (
+                <>
+                  {" "}
+                  The <Money amount={v.remaining} /> still unpaid is no longer due, so you owe nothing more.
+                </>
+              ) : (
+                " You owe nothing more."
+              )}
+            </p>
+          </div>
+          <ul className="space-y-2 text-ink-2">
+            <Bullet>
+              Your booking is cancelled{b.seats > 1 ? ` for all ${b.seats} joiners (${b.travelerNames.join(", ")})` : ""}.
+            </Bullet>
+            <Bullet>
+              The {slots} {b.seats === 1 ? "is" : "are"} released and {org} is told, so someone else can join.
+            </Bullet>
+            <Bullet>This can&apos;t be undone. To go later, you would book again if slots are open.</Bullet>
+          </ul>
+          <Field label="Reason (optional)" hint={`Shared with ${org}.`}>
+            {(ids) => <Textarea {...ids} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} />}
+          </Field>
+          {error ? (
+            <div role="alert">
+              <Notice tone="danger" icon="alert" title="Your seat was not given up">
+                {error}
+              </Notice>
+            </div>
+          ) : null}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+              Keep my booking
+            </Button>
+            <Button type="submit" variant="danger" loading={busy}>
+              <Icon name="ban" size={18} />
+              {busy ? "Giving up your seat" : "Give up my seat"}
+            </Button>
+          </div>
+        </form>
+      </Sheet>
     </>
   );
 }

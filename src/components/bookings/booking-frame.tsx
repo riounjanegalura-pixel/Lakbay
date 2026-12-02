@@ -136,9 +136,13 @@ export function LedgerCard({ v, className }: { v: BookingView; className?: strin
           <Line term="Paid and verified" className="border-t border-line pt-2">
             <Money amount={v.paid} />
           </Line>
-          <Line term="Remaining" strong>
-            <Money amount={v.remaining} className={v.overdue ? "text-danger" : undefined} />
-          </Line>
+          {v.seatGivenUp ? (
+            <Line term="Remaining">Not due: seat given up</Line>
+          ) : (
+            <Line term="Remaining" strong>
+              <Money amount={v.remaining} className={v.overdue ? "text-danger" : undefined} />
+            </Line>
+          )}
         </dl>
       </div>
     </section>

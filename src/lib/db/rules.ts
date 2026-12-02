@@ -6,6 +6,7 @@ import type {
   Payment,
   PaymentStatus,
   Refund,
+  RefundTerms,
 } from "./types";
 
 export const HOLD_MS = 24 * 60 * 60 * 1000;
@@ -117,11 +118,34 @@ export function nextRequiredPayment(
 
 export function isOverdue(booking: Booking, payments: Payment[], now: Date): boolean {
   if (booking.status !== "confirmed" || booking.plan !== "down_plus_balance") return false;
+  // Payments pause while new trip dates wait for an answer; accepting sets a fresh due date.
+  // Like the hold, the pause ends on the new start day, so an unanswered change cannot shield a balance forever.
+  const dc = booking.dateChange;
+  if (dc?.status === "open" && now.getTime() < startOfDay(dc.newStart).getTime()) return false;
   if (verifiedPaid(payments, booking.id) >= bookingTotal(booking)) return false;
   // A balance receipt waiting for review is not overdue.
   if (payments.some((p) => p.bookingId === booking.id && p.kind === "balance" && p.status === "submitted"))
     return false;
   return now.getTime() > endOfDay(booking.balanceDueDate).getTime();
+}
+
+/**
+ * A hold is paused while the traveler has new dates to answer, so a slow answer does not lose the slot.
+ * The pause ends on the new start day: a traveler who never answers does not hold a slot forever.
+ */
+export function holdPaused(booking: Booking, now: Date): boolean {
+  const dc = booking.dateChange;
+  return dc?.status === "open" && now.getTime() < startOfDay(dc.newStart).getTime();
+}
+
+/** An organizer can move a live departure until its start day. */
+export function canReschedule(pkg: Package, now: Date): boolean {
+  return pkg.status === "published" && !!pkg.content.startDate && now.getTime() < startOfDay(pkg.content.startDate).getTime();
+}
+
+/** Today's Manila calendar date (YYYY-MM-DD). */
+export function manilaDate(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(now);
 }
 
 /** The organizer may cancel an overdue booking only after the grace period. */
@@ -151,15 +175,50 @@ export type RefundEligibility =
   | { kind: "eligible"; deadline: string | null }
   | { kind: "closed"; deadline: string };
 
-/** Can a traveler with money paid ask for a refund today, by what the package says? */
+/** The Manila date `days` days before `date` (YYYY-MM-DD). */
+function daysBefore(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Can a traveler with money paid ask for a refund today, by these terms? Pass `bookingTerms(...)` for an existing booking. */
 export function refundEligibility(c: PackageContent, now: Date): RefundEligibility {
   if (c.refundable === false) return { kind: "non_refundable" };
   const days = c.refundDaysBefore;
-  if (days === undefined || days === null || !c.startDate) return { kind: "eligible", deadline: null };
-  const d = new Date(`${c.startDate}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - days);
-  const deadline = d.toISOString().slice(0, 10);
+  if (days === undefined || days === null || !c.startDate) {
+    // No window: open until the trip starts.
+    if (c.startDate && now.getTime() >= startOfDay(c.startDate).getTime())
+      return { kind: "closed", deadline: daysBefore(c.startDate, 1) };
+    return { kind: "eligible", deadline: null };
+  }
+  const deadline = daysBefore(c.startDate, days);
   return now.getTime() <= endOfDay(deadline).getTime() ? { kind: "eligible", deadline } : { kind: "closed", deadline };
+}
+
+/** The refund terms of a package, as a booking stores them. */
+export function refundTermsOf(c: PackageContent): RefundTerms {
+  return {
+    ...(c.refundable !== undefined ? { refundable: c.refundable } : {}),
+    ...(c.refundDaysBefore !== undefined && c.refundDaysBefore !== null ? { refundDaysBefore: c.refundDaysBefore } : {}),
+    refundPolicy: c.refundPolicy,
+  };
+}
+
+/**
+ * Package content with the booking's own refund terms laid over it: an edit made after booking never
+ * changes what the traveler agreed to. Dates stay the package's current ones. Older bookings without
+ * a snapshot use the package as it is.
+ */
+export function bookingTerms(b: Booking, c: PackageContent): PackageContent {
+  const t = b.refundTerms;
+  if (!t) return c;
+  return { ...c, refundable: t.refundable, refundDaysBefore: t.refundDaysBefore, refundPolicy: t.refundPolicy };
+}
+
+/** Refund window: empty, or a whole number of days, 0 or more. */
+export function validRefundDays(days: number | undefined | null): boolean {
+  return days === undefined || days === null || (Number.isInteger(days) && days >= 0);
 }
 
 export function needsApproval(before: PackageContent, after: PackageContent): boolean {
@@ -187,5 +246,6 @@ export function missingForPublish(c: PackageContent, now?: Date): string[] {
   if (!c.balanceDueDate) missing.push("balance due date");
   else if (c.startDate && c.balanceDueDate >= c.startDate) missing.push("balance due date before departure");
   if (!c.refundPolicy.trim()) missing.push("refund policy");
+  if (!validRefundDays(c.refundDaysBefore)) missing.push("refund window (a whole number of days, 0 or more)");
   return missing;
 }

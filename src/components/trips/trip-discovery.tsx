@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { MAX_SEATS, publishedTrips, useDb, type TripView } from "@/lib/db/repo";
+import { MAX_SEATS, matchesTripSearch, publishedTrips, useDb, type TripView } from "@/lib/db/repo";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input, Select, SelectField } from "@/components/ui/field";
@@ -61,12 +61,12 @@ const toInt = (s: string) => {
 };
 
 function apply(trips: TripView[], f: Filters): TripView[] {
-  const q = f.q.trim().toLowerCase();
+  const q = f.q;
   const min = toInt(f.min);
   const max = toInt(f.max);
   const slots = toInt(f.slots);
   const out = trips.filter((t) => {
-    if (q && ![t.c.name, t.c.destination, t.organizer.brand].some((s) => s.toLowerCase().includes(q))) return false;
+    if (!matchesTripSearch(t, q)) return false;
     if (min !== null && t.c.pricePerSeat < min) return false;
     if (max !== null && t.c.pricePerSeat > max) return false;
     if (f.month && t.c.startDate.slice(0, 7) !== f.month) return false;
@@ -185,7 +185,7 @@ export function TripDiscovery() {
         <div className="min-w-0">
           <form role="search" aria-label="Trips" onSubmit={(e) => e.preventDefault()} className="relative">
             <label htmlFor="trip-search" className="sr-only">
-              Search by destination, trip or organizer
+              Search by destination, meeting point, trip or organizer
             </label>
             <Icon name="search" size={20} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
             <Input
@@ -195,7 +195,7 @@ export function TripDiscovery() {
               autoComplete="off"
               value={f.q}
               onChange={(e) => set({ q: e.target.value })}
-              placeholder="Search Siargao, Sagada, an organizer…"
+              placeholder="Search Sagada, Cubao, Bulacan, an organizer…"
               className="min-h-12 pl-10"
             />
           </form>

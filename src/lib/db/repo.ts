@@ -13,8 +13,8 @@ export * from "./selectors";
 export * from "./organizer-selectors";
 export * from "./phase5-selectors";
 export * from "./types";
-export { nowOf, graceEndsAt, refundEligibility, missingForPublish, needsApproval, APPROVAL_FIELDS } from "./rules";
-export { emptyContent, dmChannel, groupChannel } from "./actions";
+export { nowOf, graceEndsAt, refundEligibility, bookingTerms, missingForPublish, needsApproval, APPROVAL_FIELDS } from "./rules";
+export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal } from "./actions";
 export { ILLUSTRATIVE_NOTE } from "./seed";
 export {
   HOLD_MS,
@@ -22,6 +22,7 @@ export {
   MAX_SEATS,
   MIN_ALERT_DAYS,
   minimumStatus,
+  canReschedule,
   daysUntil,
   slotsLeft,
   bookingTotal,
@@ -64,6 +65,8 @@ export const repo = {
 
   respondToDateChange: wrap((s, input: { bookingId: string; travelerId: string; accept: boolean }) => actions.respondToDateChange(s, input)),
   requestRefund: wrap((s, input: { bookingId: string; travelerId: string; reason: string }) => actions.requestRefund(s, input)),
+  /** Give up a paid seat that has no refund (non-refundable, or the window closed). */
+  releaseSeat: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.releaseSeat(s, input)),
 
   // Organizer
   createPackageDraft(input: { organizerId: string }): string {

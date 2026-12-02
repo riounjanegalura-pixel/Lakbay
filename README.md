@@ -24,6 +24,7 @@ npm run typecheck    # TypeScript
 npm run lint         # ESLint
 npm test             # Vitest: business rules (src/lib/db/*.test.ts)
 npm run build        # production build
+npm run test:e2e     # Playwright browser tests (local only, see below)
 npm start            # serve the production build
 ```
 
@@ -60,7 +61,7 @@ Settings to upload a government ID and a business permit, then waits for the adm
 
 Other paths to try: decline a request, let a 24-hour hold expire (demo clock), cancel with a refund request and
 approve/reject/record it, cancel a whole departure, an overdue balance (demo clock past the balance due date plus
-3 days), edit a published package's price (waits for admin; existing bookings keep the old price), ask an
+3 days), edit a published package's price (waits for admin; existing bookings keep the old price), move a departure's dates (live at once), ask an
 organizer a question, post in the group chat, report a listing.
 
 ## Demo controls: role switcher, clock and reset
@@ -91,9 +92,21 @@ PRODUCT.md, DESIGN.md product facts and the design system (tokens, rules, contra
 
 ## Rules worth knowing
 
-- **Date changes.** Moving a published trip's dates needs admin approval. Everyone already booked is then asked to
-  accept the new dates or cancel with a full refund of what they paid. Payments and refund requests pause until
-  they answer.
+- **Rescheduling.** An organizer can move a published departure with **Reschedule** on its departure page at any
+  time before its start day; **Move the date** only appears in the not-enough-joiners alert. It goes live at once
+  and the admins are notified; no approval is needed. Everyone already booked is asked to accept the new dates or
+  cancel with a full refund of what they paid. Until they answer, payments, refund requests and 24-hour holds
+  pause, and no overdue notice goes out. For holds and the overdue balance the pause ends on the new start date:
+  an unanswered hold can then expire and an unpaid balance can turn overdue. Accepting resets the booking's
+  balance due date (never to a past day). Other edits to a published trip's dates (through the package editor)
+  still wait for admin approval, and are refused once the trip has started. Admins see every move under
+  **Rescheduled departures** on Listings (read-only).
+- **Refund terms.** Whether a trip is refundable, and its refund window, are copied onto each booking when it is
+  made; later package edits never change them. The window counts back from the trip's current start date, so a
+  reschedule moves it with the trip. With no window set, refund requests stay open until the trip starts.
+- **Giving up a seat.** When a paid booking has no refund (non-refundable, or the window closed), the traveler can
+  choose **Give up my seat** on the cancel page. The slots are freed, the organizer is notified, and no refund is
+  promised: the money paid stays with the organizer.
 - **Minimum joiners.** A package can set an optional minimum. Trip pages show "Needs N to go". Within 14 days of
   departure, if it is not reached, the organizer is notified and can move the date or cancel with full refunds.
 - **Reminders.** Travelers are notified 3 days before a balance is due, 7 days before the trip and the day before.
@@ -101,6 +114,14 @@ PRODUCT.md, DESIGN.md product facts and the design system (tokens, rules, contra
 - **Birth dates.** Every traveler on a request gives a birth date; organizers see them with the names.
 - **DOT accreditation.** Organizers may add it next to their ID and business permit. The admin only checks the
   file, so the public page says "DOT accreditation on file", never "accredited".
+
+## Saved data and tests
+
+- **Saved-data upgrade.** The data layer is at `DB_VERSION` 3. Data saved by the previous version is upgraded in
+  place and keeps your trips and bookings (`src/lib/db/migrate.ts`); only data it cannot read is replaced by fresh
+  sample data.
+- **End-to-end tests.** `npm run test:e2e` runs Playwright against the app in a real browser. It is local only:
+  it never runs in CI or in `npm test`. CI (`.github/workflows/ci.yml`) runs typecheck, lint, test and build.
 
 ## Known limits
 

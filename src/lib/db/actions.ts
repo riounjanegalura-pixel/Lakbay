@@ -12,10 +12,16 @@ import {
   nextRequiredPayment,
   nowOf,
   refundEligibility,
+  bookingTerms,
+  refundTermsOf,
+  validRefundDays,
   slotsLeft,
   startOfDay,
   verifiedPaid,
   canOrganizerCancelOverdue,
+  canReschedule,
+  holdPaused,
+  manilaDate,
   missingForPublish,
   needsApproval,
   slotsTaken,
@@ -104,7 +110,7 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
     const pkg = s.packages.find((p) => p.id === b.packageId);
     if (!pkg) continue;
 
-    if ((b.status === "pending" || b.status === "awaiting_payment") && b.holdExpiresAt) {
+    if ((b.status === "pending" || b.status === "awaiting_payment") && b.holdExpiresAt && !holdPaused(b, now)) {
       if (new Date(b.holdExpiresAt).getTime() <= now.getTime()) {
         const why =
           b.holdReason === "organizer_reply"
@@ -252,6 +258,7 @@ export function requestBooking(state: DbState, input: RequestBookingInput, now =
     pricePerSeat: c.pricePerSeat,
     downPaymentPerSeat: c.downPaymentPerSeat,
     balanceDueDate: c.balanceDueDate,
+    refundTerms: refundTermsOf(c),
     holdExpiresAt: iso(new Date(now.getTime() + HOLD_MS)),
     holdReason: "organizer_reply",
     createdAt: iso(now),
@@ -445,7 +452,7 @@ export function requestRefund(state: DbState, input: { bookingId: string; travel
   if (s.refunds.some((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved")))
     throw new RuleError("A refund request is already open.");
   if (!input.reason.trim()) throw new RuleError("Tell the organizer why you are cancelling.");
-  const eligible = refundEligibility(pkg.content, now);
+  const eligible = refundEligibility(bookingTerms(b, pkg.content), now);
   if (eligible.kind === "non_refundable") throw new RuleError("This package is non-refundable, so a refund can't be requested.");
   if (eligible.kind === "closed") throw new RuleError("The refund window for this package has closed.");
   s.refunds.push({
@@ -459,6 +466,57 @@ export function requestRefund(state: DbState, input: { bookingId: string; travel
   });
   log(b, "refund_requested", "traveler", now, input.reason.trim());
   notify(s, pkg.organizerId, "Refund requested", `A joiner asked for a refund on ${pkg.content.name}.`, `/organizer/refunds`, now);
+  refreshPayment(s, b);
+  return s;
+}
+
+// ── traveler: give up a paid seat that has no refund ───────────────────────
+
+/**
+ * The traveler can't go and no refund is possible (non-refundable, or the window closed):
+ * they give the seat back so someone else can take it. The money paid stays with the organizer
+ * under the terms the booking was made under, so no refund is opened.
+ * `seatReleaseRefusal` says why it can't happen now (null = allowed); the screen and the action share it.
+ */
+export function seatReleaseRefusal(state: DbState, input: { bookingId: string; travelerId: string }, now = nowOf(state)): string | null {
+  const b = state.bookings.find((x) => x.id === input.bookingId);
+  if (!b) return "Booking not found.";
+  const pkg = state.packages.find((p) => p.id === b.packageId);
+  if (!pkg) return "Trip not found.";
+  if (b.travelerId !== input.travelerId) return "This is not your booking.";
+  if (b.status !== "confirmed") return "Only a confirmed booking can give up its seat.";
+  if (now.getTime() >= startOfDay(pkg.content.startDate).getTime()) return "This trip has already started.";
+  if (verifiedPaid(state.payments, b.id) <= 0) return "Nothing has been paid on this booking. Cancel it instead.";
+  if (b.dateChange?.status === "open") return "The trip dates changed. Decline the new dates to cancel with a full refund.";
+  if (state.payments.some((p) => p.bookingId === b.id && p.status === "submitted"))
+    return "Your latest receipt is still being checked. Wait for the result first.";
+  if (state.refunds.some((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved"))) return "A refund is open on this booking.";
+  if (refundEligibility(bookingTerms(b, pkg.content), now).kind === "eligible")
+    return "You can still ask for a refund on this booking. Request a refund instead.";
+  return null;
+}
+
+export function releaseSeat(state: DbState, input: { bookingId: string; travelerId: string; reason?: string }, now = nowOf(state)): DbState {
+  const refusal = seatReleaseRefusal(state, input, now);
+  if (refusal) throw new RuleError(refusal);
+  const s = clone(state);
+  const b = bookingOf(s, input.bookingId);
+  const pkg = packageOf(s, b.packageId);
+  b.status = "cancelled";
+  b.holdExpiresAt = null;
+  b.holdReason = null;
+  b.reason = input.reason?.trim() || undefined;
+  b.cancelKind = "traveler";
+  log(b, "cancelled", "traveler", now, b.reason);
+  const lead = b.travelerNames[0];
+  notify(
+    s,
+    pkg.organizerId,
+    "A joiner gave up their seat",
+    `${lead} gave up ${b.seats === 1 ? "their seat" : `${b.seats} seats`} on ${pkg.content.name}. The slots are open again; no refund is due under the booking's terms.`,
+    `/organizer/departures/${pkg.id}`,
+    now,
+  );
   refreshPayment(s, b);
   return s;
 }
@@ -505,11 +563,19 @@ function ownPackage(s: DbState, packageId: string, organizerId: string): Package
   return pkg;
 }
 
-export function savePackage(state: DbState, input: { packageId: string; organizerId: string; content: PackageContent }): DbState {
+const STARTED_DATES = "This trip has already started, so its dates can no longer change.";
+/** A live departure's dates are fixed from its start day: moving them would reopen every joiner's answer. */
+function datesLocked(pkg: Package, next: PackageContent, now: Date): boolean {
+  return datesChanged(pkg.content, next) && !!pkg.content.startDate && now.getTime() >= startOfDay(pkg.content.startDate).getTime();
+}
+
+export function savePackage(state: DbState, input: { packageId: string; organizerId: string; content: PackageContent }, now = nowOf(state)): DbState {
   const s = clone(state);
   const pkg = ownPackage(s, input.packageId, input.organizerId);
   const c = input.content;
   if (pkg.status === "cancelled") throw new RuleError("A cancelled departure cannot be edited.");
+  if (!validRefundDays(c.refundDaysBefore))
+    throw new RuleError("The refund window must be a whole number of days, 0 or more, or left empty.");
   if (pkg.status === "pending_review") {
     const incomplete = missingForPublish(c);
     if (incomplete.length) throw new RuleError(`This package is waiting for approval, so it must stay complete. Missing or invalid: ${incomplete.join(", ")}.`);
@@ -521,6 +587,7 @@ export function savePackage(state: DbState, input: { packageId: string; organize
   }
   // published
   if (pkg.pendingEdit) throw new RuleError("An edit is already waiting for admin review. Wait for the decision first.");
+  if (datesLocked(pkg, c, now)) throw new RuleError(STARTED_DATES);
   if (c.totalSlots < slotsTaken(s.bookings, pkg.id))
     throw new RuleError(`${slotsTaken(s.bookings, pkg.id)} slots are already booked. Total slots cannot go below that.`);
   const missing = missingForPublish(c);
@@ -642,7 +709,14 @@ export function respondToDateChange(
 
   if (input.accept) {
     dc.status = "accepted";
-    b.balanceDueDate = pkg.content.balanceDueDate;
+    // The new due date, never one already behind the traveler.
+    const today = manilaDate(now);
+    b.balanceDueDate = pkg.content.balanceDueDate < today ? today : pkg.content.balanceDueDate;
+    // Overdue notice and balance reminder were about the old due date: let them go out again for the new one.
+    b.overdueNotifiedAt = undefined;
+    if (b.remindersSent) b.remindersSent = b.remindersSent.filter((r) => r !== "balance-3d");
+    // A paused hold gets a fresh 24 hours from the answer.
+    if (b.holdExpiresAt) b.holdExpiresAt = iso(new Date(now.getTime() + HOLD_MS));
     log(b, "dates_accepted", "traveler", now, `${dc.newStart} to ${dc.newEnd}`);
     notify(s, pkg.organizerId, "New dates accepted", `${lead} accepted the new dates for ${pkg.content.name}.`, "/organizer/requests", now);
     refreshPayment(s, b);
@@ -711,8 +785,18 @@ export function approveRefund(state: DbState, input: { refundId: string; organiz
   assertOrganizerOf(s, pkg, input.organizerId);
   if (r.status !== "requested") throw new RuleError("This refund request was already answered.");
   const paid = verifiedPaid(s.payments, b.id);
+  // Money already on its way back on this booking counts against what can still be refunded.
+  const committed = s.refunds
+    .filter((x) => x.bookingId === b.id && x.id !== r.id && (x.status === "approved" || x.status === "recorded"))
+    .reduce((n, x) => n + x.amount, 0);
+  const left = paid - committed;
   const amount = input.amount ?? r.amount;
-  if (!(amount > 0) || amount > paid) throw new RuleError(`Refund amount must be between 1 and what was paid (${paid}).`);
+  if (!(amount > 0) || amount > left)
+    throw new RuleError(
+      committed > 0
+        ? `Refund amount must be between 1 and what is left to refund (${left} of ${paid} paid).`
+        : `Refund amount must be between 1 and what was paid (${paid}).`,
+    );
   r.amount = amount;
   r.status = "approved";
   r.decisionNote = input.note?.trim() || undefined;
@@ -777,7 +861,9 @@ export function cancelOverdueBooking(state: DbState, input: { bookingId: string;
   b.reason = input.reason.trim();
   b.cancelKind = "overdue";
   log(b, "cancelled", "organizer", now, b.reason);
-  if (paid > 0) {
+  // A refund the traveler already asked for (or one already approved) covers this money: never open a second one.
+  const openRefund = s.refunds.some((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved"));
+  if (paid > 0 && !openRefund) {
     s.refunds.push({
       id: nextId(s, "rf"),
       bookingId: b.id,
@@ -930,9 +1016,11 @@ export function reviewOrganizer(
 function offerDateChange(s: DbState, pkg: Package, before: PackageContent, now: Date, reason?: string) {
   pkg.minAlertAt = undefined;
   for (const b of s.bookings.filter((x) => x.packageId === pkg.id && (x.status === "pending" || x.status === "awaiting_payment" || x.status === "confirmed"))) {
+    // A move on top of an unanswered one: the traveler still agreed only to the first dates.
+    const prev = b.dateChange?.status === "open" ? b.dateChange : null;
     b.dateChange = {
-      oldStart: before.startDate,
-      oldEnd: before.endDate,
+      oldStart: prev ? prev.oldStart : before.startDate,
+      oldEnd: prev ? prev.oldEnd : before.endDate,
       newStart: pkg.content.startDate,
       newEnd: pkg.content.endDate,
       offeredAt: iso(now),
@@ -957,6 +1045,13 @@ const addDays = (date: string, days: number) => {
   return d.toISOString().slice(0, 10);
 };
 
+/** YYYY-MM-DD naming a day the calendar has (2027-02-30 does not round-trip). */
+function isCalendarDate(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
 /**
  * The organizer moves a live departure (a typhoon, a closed road). It takes effect at once, no admin wait:
  * every booked traveler is protected because they accept the new dates or cancel for a full refund.
@@ -970,11 +1065,12 @@ export function rescheduleDeparture(
   const s = clone(state);
   const pkg = ownPackage(s, input.packageId, input.organizerId);
   if (pkg.status !== "published") throw new RuleError("Only a published departure can be rescheduled.");
-  if (now.getTime() > endOfDay(pkg.content.endDate).getTime()) throw new RuleError("This trip has already ended.");
+  if (!canReschedule(pkg, now)) throw new RuleError("This trip has already started, so it can no longer be rescheduled.");
   if (pkg.pendingEdit) throw new RuleError("An edit is waiting for admin review. Wait for the decision first.");
   const reason = input.reason.trim();
   if (!reason) throw new RuleError("Give joiners a reason for moving the trip.");
   if (!input.startDate || !input.endDate) throw new RuleError("Pick the new start and end dates.");
+  if (!isCalendarDate(input.startDate) || !isCalendarDate(input.endDate)) throw new RuleError("Pick valid dates.");
   if (input.endDate < input.startDate) throw new RuleError("The end date can't be before the start date.");
   if (startOfDay(input.startDate).getTime() <= now.getTime()) throw new RuleError("The new start date must be in the future.");
   const before = pkg.content;
@@ -982,12 +1078,20 @@ export function rescheduleDeparture(
 
   // The balance keeps its distance from departure, but never lands in the past or on/after the new start.
   const shiftDays = Math.round((new Date(`${input.startDate}T00:00:00Z`).getTime() - new Date(`${before.startDate}T00:00:00Z`).getTime()) / 86_400_000);
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(now);
+  const today = manilaDate(now);
   let balance = before.balanceDueDate ? addDays(before.balanceDueDate, shiftDays) : before.balanceDueDate;
   if (balance && balance < today) balance = today;
   if (balance && balance >= input.startDate) balance = addDays(input.startDate, -1);
 
   pkg.content = { ...before, startDate: input.startDate, endDate: input.endDate, balanceDueDate: balance };
+  (pkg.reschedules ??= []).push({
+    at: iso(now),
+    oldStart: before.startDate,
+    oldEnd: before.endDate,
+    newStart: input.startDate,
+    newEnd: input.endDate,
+    reason,
+  });
   offerDateChange(s, pkg, before, now, reason);
   for (const u of s.users.filter((x) => x.role === "admin"))
     notify(s, u.id, "Departure rescheduled", `${pkg.content.name} moved to ${input.startDate}: ${reason}`, "/admin/listings", now);
@@ -1014,6 +1118,7 @@ export function approvePackage(state: DbState, input: { adminId: string; package
       throw new RuleError(`${slotsTaken(s.bookings, pkg.id)} slots are now booked, more than this edit allows (${pkg.pendingEdit.totalSlots}). Send it back with a note.`);
     const incomplete = missingForPublish(pkg.pendingEdit);
     if (incomplete.length) throw new RuleError(`This edit is incomplete (${incomplete.join(", ")}). Send it back with a note.`);
+    if (datesLocked(pkg, pkg.pendingEdit, now)) throw new RuleError(`${STARTED_DATES} Send this edit back with a note.`);
     const before = pkg.content;
     pkg.content = pkg.pendingEdit; // existing bookings keep their snapshots
     pkg.pendingEdit = null;

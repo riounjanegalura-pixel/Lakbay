@@ -2,7 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 import { reconcile } from "./actions";
-import { DB_VERSION, createSeed } from "./seed";
+import { migrate, parseSaved } from "./migrate";
+import { createSeed } from "./seed";
 import type { DbState } from "./types";
 
 const KEY = "tripmate.db.v1";
@@ -27,12 +28,18 @@ function load(): DbState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       lastRaw = raw;
-      const parsed = JSON.parse(raw) as DbState;
-      if (parsed.version === DB_VERSION) return reconcile(parsed);
+      const saved: unknown = JSON.parse(raw);
+      const parsed = migrate(saved);
+      if (parsed) {
+        // Older saved data was upgraded: save it in the current shape.
+        if (parsed !== saved) persist(parsed);
+        return reconcile(parsed);
+      }
     }
   } catch {
-    // Corrupt data: fall through to a fresh seed.
+    // Corrupt text or storage blocked: fall through to a fresh seed.
   }
+  // Missing, corrupt or unknown-version data: start from a fresh seed.
   const fresh = createSeed();
   persist(fresh);
   return fresh;
@@ -51,8 +58,8 @@ function refreshFromStorage(): boolean {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw || raw === lastRaw) return false;
-    const parsed = JSON.parse(raw) as DbState;
-    if (parsed.version !== DB_VERSION) return false;
+    const parsed = parseSaved(raw);
+    if (!parsed) return false; // unusable text: keep the in-memory copy
     state = parsed;
     lastRaw = raw;
     return true;
@@ -97,11 +104,12 @@ export function tick() {
 function subscribe(l: () => void) {
   listeners.add(l);
   const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY && e.newValue) {
-      state = JSON.parse(e.newValue) as DbState;
-      lastRaw = e.newValue;
-      emit();
-    }
+    if (e.key !== KEY) return;
+    const parsed = parseSaved(e.newValue);
+    if (!parsed) return; // cleared or unusable: keep the in-memory copy
+    state = parsed;
+    lastRaw = e.newValue;
+    emit();
   };
   window.addEventListener("storage", onStorage);
   return () => {

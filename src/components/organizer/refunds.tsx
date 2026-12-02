@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { organizerRefunds, repo, type RefundRow, type RefundStatus } from "@/lib/db/repo";
+import { bookingTerms, organizerRefunds, repo, type RefundRow, type RefundStatus } from "@/lib/db/repo";
 import { formatDateTime, formatPeso } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Chip, type Tone } from "@/components/ui/chip";
@@ -214,7 +214,7 @@ function RefundCard({
             Refund policy for this trip
             <Icon name="chevron-down" size={18} className="transition-transform duration-200 group-open:rotate-180" />
           </summary>
-          <p className="px-3.5 pb-3 text-ink-2">{v.trip.c.refundPolicy}</p>
+          <p className="px-3.5 pb-3 text-ink-2">{bookingTerms(v.booking, v.trip.c).refundPolicy}</p>
         </details>
       ) : (
         <p className="mt-4 text-ink-2">
@@ -303,7 +303,7 @@ function ApproveForm({ row, onCancel, onApprove }: { row: RefundRow; onCancel: (
     <form noValidate onSubmit={submit} className="space-y-4">
       <div className="rounded-md bg-paper-2 px-3.5 py-3 text-sm text-ink-2">
         <p className="font-semibold text-ink">Refund policy</p>
-        <p className="mt-0.5">{row.view.trip.c.refundPolicy}</p>
+        <p className="mt-0.5">{bookingTerms(row.view.booking, row.view.trip.c).refundPolicy}</p>
       </div>
       <Field
         label="Amount to refund (PHP)"

@@ -1,4 +1,4 @@
-import { derivePaymentStatus } from "./rules";
+import { derivePaymentStatus, refundTermsOf } from "./rules";
 import type {
   Booking,
   DbState,
@@ -11,7 +11,8 @@ import type {
   User,
 } from "./types";
 
-export const DB_VERSION = 2;
+/** Bump with a step in migrate.ts so saved data is upgraded, not replaced. */
+export const DB_VERSION = 3;
 export const ILLUSTRATIVE_NOTE =
   "Sample data for illustration only. Trips, organizers, people and prices are made up.";
 
@@ -405,6 +406,7 @@ export function createSeed(now: Date = new Date()): DbState {
       pricePerSeat: p.content.pricePerSeat,
       downPaymentPerSeat: p.content.downPaymentPerSeat,
       balanceDueDate: p.content.balanceDueDate,
+      refundTerms: refundTermsOf(p.content),
       holdExpiresAt: opts.holdInH !== undefined ? iso(opts.holdInH * HOUR) : null,
       holdReason: opts.holdReason ?? null,
       createdAt: iso(-opts.createdAgoH * HOUR),

@@ -110,7 +110,14 @@ export default function HelpPage() {
           </p>
           <p>
             <strong>Already paid?</strong> Ask for a refund from the booking page. The organizer approves or rejects it with a reason, following the
-            refund policy shown on the trip. If approved, they send the money back to you directly and record it in Lakbay.
+            refund terms you booked under. If the organizer changes the trip&apos;s refund policy later, your booking keeps the terms it was made
+            under. A refund window counts back from the trip&apos;s current start date. If approved, the organizer sends the money back to you
+            directly and records it in Lakbay.
+          </p>
+          <p>
+            <strong>Paid, but no refund is possible?</strong> If your booking is non-refundable or its refund window has closed, you can still use{" "}
+            <strong>Give up my seat</strong> on the booking page before the trip starts. The booking is cancelled and the seats are released for
+            someone else, but nothing is paid back.
           </p>
           <p>
             If an organizer cancels a departure, every joiner is notified with the reason, and paid bookings get a refund record. If you disagree
@@ -120,8 +127,11 @@ export default function HelpPage() {
 
         <Section id="changes" title="Date changes, minimum joiners and reminders">
           <p>
-            <strong>If the dates change.</strong> An organizer can move a trip only with an admin&apos;s approval. You are then asked on your booking page
-            to accept the new dates or cancel. Cancelling then gets you a full refund of what you paid. Payments wait until you answer.
+            <strong>If the dates change.</strong> An organizer can move a trip before it starts. The new dates take effect at once and the admins are
+            notified. You are then asked on your booking page to accept the new dates or cancel. Cancelling then gets you a full refund of what you
+            paid. While the change waits for your answer, payments and the 24-hour hold pause, and no overdue notice is sent. If you have not
+            answered by the new start date, the hold and the balance pause end: a held request expires and an unpaid balance counts as overdue.
+            Accepting gives you a new balance due date, and a hold that was running starts a fresh 24 hours.
           </p>
           <p>
             <strong>Minimum joiners.</strong> Some trips go ahead only if enough people join. The trip page shows how many are needed and how many have

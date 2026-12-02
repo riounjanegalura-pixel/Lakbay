@@ -24,7 +24,7 @@ const BUDGETS = [5000, 10000, 15000, 20000];
 /**
  * The hero search as a printed ticket: four fields, a dashed tear line, then the page's one
  * orange button. A plain GET form to /trips, so it works before any JavaScript loads. Every
- * field is a filter /trips already reads: `q` (destination, trip or organizer), `month`,
+ * field is a filter /trips already reads: `q` (destination, meeting point, trip or organizer), `month`,
  * `max` (price per joiner) and `slots` (at least that many open slots). Month options come
  * from the trips on sale, so they appear once the store has loaded; until then "Any month".
  */
@@ -48,7 +48,7 @@ export function HomeSearch() {
                 enterKeyHint="search"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="Siargao, Coron, Sagada…"
+                placeholder="Sagada, or your area: Cubao, Bulacan…"
               />
             </div>
             <div className="ticket-field">

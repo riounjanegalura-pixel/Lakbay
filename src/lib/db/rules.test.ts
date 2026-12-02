@@ -275,11 +275,12 @@ describe("refund eligibility by package terms", () => {
     expect(refundEligibility(legacy, at(1))).toEqual({ kind: "eligible", deadline: null });
   });
 
-  it("requestRefund refuses a non-refundable package and a closed window, and accepts an open one", () => {
+  it("requestRefund refuses a non-refundable package and a closed window, and accepts an open one (booking saved before terms were snapshotted)", () => {
     const s = fresh();
     const ana = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
     const setTerms = (terms: object) => {
       const c = structuredClone(s);
+      delete c.bookings.find((b) => b.id === ana.id)!.refundTerms; // older booking: falls back to the package
       const pkg = c.packages.find((p) => p.id === ana.packageId)!;
       Object.assign(pkg.content, { refundable: undefined, refundDaysBefore: undefined }, terms);
       return c;

@@ -1,0 +1,76 @@
+import { expect, type Page } from "@playwright/test";
+
+export const EMAILS = {
+  ana: "ana@example.test",
+  ben: "ben@example.test",
+  marco: "marco@example.test",
+  liza: "liza@example.test",
+  admin: "admin@example.test",
+};
+
+/** Sign in at /login by email only (demo sign-in), replacing any current session. */
+export async function signInAs(page: Page, email: string) {
+  await page.goto("/login");
+  const out = page.getByRole("button", { name: "Sign out" });
+  const email_ = page.getByLabel("Email");
+  // The page hydrates first: wait for whichever state it settles in.
+  await expect(out.or(email_)).toBeVisible();
+  if (await out.isVisible()) await out.click();
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/login"));
+}
+
+/** A YYYY-MM-DD date `days` from now, in local time. */
+export function dateIn(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Ben requests one seat on the named trip (pay in full) and lands on his booking. */
+export async function requestSeat(page: Page, tripName: RegExp, who = "Ben Lim") {
+  await page.goto("/trips");
+  await page.getByRole("link", { name: tripName }).first().click();
+  await page.getByRole("link", { name: /request to join/i }).first().click();
+  await page.getByLabel("Joiner 1: your full name").fill(who);
+  await page.getByLabel("Joiner 1: birth date").fill("1995-04-12");
+  await page.getByRole("radio", { name: /pay in full/i }).check();
+  await page.getByRole("button", { name: /send request for 1 joiner/i }).click();
+  await expect(page).toHaveURL(/\/bookings\//);
+}
+
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** Upload a receipt on the open pay page and send it. */
+export async function uploadReceipt(page: Page) {
+  await page.getByLabel(/^receipt/i).setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: PNG });
+  await page.getByRole("button", { name: "Send receipt to the organizer" }).click();
+  await expect(page.getByText("Receipt sent")).toBeVisible();
+}
+
+/** The organizer approves Ben's pending request on /organizer/requests. */
+export async function approveRequest(page: Page, organizerEmail: string, who = "Ben Lim") {
+  await signInAs(page, organizerEmail);
+  await page.goto("/organizer/requests");
+  await page.getByRole("listitem").filter({ hasText: who }).getByRole("button", { name: /^Approve/ }).click();
+  await expect(page.getByText(new RegExp(`Approved ${who}`))).toBeVisible();
+}
+
+/** "May 1" for a YYYY-MM-DD string, as the app prints the start of a date range. */
+export function monthDay(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/** Open the named trip from /trips and read how many slots it says are left. */
+export async function slotsLeft(page: Page, tripName: RegExp): Promise<number> {
+  await page.goto("/trips");
+  await page.getByRole("link", { name: tripName }).first().click();
+  const text = await page.getByText(/^\d+ slots left$/).innerText();
+  return Number(/^(\d+) slots left$/.exec(text)![1]);
+}

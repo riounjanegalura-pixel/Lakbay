@@ -3,14 +3,18 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  bookingReports,
+  bookingTerms,
   bookingView,
   currentUser,
+  nowOf,
+  seatReleaseRefusal,
+  refundEligibility,
   repo,
   reviewOf,
+  travelerReports,
   useDb,
-  type Report,
   type Review,
+  type TravelerReportRow,
   type BookingView,
   type NextActionKind,
   type TimelineEvent,
@@ -29,7 +33,7 @@ import { splitDestination } from "@/components/trips/trip-meta";
 import { SignInGate } from "@/components/account/session";
 import { ReportAction } from "@/components/reports/report-dialog";
 import { ReviewQuote } from "@/components/ui/rating";
-import { BookingProgress, dateChangeOpen, journeyOf } from "./booking-progress";
+import { BookingProgress, dateChangeOpen, gaveUpSeat, journeyOf } from "./booking-progress";
 import { REFUND_STATUS, RefundChip } from "./refund-chip";
 import { EVENT, KIND_LABEL, eventNote } from "./booking-labels";
 
@@ -74,6 +78,7 @@ function cancelStory(v: BookingView): { title: string; reason: string | null; by
       byOrganizer: false,
       label: "What happened",
     };
+  if (gaveUpSeat(v)) return { title: "You gave up your seat", reason, byOrganizer: false, label: "Your reason" };
   const recorded = v.refunds.find((r) => r.status === "recorded");
   if (recorded) return { title: "Cancelled and refunded", reason: recorded.reason, byOrganizer: false, label: "Your refund request" };
   const byOrganizer = [...v.booking.timeline].reverse().find((e) => e.kind === "cancelled")?.actor === "organizer";
@@ -84,6 +89,13 @@ function cancelStory(v: BookingView): { title: string; reason: string | null; by
 function RefundOutcome({ v }: { v: BookingView }) {
   const r = v.refunds[v.refunds.length - 1];
   const org = v.trip.organizer.brand;
+  if (gaveUpSeat(v))
+    return (
+      <p className="mt-2 text-ink-2">
+        You paid <Money amount={v.paid} className="font-semibold text-ink" />. This booking&apos;s terms gave no refund, so it stays with {org}. Your{" "}
+        {v.booking.seats === 1 ? "slot went" : "slots went"} back on sale.
+      </p>
+    );
   if (!r) return v.paid > 0 ? <p className="mt-2 text-ink-2">Money already paid goes through the refund steps.</p> : null;
   const m = REFUND_STATUS[r.status];
   return (
@@ -174,6 +186,9 @@ export function BookingDetail({ id }: { id: string }) {
   const refundable = b.status === "confirmed" && v.paid > 0;
   const inGroup = b.status === "confirmed" || b.status === "completed";
   const review = v.reviewed ? reviewOf(db, b.id) : null;
+  // No refund is possible (non-refundable, or the window closed): the cancel page offers giving up the seat instead.
+  const noRefund = refundable && !openRefund && refundEligibility(bookingTerms(b, v.trip.c), nowOf(db)).kind !== "eligible";
+  const canRelease = noRefund && seatReleaseRefusal(db, { bookingId: b.id, travelerId: user.id }) === null;
 
   return (
     <>
@@ -205,9 +220,17 @@ export function BookingDetail({ id }: { id: string }) {
             </p>
           </Notice>
         ) : null}
+        {b.dateChange?.reason && !dateChangeOpen(v) && ["pending", "awaiting_payment", "confirmed"].includes(b.status) ? (
+          <Notice tone="info" icon="calendar" title={`${v.trip.organizer.brand} rescheduled this trip`}>
+            <p>Reason: {b.dateChange.reason}</p>
+            <p>
+              It was {formatDateRange(b.dateChange.oldStart, b.dateChange.oldEnd)}, now {formatDateRange(b.dateChange.newStart, b.dateChange.newEnd)}.
+            </p>
+          </Notice>
+        ) : null}
         <DateAnswer v={v} userId={user.id} />
         {dateChangeOpen(v) && v.nextAction.kind === "respond_dates" ? null : <NextActionCard v={v} review={review} />}
-        <YourReports reports={bookingReports(db, b.id)} />
+        <YourReports rows={travelerReports(db, b.id)} />
       </div>
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-12">
@@ -260,9 +283,17 @@ export function BookingDetail({ id }: { id: string }) {
                 {refundable && !dateChangeOpen(v) ? (
                   <ManageLink
                     href={`/bookings/${b.id}/cancel`}
-                    icon="refund"
-                    label={openRefund ? "Refund request" : "Cancel and ask for a refund"}
-                    hint={openRefund ? "See where your request stands" : "The organizer decides, following the refund policy"}
+                    icon={noRefund ? "ban" : "refund"}
+                    label={openRefund ? "Refund request" : canRelease ? "Can't go? Give up your seat" : noRefund ? "Cancelling this booking" : "Cancel and ask for a refund"}
+                    hint={
+                      openRefund
+                        ? "See where your request stands"
+                        : canRelease
+                          ? "No refund on this booking. Free your slots for someone else"
+                          : noRefund
+                            ? "No refund on this booking. See why and what you can do"
+                            : "The organizer decides, following the refund policy"
+                    }
                   />
                 ) : null}
                 <li>
@@ -577,62 +608,82 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
 }
 
 /**
- * Where the traveler's reports about this booking stand, so the outcome lives on the booking and
- * not only in a notification. The "report resolved" notification links to #report; the data loads
- * after the first paint, so the browser's own jump to the hash misses it and this scrolls once.
+ * Where reports about this booking stand, so the outcome lives on the booking and not only in a
+ * notification. The traveler's own reports show in full; one the organizer filed shows only once
+ * resolved, and then only the admin's outcome (`travelerReports`). The "report resolved"
+ * notification links to #report; the data loads after the first paint, so the browser's own jump
+ * to the hash misses it and this scrolls once.
  */
-function YourReports({ reports }: { reports: Report[] }) {
+function YourReports({ rows }: { rows: TravelerReportRow[] }) {
   const ref = useRef<HTMLElement>(null);
-  const has = reports.length > 0;
+  const has = rows.length > 0;
   useEffect(() => {
     if (has && window.location.hash === "#report") ref.current?.scrollIntoView({ block: "start" });
   }, [has]);
   if (!has) return null;
+  const allMine = rows.every((r) => r.own);
   return (
     <section ref={ref} id="report" aria-labelledby="report-h" className="scroll-mt-6">
       <h2 id="report-h" className="mb-3 text-xl font-bold">
-        {reports.length === 1 ? "Your report" : "Your reports"}
+        {allMine ? (rows.length === 1 ? "Your report" : "Your reports") : "Reports on this booking"}
       </h2>
       <ul className="space-y-3">
-        {reports.map((r) => (
-          <li key={r.id} className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {r.status === "resolved" ? (
-                <Chip tone="ok" icon="check">
-                  Resolved
-                </Chip>
-              ) : (
-                <Chip tone="info" icon="clock">
-                  Open
-                </Chip>
-              )}
-              <p className="text-sm text-ink-3">
-                Sent{" "}
-                <time dateTime={r.createdAt} className="font-mono tabular">
-                  {formatDateTime(r.createdAt)}
-                </time>
-              </p>
-            </div>
-            <ReportPart label="Your reason">{r.reason}</ReportPart>
-            {r.organizerReply ? (
-              <ReportPart label="Organizer replied" at={r.organizerRepliedAt}>
-                {r.organizerReply}
-              </ReportPart>
-            ) : null}
-            {r.status === "resolved" ? (
-              r.resolution ? (
-                <ReportPart label="Admin's resolution" at={r.resolvedAt}>
-                  {r.resolution}
+        {rows.map((row) => {
+          if (!row.own)
+            return (
+              <li key={row.id} className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Chip tone="ok" icon="check">
+                    Resolved
+                  </Chip>
+                  <p className="text-sm text-ink-3">Filed by the organizer</p>
+                </div>
+                <ReportPart label="Admin's resolution" at={row.resolvedAt}>
+                  {row.resolution}
                 </ReportPart>
-              ) : null
-            ) : (
-              <p className="mt-3 flex items-start gap-2 text-sm text-ink-2">
-                <Icon name="info" size={16} className="mt-0.5 flex-none text-harbor" />
-                <span>An admin will read this. You will get a notification when it is resolved.</span>
-              </p>
-            )}
-          </li>
-        ))}
+              </li>
+            );
+          const r = row.report;
+          return (
+            <li key={r.id} className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {r.status === "resolved" ? (
+                  <Chip tone="ok" icon="check">
+                    Resolved
+                  </Chip>
+                ) : (
+                  <Chip tone="info" icon="clock">
+                    Open
+                  </Chip>
+                )}
+                <p className="text-sm text-ink-3">
+                  Sent{" "}
+                  <time dateTime={r.createdAt} className="font-mono tabular">
+                    {formatDateTime(r.createdAt)}
+                  </time>
+                </p>
+              </div>
+              <ReportPart label="Your reason">{r.reason}</ReportPart>
+              {r.organizerReply ? (
+                <ReportPart label="Organizer replied" at={r.organizerRepliedAt}>
+                  {r.organizerReply}
+                </ReportPart>
+              ) : null}
+              {r.status === "resolved" ? (
+                r.resolution ? (
+                  <ReportPart label="Admin's resolution" at={r.resolvedAt}>
+                    {r.resolution}
+                  </ReportPart>
+                ) : null
+              ) : (
+                <p className="mt-3 flex items-start gap-2 text-sm text-ink-2">
+                  <Icon name="info" size={16} className="mt-0.5 flex-none text-harbor" />
+                  <span>An admin will read this. You will get a notification when it is resolved.</span>
+                </p>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -661,10 +712,12 @@ function ReportPart({ label, at, children }: { label: string; at?: string; child
 function timelineItems(v: BookingView): TimelineItem[] {
   return v.booking.timeline.map((e, i) => {
     const meta = EVENT[e.kind];
+    // The traveler gave up a paid seat: say so, rather than a plain "cancelled" that hides the money.
+    const released = e.kind === "cancelled" && e.actor === "traveler" && gaveUpSeat(v);
     const note = e.kind === "expired" && !e.note ? expiredWhy(v) : eventNote(e);
     return {
       id: `${e.kind}-${i}`,
-      title: meta.title,
+      title: released ? "Seat given up (no refund)" : meta.title,
       at: e.at,
       by: actorLabel(e.actor, v),
       note,
@@ -701,9 +754,13 @@ function Ledger({ v }: { v: BookingView }) {
           <LedgerRow term="Paid and verified" className="border-t border-line pt-2">
             <Money amount={v.paid} />
           </LedgerRow>
-          <LedgerRow term="Remaining" strong>
-            <Money amount={v.remaining} className={v.overdue ? "text-danger" : undefined} />
-          </LedgerRow>
+          {v.seatGivenUp ? (
+            <LedgerRow term="Remaining">Not due: seat given up</LedgerRow>
+          ) : (
+            <LedgerRow term="Remaining" strong>
+              <Money amount={v.remaining} className={v.overdue ? "text-danger" : undefined} />
+            </LedgerRow>
+          )}
         </dl>
 
         <h3 className="mt-5 border-t border-line pt-4 text-base font-semibold">Receipts</h3>

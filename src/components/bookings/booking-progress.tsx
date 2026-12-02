@@ -44,6 +44,14 @@ export function dateChangeOpen(v: Pick<BookingView, "booking" | "dateChange">): 
   return v.dateChange?.status === "open" && (s === "pending" || s === "awaiting_payment" || s === "confirmed");
 }
 
+/**
+ * The traveler gave up a paid seat that had no refund (non-refundable, or the window closed).
+ * Money was paid and stays with the organizer, so it is never "nothing was paid" nor "a refund is coming".
+ */
+export function gaveUpSeat(v: Pick<BookingView, "seatGivenUp">): boolean {
+  return v.seatGivenUp;
+}
+
 export function journeyOf(v: BookingView): Journey {
   const b = v.booking;
   const org = v.trip.organizer.brand;
@@ -131,7 +139,9 @@ export function journeyOf(v: BookingView): Journey {
             ? `This booking was cancelled. Waiting on ${org} to send your ${formatPeso(approved.amount)} refund.`
             : requested
               ? `This booking was cancelled. Waiting on ${org} to decide your refund.`
-              : v.paid > 0
+              : gaveUpSeat(v)
+                ? `You gave up your seat. The ${formatPeso(v.paid)} you paid is not refunded under this booking's terms.`
+                : v.paid > 0
                 ? "This booking was cancelled. Money paid goes through the refund steps."
                 : "This booking was cancelled.",
       };
@@ -153,7 +163,17 @@ export function organizerJourneyOf(v: BookingView): Journey {
     const refund = v.refunds.find((r) => r.status === "approved");
     return refund
       ? { ...t, waitingOn: "you", ended: t.ended, now: `Cancelled. Send the ${formatPeso(refund.amount)} refund, then record it.` }
-      : { ...t, now: t.ended.label === "Declined" ? "You declined this request." : t.ended.label === "Expired" ? "The hold expired and the slots were released." : "This booking was cancelled." };
+      : {
+          ...t,
+          now:
+            t.ended.label === "Declined"
+              ? "You declined this request."
+              : t.ended.label === "Expired"
+                ? "The hold expired and the slots were released."
+                : gaveUpSeat(v)
+                  ? `${lead} gave up the seat. The ${formatPeso(v.paid)} paid stays with you; no refund is due under the booking's terms.`
+                  : "This booking was cancelled.",
+        };
   }
   if (dateChangeOpen(v))
     return { ...t, waitingOn: "joiner", now: `Waiting on ${lead} to accept the new dates or cancel for a full refund.`, next: undefined };

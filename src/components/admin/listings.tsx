@@ -2,8 +2,17 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { pendingListings, repo, type FieldChange, type ListingRow, type PackageContent } from "@/lib/db/repo";
-import { formatDate, formatDateRange, formatPeso, tripDays } from "@/lib/format";
+import {
+  pendingListings,
+  repo,
+  rescheduledListings,
+  type FieldChange,
+  type ListingRow,
+  type PackageContent,
+  type Reschedule,
+  type RescheduledRow,
+} from "@/lib/db/repo";
+import { formatDate, formatDateRange, formatDateTime, formatPeso, tripDays } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
@@ -84,6 +93,8 @@ function Listings({ ctx }: { ctx: AdminCtx }) {
           ))}
         </ol>
       )}
+
+      <Rescheduled rows={rescheduledListings(ctx.db)} />
 
       <ReasonDialog
         open={sendBack !== null}
@@ -212,6 +223,102 @@ function ListingCard({
           </p>
         ) : null}
       </div>
+    </li>
+  );
+}
+
+/* ── Rescheduled departures: read-only record ──────────────────────────── */
+
+/**
+ * Organizers move a published departure without admin approval (travelers
+ * answer it themselves), so this is information, not a queue: no buttons,
+ * no orange. One card per trip (latest move first), each move a row inside
+ * it: when, "Was" then "Moved to" in mono, and the organizer's reason.
+ */
+function Rescheduled({ rows }: { rows: RescheduledRow[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <section id="rescheduled" aria-labelledby="rs-h" className="mt-10 scroll-mt-6">
+      <h2 id="rs-h" className="text-xl font-bold">
+        Rescheduled departures
+      </h2>
+      <p className="mt-1 mb-4 max-w-[65ch] text-ink-2">
+        Organizers moved these trips themselves. At each move, travelers with a booking were asked to accept the new dates or cancel with a full
+        refund of what they paid. A trip the organizer cancelled later is marked Cancelled. Nothing here needs your approval.
+      </p>
+      <ul className="space-y-4">
+        {rows.map((r) => (
+          <RescheduledCard key={r.packageId} row={r} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function RescheduledCard({ row }: { row: RescheduledRow }) {
+  const id = `rs-${row.packageId}`;
+  const n = row.moves.length;
+  const cancelled = row.status === "cancelled";
+  // /trips/[id] renders published and cancelled packages only; any other status has no public page.
+  const hasPage = row.status === "published" || cancelled;
+  return (
+    <li aria-labelledby={id} className="rounded-lg border border-line bg-card shadow-paper">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 p-4 sm:p-5">
+        <div className="min-w-0">
+          {cancelled ? (
+            <Chip tone="danger" icon="ban" className="mb-2">
+              Cancelled after the move
+            </Chip>
+          ) : null}
+          <h3 id={id} className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">
+            {row.name}
+          </h3>
+          <p className="mt-0.5 text-[0.9375rem] text-ink-2 [overflow-wrap:anywhere]">
+            By <span className="font-semibold text-ink">{row.brand}</span> · moved <span className="font-mono tabular">{n}</span>{" "}
+            {n === 1 ? "time" : "times"}
+          </p>
+        </div>
+        {hasPage ? (
+          <Link href={`/trips/${row.packageId}`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-harbor">
+            {cancelled ? "See the trip page" : "See the live trip"}
+            <span className="sr-only">: {row.name}</span>
+            <Icon name="arrow-right" size={16} />
+          </Link>
+        ) : null}
+      </div>
+      <ol aria-label={`Moves for ${row.name}, newest first`} className="divide-y divide-line border-t border-line">
+        {row.moves.map((m, i) => (
+          <MoveRow key={`${m.at}-${i}`} m={m} latest={i === 0 && n > 1} />
+        ))}
+      </ol>
+    </li>
+  );
+}
+
+function MoveRow({ m, latest }: { m: Reschedule; latest: boolean }) {
+  return (
+    <li className="p-4 sm:px-5">
+      <p className="text-sm text-ink-3">
+        Moved <time dateTime={m.at} className="font-mono tabular">{formatDateTime(m.at)}</time>
+        {latest ? <span className="font-semibold text-ink-2"> · latest</span> : null}
+      </p>
+      <dl className="mt-2 grid gap-3 sm:grid-cols-2 sm:gap-x-4">
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3">Was</dt>
+          <dd className="mt-0.5 font-mono text-ink-2 tabular">{formatDateRange(m.oldStart, m.oldEnd)}</dd>
+        </div>
+        <div className="border-t border-dashed border-line-2 pt-3 sm:border-0 sm:pt-0">
+          <dt className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-harbor-ink">
+            <Icon name="arrow-right" size={14} />
+            Moved to
+          </dt>
+          <dd className="mt-0.5 font-mono font-semibold text-ink tabular">{formatDateRange(m.newStart, m.newEnd)}</dd>
+        </div>
+        <div className="sm:col-span-2">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3">Reason</dt>
+          <dd className="mt-0.5 whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{m.reason || "—"}</dd>
+        </div>
+      </dl>
     </li>
   );
 }

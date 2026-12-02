@@ -29,9 +29,10 @@ export function organizerRequests(s: DbState, organizerId: string): RequestRow[]
   const mine = ownedBookingIds(s, organizerId);
   return s.bookings
     .filter((b) => mine.has(b.id) && b.status === "pending")
-    .sort((a, b) => (a.holdExpiresAt ?? "").localeCompare(b.holdExpiresAt ?? ""))
     .map((b) => bookingView(s, b.id))
     .filter((v): v is BookingView => v !== null)
+    // Soonest running deadline first; holds paused for a date change answer go last.
+    .sort((a, b) => (a.holdDeadline ?? "~").localeCompare(b.holdDeadline ?? "~"))
     .map((view) => ({ view, traveler: userOf(s, view.booking.travelerId), slotsLeft: view.trip.slotsLeft }));
 }
 

@@ -471,7 +471,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
               </Section>
 
               <Section title="Refund policy" note={published ? "Refund policy changes need admin approval." : undefined}>
-                <Field id="f-refundable" label="Can joiners get a refund?" hint="Joiners who have paid see this when they try to cancel.">
+                <Field id="f-refundable" label="Can joiners get a refund?" hint="Joiners see this when they try to cancel. Existing bookings keep the terms they were made under; a change only applies to new bookings.">
                   {(ids) => (
                     <Select {...ids} value={form.refundable ? "yes" : "no"} onChange={(e) => set("refundable", e.target.value === "yes")}>
                       <option value="yes">Refundable until a cut-off</option>

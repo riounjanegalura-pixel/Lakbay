@@ -153,12 +153,12 @@ function RequestCard({
         </p>
       ) : null}
 
-      {b.holdExpiresAt ? (
+      {v.holdDeadline ? (
         <div className="mt-3 flex gap-2 rounded-md bg-paper-2 px-3 py-2 text-[0.9375rem]">
           <Icon name="clock" size={16} className="mt-1 flex-none text-ink-2" />
           <p>
-            Answer within <Countdown to={b.holdExpiresAt} suffix="" showAbsolute={false} /> or it expires
-            <span className="block text-sm text-ink-3">Deadline {formatDateTime(b.holdExpiresAt)}</span>
+            Answer within <Countdown to={v.holdDeadline} suffix="" showAbsolute={false} /> or it expires
+            <span className="block text-sm text-ink-3">Deadline {formatDateTime(v.holdDeadline)}</span>
           </p>
         </div>
       ) : null}

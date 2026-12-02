@@ -4,6 +4,7 @@ import { formatDate, formatDateRange } from "@/lib/format";
 import { Money } from "@/components/ui/surface";
 import { cx } from "@/components/ui/cx";
 import { Chip } from "@/components/ui/chip";
+import { Icon } from "@/components/ui/icon";
 import { CompareToggle } from "@/components/compare/compare-picker";
 import { DownPaymentLine, MinimumChip, RatingLine, SlotsChip, splitDestination } from "./trip-meta";
 
@@ -65,6 +66,13 @@ export function TripCard({
         </H>
         <p className="text-sm text-ink-2">
           <span className="font-mono tabular">{formatDateRange(c.startDate, c.endDate)}</span>
+        </p>
+        <p className="flex gap-1.5 text-sm text-ink-2">
+          <Icon name="pin" size={16} className="mt-0.5 flex-none text-ink-3" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="sr-only">Meeting point: </span>
+            {c.meetingPoint}
+          </span>
         </p>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
           <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-medium text-ink-2 underline-offset-2">
@@ -153,6 +161,9 @@ export function TripCardSkeleton() {
         </p>
         <p className="text-sm">
           <Bar className="w-1/2" />
+        </p>
+        <p className="text-sm">
+          <Bar className="w-3/4" />
         </p>
         <p className="text-sm">
           <Bar className="w-2/3" />

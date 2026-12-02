@@ -119,13 +119,18 @@ export interface BookingView {
   refunds: Refund[];
   /** The organizer moved the trip dates; set once, with its status. */
   dateChange: DateChange | null;
+  /** When the slot hold runs out, or null when there is none or it is paused for a date change answer. Show this, not `booking.holdExpiresAt`. */
+  holdDeadline: string | null;
   /** Status of the refund that is still open (requested, or approved and not yet sent), else null. */
   openRefund: RefundStatus | null;
   total: number;
   down: number;
   balance: number;
   paid: number;
+  /** What is still owed. 0 once the traveler gave up the seat: nothing more is due. */
   remaining: number;
+  /** The traveler gave up a paid seat that had no refund: money was paid and stays with the organizer, no refund is coming. */
+  seatGivenUp: boolean;
   overdue: boolean;
   /** Organizer may cancel this overdue booking now (after the 3-day grace). */
   graceEndsAt: string | null;
@@ -153,6 +158,8 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
   const dateOpen = booking.dateChange?.status === "open" && (booking.status === "pending" || booking.status === "awaiting_payment" || booking.status === "confirmed");
   const nextRequired = hasOpenRefund || dateOpen ? null : nextRequiredPayment(booking, payments);
   const reviewed = s.reviews.some((r) => r.bookingId === booking.id);
+  const seatGivenUp =
+    booking.status === "cancelled" && booking.cancelKind === "traveler" && paid > 0 && refunds.every((r) => r.status === "rejected");
 
   const hasSubmitted = payments.some((p) => p.status === "submitted");
   const canTravelerCancel =
@@ -248,12 +255,14 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
     payments,
     refunds,
     dateChange: booking.dateChange ?? null,
+    holdDeadline: dateOpen ? null : booking.holdExpiresAt,
     openRefund: refunds.find((r) => r.status === "requested" || r.status === "approved")?.status ?? null,
     total,
     down: bookingDown(booking),
     balance: bookingBalance(booking),
     paid,
-    remaining: Math.max(0, total - paid),
+    remaining: seatGivenUp ? 0 : Math.max(0, total - paid),
+    seatGivenUp,
     overdue,
     graceEndsAt: overdue ? graceEndsAt(booking).toISOString() : null,
     organizerMayCancelOverdue: canOrganizerCancelOverdue(booking, payments, now),
@@ -279,4 +288,14 @@ export function travelerBookings(s: DbState, userId: string): BookingView[] {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((b) => bookingView(s, b.id))
     .filter((v): v is BookingView => v !== null);
+}
+
+/**
+ * Traveler search over destination, meeting point, trip name and organizer. Every word typed must
+ * appear somewhere, in any order, so "balagtas bulacan" finds "Petron, Balagtas, Bulacan".
+ */
+export function matchesTripSearch(t: { c: { name: string; destination: string; meetingPoint: string }; organizer: { brand: string } }, query: string): boolean {
+  const words = query.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const text = [t.c.name, t.c.destination, t.c.meetingPoint, t.organizer.brand].join(" ").toLowerCase();
+  return words.every((w) => text.includes(w));
 }

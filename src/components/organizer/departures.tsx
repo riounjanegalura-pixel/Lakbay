@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useId } from "react";
 import {
   bookingView,
+  canReschedule,
   MIN_ALERT_DAYS,
   daysUntil,
   departureJoiners,
@@ -21,7 +22,7 @@ import { Field, Input } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { BackTo } from "@/components/bookings/booking-frame";
-import { JourneyMeter, WaitingChip, dateChangeOpen, organizerJourneyOf } from "@/components/bookings/booking-progress";
+import { JourneyMeter, WaitingChip, dateChangeOpen, gaveUpSeat, organizerJourneyOf } from "@/components/bookings/booking-progress";
 import { BlockedButton, BornOn, DateAnswerChip, Facts, MoneyOutsideNote, OrganizerScreen, PackageChips, PageHead, ReasonDialog, SlotsMeter, manilaToday, useFlash, type OrgCtx } from "./kit";
 import { RefundStateChip } from "./refunds";
 import { DepartureGroupChat } from "./group-chat";
@@ -171,6 +172,8 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
   const collected = [...joiners.map((j) => j.view), ...closed].reduce((n, v) => n + v.paid, 0);
   const ended = ctx.now.getTime() > new Date(`${c.endDate}T23:59:59.999+08:00`).getTime();
   const live = pkg.status === "published";
+  // Same rule the data layer enforces: a departure can be moved only before its start day.
+  const movable = canReschedule(pkg, ctx.now);
   const min = minimumStatus(pkg, ctx.db.bookings);
   const leftDays = daysUntil(c.startDate, ctx.now);
   // Same window the data layer warns in: within MIN_ALERT_DAYS of departure, minimum not reached.
@@ -210,15 +213,17 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
           </h2>
           <p className="mt-1 text-ink">
             {leftDays <= 0 ? "The trip leaves today" : <>The trip leaves in <span className="font-mono tabular">{leftDays}</span> {leftDays === 1 ? "day" : "days"}</>}{" "}
-            with <span className="font-mono tabular">{min.taken}</span> of the <span className="font-mono tabular">{min.min}</span> joiners it needs. Decide now so joiners can plan:
+            with <span className="font-mono tabular">{min.taken}</span> of the <span className="font-mono tabular">{min.min}</span> joiners it needs. {movable ? "Decide now so joiners can plan:" : "The trip has started, so its dates can no longer move:"}
           </p>
           <ul className="mt-2 space-y-1.5 text-ink-2">
-            <li className="flex gap-2">
-              <Icon name="calendar" size={18} className="mt-0.5 flex-none text-ink-3" />
-              <span>
-                <strong className="text-ink">Move the date.</strong> The admin approves it, then everyone booked is asked to accept the new dates or cancel with a full refund.
-              </span>
-            </li>
+            {movable ? (
+              <li className="flex gap-2">
+                <Icon name="calendar" size={18} className="mt-0.5 flex-none text-ink-3" />
+                <span>
+                  <strong className="text-ink">Move the date.</strong> It takes effect at once, no admin approval needed. Everyone booked is asked to accept the new dates or cancel with a full refund.
+                </span>
+              </li>
+            ) : null}
             <li className="flex gap-2">
               <Icon name="ban" size={18} className="mt-0.5 flex-none text-ink-3" />
               <span>
@@ -227,10 +232,12 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
             </li>
           </ul>
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-            <ButtonLink href={`/organizer/packages/${pkg.id}#f-startDate`} variant="secondary">
-              <Icon name="calendar" size={18} />
-              Edit the date
-            </ButtonLink>
+            {movable ? (
+              <Button variant="secondary" onClick={() => setRescheduleOpen(true)} aria-haspopup="dialog">
+                <Icon name="calendar" size={18} />
+                Move the date
+              </Button>
+            ) : null}
             <Button variant="danger" onClick={() => setCancelOpen(true)} aria-haspopup="dialog">
               <Icon name="ban" size={18} />
               Cancel the departure
@@ -286,7 +293,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
               <Icon name="megaphone" size={16} />
               Post an announcement
             </ButtonLink>
-            {!ended ? (
+            {movable ? (
               <Button variant="secondary" size="sm" onClick={() => setRescheduleOpen(true)} aria-haspopup="dialog">
                 <Icon name="calendar" size={16} />
                 Reschedule
@@ -333,6 +340,11 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
                       {rf ? <RefundStateChip status={rf.status} /> : null}
                     </span>
                   </div>
+                  {gaveUpSeat(v) ? (
+                    <p className="mt-1 text-sm text-ink-2">
+                      Gave up the seat. <Money amount={v.paid} className="font-semibold" /> was paid; no refund is due under the booking&apos;s terms.
+                    </p>
+                  ) : null}
                   {v.booking.reason ? <p className="mt-1 text-sm text-ink-3">{v.booking.reason}</p> : null}
                   {rf ? (
                     <p className="mt-1 text-sm text-ink-2">
@@ -355,7 +367,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
         </section>
       ) : null}
 
-      {live && !ended ? (
+      {movable ? (
         <section aria-labelledby="rs-h" className="mt-10 rounded-lg border border-line p-4 sm:p-5">
           <h2 id="rs-h" className="text-lg font-bold">
             Reschedule this departure

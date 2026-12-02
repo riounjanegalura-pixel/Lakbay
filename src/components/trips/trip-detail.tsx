@@ -64,6 +64,10 @@ export function TripDetail({ id }: { id: string }) {
   const departed = trip.c.startDate <= today;
   const canRequest = !cancelled && !departed && !trip.isFull;
   const maxSeats = Math.max(1, Math.min(MAX_SEATS, trip.slotsLeft));
+  // The latest organizer reschedule, only while it still describes the dates shown.
+  const moves = trip.pkg.reschedules ?? [];
+  const last = moves[moves.length - 1];
+  const moved = last && last.newStart === trip.c.startDate ? last : null;
   const n = Math.min(seats, maxSeats);
 
   return (
@@ -71,6 +75,14 @@ export function TripDetail({ id }: { id: string }) {
       <div className="[grid-area:head]">
         <BackLink />
         <TicketHeader trip={trip} />
+        {moved && !cancelled && !departed ? (
+          <Notice tone="warn" icon="calendar" title={`${trip.organizer.brand} rescheduled this trip`} className="mt-4">
+            <p>Reason: {moved.reason}</p>
+            <p>
+              It was {formatDateRange(moved.oldStart, moved.oldEnd)}, now {formatDateRange(moved.newStart, moved.newEnd)}.
+            </p>
+          </Notice>
+        ) : null}
         {!cancelled && !departed ? (
           <div className="mt-3">
             <CompareInline id={trip.pkg.id} name={splitDestination(trip.c.destination).place} />
