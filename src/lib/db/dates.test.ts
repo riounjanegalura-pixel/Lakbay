@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { approvePackage, cancelDeparture, cancelOverdueBooking, reconcile, rescheduleDeparture, respondToDateChange, savePackage } from "./actions";
-import { GRACE_MS, HOLD_MS, canOrganizerCancelOverdue, canReschedule, endOfDay, graceEndsAt, isOverdue, startOfDay } from "./rules";
+import { approvePackage, cancelDeparture, cancelOverdueBooking, reconcile, requestRefund, rescheduleDeparture, respondToDateChange, savePackage } from "./actions";
+import { GRACE_MS, HOLD_MS, canAnswerDateChange, canOrganizerCancelOverdue, canReschedule, endOfDay, graceEndsAt, isOverdue, startOfDay } from "./rules";
+import { parseSaved } from "./migrate";
 import { rescheduledListings } from "./phase5-selectors";
 import { createSeed } from "./seed";
 import { bookingView } from "./selectors";
@@ -164,6 +165,132 @@ describe("a hold waits for the date change answer, but not forever", () => {
     expect(v.nextAction.kind).toBe("respond_dates");
     expect(v.nextAction.deadline).toBeUndefined();
     expect(v.holdDeadline).toBeNull();
+  });
+});
+
+describe("answering a date change closes when the new dates start", () => {
+  for (const accept of [true, false]) {
+    it(`refuses to ${accept ? "accept" : "decline"} from the new start day, and canAnswerDateChange agrees`, () => {
+      let s = fresh();
+      const ana = anaOn(s, "pk_siargao");
+      expect(ana.status).toBe("confirmed");
+      s = move(s, "pk_siargao", 30);
+      const start = startOfDay(bookingOf(s, ana.id).dateChange!.newStart);
+      const justBefore = new Date(start.getTime() - 1);
+
+      expect(canAnswerDateChange(bookingOf(s, ana.id), justBefore)).toBe(true);
+      expect(canAnswerDateChange(bookingOf(s, ana.id), start)).toBe(false);
+
+      expect(() => answer(s, ana, accept, start)).toThrow(RuleError);
+      expect(() => answer(s, ana, accept, start)).toThrow(/started/i);
+      expect(() => answer(s, ana, accept, days(1, start))).toThrow(/started/i);
+      expect(() => answer(s, ana, accept, justBefore)).not.toThrow();
+    });
+  }
+
+  it("creates no refund when a late decline is refused", () => {
+    let s = fresh();
+    const ana = anaOn(s, "pk_siargao");
+    s = move(s, "pk_siargao", 30);
+    const start = startOfDay(bookingOf(s, ana.id).dateChange!.newStart);
+    const refundsBefore = s.refunds.length;
+    expect(() => answer(s, ana, false, start)).toThrow(RuleError);
+    expect(s.refunds).toHaveLength(refundsBefore);
+    expect(bookingOf(s, ana.id).status).toBe("confirmed");
+    expect(bookingOf(s, ana.id).dateChange?.status).toBe("open");
+  });
+
+  it("a late decline cannot turn an open refund request into an approved refund", () => {
+    let s = fresh();
+    const ana = anaOn(s, "pk_siargao");
+    s = requestRefund(s, { bookingId: ana.id, travelerId: ana.travelerId, reason: "Change of plans" }, NOW);
+    s = move(s, "pk_siargao", 30);
+    const start = startOfDay(bookingOf(s, ana.id).dateChange!.newStart);
+    expect(() => answer(s, ana, false, days(1, start))).toThrow(/started/i);
+    expect(s.refunds.find((r) => r.bookingId === ana.id)!.status).toBe("requested");
+  });
+
+  it("is false once the change was answered, or when there is none", () => {
+    let s = fresh();
+    const ana = anaOn(s, "pk_siargao");
+    expect(canAnswerDateChange(ana, NOW)).toBe(false);
+    s = move(s, "pk_siargao", 30);
+    s = answer(s, ana, true);
+    expect(canAnswerDateChange(bookingOf(s, ana.id), NOW)).toBe(false);
+  });
+});
+
+describe("an unanswered date change lapses when the new dates start", () => {
+  const LAPSED_TRAVELER = "Date change closed";
+  const LAPSED_ORGANIZER = "No answer to the new dates";
+
+  it("reconcile closes it as lapsed from the start day, with a log entry and one notice each", () => {
+    let s = fresh();
+    const ana = anaOn(s, "pk_siargao");
+    s = move(s, "pk_siargao", 30);
+    const start = startOfDay(bookingOf(s, ana.id).dateChange!.newStart);
+
+    const before = reconcile(s, new Date(start.getTime() - 1));
+    expect(bookingOf(before, ana.id).dateChange?.status).toBe("open");
+
+    const r = reconcile(s, start);
+    const b = bookingOf(r, ana.id);
+    expect(b.status).toBe("confirmed");
+    expect(b.dateChange?.status).toBe("lapsed");
+    expect(b.timeline.filter((e) => e.kind === "dates_lapsed")).toEqual([
+      { kind: "dates_lapsed", actor: "system", at: start.toISOString(), note: `${b.dateChange!.newStart} to ${b.dateChange!.newEnd}` },
+    ]);
+    const org = pkgOf(s, "pk_siargao").organizerId;
+    const lapseNotices = (st: DbState) => [
+      ...st.notifications.filter((n) => n.userId === "u_ana" && n.title === LAPSED_TRAVELER),
+      ...st.notifications.filter((n) => n.userId === org && n.title === LAPSED_ORGANIZER && n.body.includes(b.travelerNames[0])),
+    ];
+    expect(lapseNotices(r)).toHaveLength(2);
+
+    const again = reconcile(r, days(1, start));
+    expect(lapseNotices(again)).toHaveLength(2);
+    expect(bookingOf(again, ana.id).timeline.filter((e) => e.kind === "dates_lapsed")).toHaveLength(1);
+  });
+
+  it("stops asking for an answer: no respond_dates, and payments are no longer paused", () => {
+    let s = fresh();
+    const ana = anaOn(s, "pk_siargao");
+    s = move(s, "pk_siargao", 30);
+    const start = startOfDay(bookingOf(s, ana.id).dateChange!.newStart);
+    const atStart = { ...s, demoOffsetMs: start.getTime() - Date.now() };
+    expect(bookingView(s, ana.id)!.nextAction.kind).toBe("respond_dates");
+
+    // Even before reconcile runs, the view no longer asks for an answer.
+    expect(bookingView(atStart, ana.id)!.nextAction.kind).not.toBe("respond_dates");
+
+    const r = reconcile(s, start);
+    const v = bookingView({ ...r, demoOffsetMs: start.getTime() - Date.now() }, ana.id)!;
+    expect(v.dateChange?.status).toBe("lapsed");
+    expect(v.nextAction.kind).not.toBe("respond_dates");
+    expect(v.nextRequired).not.toBeNull();
+  });
+
+  it("a hold that runs out at the start day expires, and the change lapses quietly", () => {
+    let s = fresh();
+    const pending = anaOn(s, "pk_sagada");
+    s = move(s, "pk_sagada", 30);
+    const start = startOfDay(bookingOf(s, pending.id).dateChange!.newStart);
+    const r = reconcile(s, start);
+    const b = bookingOf(r, pending.id);
+    expect(b.status).toBe("expired");
+    expect(b.dateChange?.status).toBe("lapsed");
+    expect(b.timeline.some((e) => e.kind === "dates_lapsed")).toBe(false);
+    // Only Ana's notices: other, still-active bookings on the trip do get theirs.
+    expect(r.notifications.some((n) => n.userId === "u_ana" && n.title === LAPSED_TRAVELER)).toBe(false);
+    expect(r.notifications.some((n) => n.title === LAPSED_ORGANIZER && n.body.includes(b.travelerNames[0]))).toBe(false);
+  });
+
+  it("saved data with a lapsed change loads", () => {
+    let s = move(fresh(), "pk_siargao", 30);
+    const ana = anaOn(s, "pk_siargao");
+    s = reconcile(s, startOfDay(bookingOf(s, ana.id).dateChange!.newStart));
+    const loaded = parseSaved(JSON.stringify(s));
+    expect(loaded && bookingOf(loaded, ana.id).dateChange?.status).toBe("lapsed");
   });
 });
 

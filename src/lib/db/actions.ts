@@ -20,6 +20,7 @@ import {
   verifiedPaid,
   canOrganizerCancelOverdue,
   canReschedule,
+  canAnswerDateChange,
   holdPaused,
   manilaDate,
   missingForPublish,
@@ -128,6 +129,33 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
         notify(s, b.travelerId, "Request expired", `${pkg.content.name}: ${why}`, `/bookings/${b.id}`, now);
         notify(s, pkg.organizerId, "Hold expired", `${pkg.content.name}: slots released.`, `/organizer/requests`, now);
         changed = true;
+      }
+    }
+
+    // New dates nobody answered close on the new start day (the moment the pauses end and answering stops).
+    const dc = b.dateChange;
+    if (dc?.status === "open" && !canAnswerDateChange(b, now)) {
+      dc.status = "lapsed";
+      changed = true;
+      // Only a booking still on the trip needs telling; an expired or cancelled one already was.
+      if (b.status === "pending" || b.status === "awaiting_payment" || b.status === "confirmed") {
+        log(b, "dates_lapsed", "system", now, `${dc.newStart} to ${dc.newEnd}`);
+        notify(
+          s,
+          b.travelerId,
+          "Date change closed",
+          `${pkg.content.name}: the new dates have started without an answer, so your booking stays on them.`,
+          `/bookings/${b.id}`,
+          now,
+        );
+        notify(
+          s,
+          pkg.organizerId,
+          "No answer to the new dates",
+          `${b.travelerNames[0]} did not answer the new dates for ${pkg.content.name}. The booking stays on the new dates.`,
+          "/organizer/requests",
+          now,
+        );
       }
     }
 
@@ -738,8 +766,10 @@ export function respondToDateChange(
   const pkg = packageOf(s, b.packageId);
   if (b.travelerId !== input.travelerId) throw new RuleError("This is not your booking.");
   const dc = b.dateChange;
-  if (!dc || dc.status !== "open") throw new RuleError("There is no date change waiting for your answer.");
+  // A lapsed change (reconcile closed it on the start day) gets the "started" message below, not this one.
+  if (!dc || (dc.status !== "open" && dc.status !== "lapsed")) throw new RuleError("There is no date change waiting for your answer.");
   if (b.status !== "pending" && b.status !== "awaiting_payment" && b.status !== "confirmed") throw new RuleError("This booking is no longer active.");
+  if (!canAnswerDateChange(b, now)) throw new RuleError("The new trip dates have already started, so this date change can no longer be answered.");
   dc.respondedAt = iso(now);
   const lead = b.travelerNames[0];
 

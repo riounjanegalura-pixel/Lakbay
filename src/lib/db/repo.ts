@@ -24,6 +24,7 @@ export {
   MIN_ALERT_DAYS,
   minimumStatus,
   canReschedule,
+  canAnswerDateChange,
   daysUntil,
   slotsLeft,
   bookingTotal,

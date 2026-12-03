@@ -144,6 +144,7 @@ export type TimelineKind =
   | "dates_changed"
   | "dates_accepted"
   | "dates_declined"
+  | "dates_lapsed"
   | "swap_requested"
   | "swap_approved"
   | "swap_declined";
@@ -230,7 +231,8 @@ export interface DateChange {
   newStart: string;
   newEnd: string;
   offeredAt: string;
-  status: "open" | "accepted" | "declined";
+  /** "lapsed": nobody answered before the new start day, so the change closed and the booking stays on the new dates. */
+  status: "open" | "accepted" | "declined" | "lapsed";
   respondedAt?: string;
   /** Set when the organizer rescheduled (for example after a typhoon). Absent for an admin-approved edit. */
   reason?: string;

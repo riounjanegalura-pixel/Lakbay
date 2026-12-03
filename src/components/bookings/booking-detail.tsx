@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   bookingTerms,
   bookingView,
+  canAnswerDateChange,
   currentUser,
   nowOf,
   seatReleaseRefusal,
@@ -234,7 +235,7 @@ export function BookingDetail({ id }: { id: string }) {
             </p>
           </Notice>
         ) : null}
-        <DateAnswer v={v} userId={user.id} />
+        <DateAnswer v={v} userId={user.id} now={nowOf(db)} />
         {dateChangeOpen(v) && v.nextAction.kind === "respond_dates" ? null : <NextActionCard v={v} review={review} />}
         {b.status === "awaiting_payment" || b.status === "confirmed" ? <TripChecklist v={v} userId={user.id} /> : null}
         <YourReports rows={travelerReports(db, b.id)} />
@@ -375,7 +376,7 @@ function BookingHeader({ v }: { v: BookingView }) {
  * or cancels with a full refund through a confirm sheet. After answering, a result notice takes
  * focus because the banner and its buttons are gone.
  */
-function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
+function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: Date }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ kind: "accepted" | "declined"; paid: number; refund: boolean } | null>(null);
@@ -427,6 +428,15 @@ function DateAnswer({ v, userId }: { v: BookingView; userId: string }) {
       setError(errorText(err));
     }
   };
+
+  // From the new start day the change can no longer be answered: show why instead of the buttons.
+  if (!canAnswerDateChange(b, now)) {
+    return (
+      <Notice tone="warn" icon="calendar" title="The new dates have started">
+        This trip now runs {formatDateRange(dc.newStart, dc.newEnd)}. It is too late to accept or decline the change here. Message {org} about your booking.
+      </Notice>
+    );
+  }
 
   const waitingReceipt = v.payments.some((p) => p.status === "submitted");
   const joiners = b.seats > 1 ? ` for all ${b.seats} joiners` : "";

@@ -12,6 +12,7 @@ import {
   verifiedPaid,
   canOrganizerCancelOverdue,
   dateChangeRefundable,
+  canAnswerDateChange,
 } from "./rules";
 import type { Booking, DateChange, DbState, Organizer, Package, Payment, Refund, RefundStatus, Review, User } from "./types";
 
@@ -158,7 +159,8 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
   const paid = verifiedPaid(payments, booking.id);
   const overdue = isOverdue(booking, payments, now);
   const hasOpenRefund = refunds.some((r) => r.status === "requested" || r.status === "approved");
-  const dateOpen = booking.dateChange?.status === "open" && (booking.status === "pending" || booking.status === "awaiting_payment" || booking.status === "confirmed");
+  // Answerable only until the new start day, even before reconcile marks the change lapsed.
+  const dateOpen = canAnswerDateChange(booking, now) && (booking.status === "pending" || booking.status === "awaiting_payment" || booking.status === "confirmed");
   const nextRequired = hasOpenRefund || dateOpen ? null : nextRequiredPayment(booking, payments);
   const reviewed = s.reviews.some((r) => r.bookingId === booking.id);
   // Cancelled by the traveler with money paid and no refund: given up outright, or after a date change.

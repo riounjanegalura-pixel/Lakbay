@@ -22,6 +22,7 @@ export const EVENT: Record<TimelineKind, { title: string; icon: IconName; tone: 
   dates_changed: { title: "Trip dates changed", icon: "calendar", tone: "warn" },
   dates_accepted: { title: "New dates accepted", icon: "check", tone: "ok" },
   dates_declined: { title: "New dates declined", icon: "ban", tone: "neutral" },
+  dates_lapsed: { title: "Date change closed without an answer", icon: "hourglass", tone: "neutral" },
   swap_requested: { title: "Joiner change requested", icon: "users", tone: "info" },
   swap_approved: { title: "Joiner changed", icon: "check", tone: "ok" },
   swap_declined: { title: "Joiner change declined", icon: "x", tone: "danger" },
@@ -39,7 +40,7 @@ const REASON_PREFIX: Partial<Record<TimelineKind, string>> = {
 /** An event's note as people read it: reasons prefixed, stored "YYYY-MM-DD to YYYY-MM-DD" dates written out. */
 export function eventNote(e: TimelineEvent): string | null {
   if (!e.note) return null;
-  if (e.kind === "dates_changed" || e.kind === "dates_accepted") {
+  if (e.kind === "dates_changed" || e.kind === "dates_accepted" || e.kind === "dates_lapsed") {
     const text = e.note.replace(/\d{4}-\d{2}-\d{2}/g, (d) => formatDate(d));
     return e.kind === "dates_changed" ? `Start date ${text.replace(" to ", " moved to ")}` : `New dates: ${text}`;
   }

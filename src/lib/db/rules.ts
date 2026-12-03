@@ -134,6 +134,14 @@ export function isOverdue(booking: Booking, payments: Payment[], now: Date): boo
  * The pause ends on the new start day: a traveler who never answers does not hold a slot forever.
  */
 export function holdPaused(booking: Booking, now: Date): boolean {
+  return canAnswerDateChange(booking, now);
+}
+
+/**
+ * New trip dates can be answered (accepted or declined) only before the new start day in Manila,
+ * the same moment the hold and overdue pauses end. After that the change can no longer be answered.
+ */
+export function canAnswerDateChange(booking: Booking, now: Date): boolean {
   const dc = booking.dateChange;
   return dc?.status === "open" && now.getTime() < startOfDay(dc.newStart).getTime();
 }
