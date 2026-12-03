@@ -268,6 +268,16 @@ describe("refund eligibility by package terms", () => {
     expect(refundEligibility(c, at(20)).kind).toBe("closed");
   });
 
+  it("closes on departure day even with a 0-day window, with the day before as the deadline", () => {
+    const c = { ...base, refundable: true, refundDaysBefore: 0 };
+    const dayBefore = new Date(`${base.startDate}T00:00:00Z`);
+    dayBefore.setUTCDate(dayBefore.getUTCDate() - 1);
+    const last = dayBefore.toISOString().slice(0, 10);
+    expect(refundEligibility(c, at(0.001))).toEqual({ kind: "eligible", deadline: last });
+    expect(refundEligibility(c, at(0))).toEqual({ kind: "closed", deadline: last });
+    expect(refundEligibility(c, new Date(`${base.startDate}T08:00:00+08:00`))).toEqual({ kind: "closed", deadline: last });
+  });
+
   it("is eligible any time when no window is set (older packages)", () => {
     const legacy = { ...base };
     delete legacy.refundable;

@@ -55,6 +55,16 @@ export function tripDays(start: string, end: string): number {
   return Math.round(ms / 86_400_000) + 1;
 }
 
+/**
+ * A refund window of `days` days, as a phrase ("up to 14 days before departure").
+ * Refunds always close on the start day, so a 0-day window ends the day before departure.
+ * `from` names the date the window counts from (after a move: "the original departure date").
+ */
+export function formatRefundWindow(days: number, from = "departure"): string {
+  if (days <= 0) return `until the day before ${from}`;
+  return `up to ${days} ${days === 1 ? "day" : "days"} before ${from}`;
+}
+
 /** "in 5h 12m" / "in 2d" style countdown; negative → "expired". */
 export function formatCountdown(toIso: string, now: Date): string {
   const ms = new Date(toIso).getTime() - now.getTime();

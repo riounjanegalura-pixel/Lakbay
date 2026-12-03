@@ -192,7 +192,8 @@ export function refundEligibility(c: PackageContent, now: Date): RefundEligibili
       return { kind: "closed", deadline: daysBefore(c.startDate, 1) };
     return { kind: "eligible", deadline: null };
   }
-  const deadline = daysBefore(c.startDate, days);
+  // Refunds always close on the start day, so a 0-day window ends the day before, like no window.
+  const deadline = daysBefore(c.startDate, Math.max(days, 1));
   return now.getTime() <= endOfDay(deadline).getTime() ? { kind: "eligible", deadline } : { kind: "closed", deadline };
 }
 

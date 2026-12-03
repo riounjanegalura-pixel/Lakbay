@@ -642,6 +642,52 @@ export function duplicatePackage(state: DbState, input: { packageId: string; org
   return { state: s, packageId: copy.id };
 }
 
+/**
+ * The booking ended for a reason the traveler did not choose: everything verified as paid goes back.
+ * Reuses the open refund (answering a request, topping up a partial approval) so there is never a second one,
+ * and leaves out what was already recorded so the total never exceeds what was paid. Returns what is owed.
+ */
+function approveFullRefund(s: DbState, b: Booking, input: { reason: string; decisionNote: string }, now: Date): number {
+  const paid = verifiedPaid(s.payments, b.id);
+  const recorded = s.refunds
+    .filter((r) => r.bookingId === b.id && r.status === "recorded")
+    .reduce((n, r) => n + r.amount, 0);
+  const owed = Math.max(0, paid - recorded);
+  const open = s.refunds.find((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved"));
+  if (open) {
+    if (owed <= 0) {
+      // Nothing left to send back: an open refund would only pay out twice.
+      open.status = "rejected";
+      open.decisionNote = "Everything paid was already refunded.";
+      open.decidedAt = iso(now);
+      log(b, "refund_rejected", "organizer", now, open.decisionNote);
+      return 0;
+    }
+    if (open.status === "requested" || open.amount !== owed) {
+      const wasRequested = open.status === "requested";
+      open.amount = owed;
+      open.status = "approved";
+      open.decisionNote = input.decisionNote;
+      open.decidedAt = iso(now);
+      log(b, "refund_approved", "organizer", now, wasRequested ? "Full refund of verified payments." : "Raised to a full refund of verified payments.");
+    }
+  } else if (owed > 0) {
+    s.refunds.push({
+      id: nextId(s, "rf"),
+      bookingId: b.id,
+      amount: owed,
+      reason: input.reason,
+      origin: "organizer",
+      status: "approved",
+      decisionNote: input.decisionNote,
+      requestedAt: iso(now),
+      decidedAt: iso(now),
+    });
+    log(b, "refund_approved", "organizer", now, "Full refund of verified payments.");
+  }
+  return owed;
+}
+
 export function cancelDeparture(state: DbState, input: { packageId: string; organizerId: string; reason: string }, now = nowOf(state)): DbState {
   const s = clone(state);
   const pkg = ownPackage(s, input.packageId, input.organizerId);
@@ -659,41 +705,18 @@ export function cancelDeparture(state: DbState, input: { packageId: string; orga
       p.rejectReason = "The departure was cancelled.";
       p.decidedAt = iso(now);
     }
-    const paid = verifiedPaid(s.payments, b.id);
     b.status = "cancelled";
     b.holdExpiresAt = null;
     b.holdReason = null;
     b.reason = reason;
     b.cancelKind = "departure";
     log(b, "cancelled", "organizer", now, reason);
-    const openRefund = s.refunds.find((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved"));
-    if (openRefund) {
-      // The traveler already asked for a refund: answer that request instead of opening a second one.
-      if (openRefund.status === "requested") {
-        openRefund.status = "approved";
-        openRefund.decisionNote = reason;
-        openRefund.decidedAt = iso(now);
-        log(b, "refund_approved", "organizer", now, "Approved because the departure was cancelled.");
-      }
-    } else if (paid > 0) {
-      s.refunds.push({
-        id: nextId(s, "rf"),
-        bookingId: b.id,
-        amount: paid,
-        reason: "Departure cancelled by the organizer",
-        origin: "organizer",
-        status: "approved",
-        decisionNote: reason,
-        requestedAt: iso(now),
-        decidedAt: iso(now),
-      });
-      log(b, "refund_approved", "organizer", now, "Full refund of verified payments.");
-    }
+    const owed = approveFullRefund(s, b, { reason: "Departure cancelled by the organizer", decisionNote: reason }, now);
     notify(
       s,
       b.travelerId,
       "Departure cancelled",
-      `${pkg.content.name} was cancelled: ${reason}${paid > 0 ? " Your payments will be refunded." : ""}`,
+      `${pkg.content.name} was cancelled: ${reason}${owed > 0 ? " Your payments will be refunded." : ""}`,
       `/bookings/${b.id}`,
       now,
     );
@@ -753,33 +776,14 @@ export function respondToDateChange(
   // Paid and not refunded: the seats are still paid for, so they are not put back on sale.
   if (paid > 0 && !refunding) b.seatsKept = true;
   log(b, "dates_declined", "traveler", now, reason);
-  const open = s.refunds.find((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved"));
-  if (open) {
-    if (open.status === "requested") {
-      open.status = "approved";
-      open.decisionNote = reason;
-      open.decidedAt = iso(now);
-    }
-  } else if (refunding) {
-    s.refunds.push({
-      id: nextId(s, "rf"),
-      bookingId: b.id,
-      amount: paid,
-      reason: "Traveler cancelled after the trip dates changed",
-      origin: "organizer",
-      status: "approved",
-      decisionNote: reason,
-      requestedAt: iso(now),
-      decidedAt: iso(now),
-    });
-    log(b, "refund_approved", "organizer", now, "Full refund of verified payments.");
-  }
+  // Within the booking's terms (or with a refund already open) everything paid comes back; otherwise nothing does.
+  const owed = refunding ? approveFullRefund(s, b, { reason: "Traveler cancelled after the trip dates changed", decisionNote: reason }, now) : 0;
   notify(
     s,
     pkg.organizerId,
     "Joiner cancelled after the date change",
-    `${lead} cancelled ${pkg.content.name}.${b.seatsKept ? ` No refund is due under the booking's terms, so ${b.seats === 1 ? "the seat stays" : "the seats stay"} empty and cannot be booked again. The trip goes ahead.` : ` The slots are open again.${refunding ? " A full refund is approved. Send it, then record it." : ""}`}`,
-    refunding ? "/organizer/refunds" : `/organizer/departures/${pkg.id}`,
+    `${lead} cancelled ${pkg.content.name}.${b.seatsKept ? ` No refund is due under the booking's terms, so ${b.seats === 1 ? "the seat stays" : "the seats stay"} empty and cannot be booked again. The trip goes ahead.` : ` The slots are open again.${owed > 0 ? " A full refund is approved. Send it, then record it." : ""}`}`,
+    owed > 0 ? "/organizer/refunds" : `/organizer/departures/${pkg.id}`,
     now,
   );
   refreshPayment(s, b);

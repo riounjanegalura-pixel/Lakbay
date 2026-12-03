@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { RuleError, bookingTerms, currentUser, nowOf, bookingRefundEligibility, repo, seatReleaseRefusal, useDb, type BookingView } from "@/lib/db/repo";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatRefundWindow } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
@@ -69,7 +69,7 @@ export function CancelView({ id }: { id: string }) {
     const terms = bookingTerms(b, v.trip.c);
     const eligible = bookingRefundEligibility(b, v.trip.c, nowOf(db));
     if (eligible.kind !== "eligible") {
-      const window = terms.refundDaysBefore !== undefined && terms.refundDaysBefore !== null ? ` (${terms.refundDaysBefore} days before ${b.dateChange ? "the original departure date" : "departure"})` : " (until the trip started)";
+      const window = terms.refundDaysBefore !== undefined && terms.refundDaysBefore !== null ? ` (${formatRefundWindow(terms.refundDaysBefore, b.dateChange ? "the original departure date" : "departure")})` : " (until the trip started)";
       const user = currentUser(db);
       const refusal = user ? seatReleaseRefusal(db, { bookingId: b.id, travelerId: user.id }) : "Sign in again to continue.";
       return (

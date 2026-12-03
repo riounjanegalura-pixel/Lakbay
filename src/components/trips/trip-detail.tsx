@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { MAX_SEATS, nowOf, tripView, useDb, type TripView } from "@/lib/db/repo";
-import { formatDate, formatDateRange, formatTime } from "@/lib/format";
+import { formatDate, formatDateRange, formatRefundWindow, formatTime } from "@/lib/format";
 import { SaveToggle } from "./save-trip";
 import { ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -410,7 +410,7 @@ function TripBody({ trip }: { trip: TripView }) {
           Refund policy
         </h2>
         <p className="mt-2 font-semibold">
-          {c.refundable === false ? "Non-refundable once paid" : c.refundDaysBefore !== undefined ? `Refundable up to ${c.refundDaysBefore} days before departure` : "Refundable until departure"}
+          {c.refundable === false ? "Non-refundable once paid" : c.refundDaysBefore !== undefined ? `Refundable ${formatRefundWindow(c.refundDaysBefore)}` : "Refundable until departure"}
         </p>
         <p className="mt-1 max-w-[65ch] text-ink-2">{c.refundPolicy}</p>
       </section>

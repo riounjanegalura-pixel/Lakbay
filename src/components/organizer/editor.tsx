@@ -503,7 +503,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                   )}
                 </Field>
                 {form.refundable ? (
-                  <Field id="f-refundDaysBefore" label="Refund window (days before departure)" hint="A joiner who cancels at least this many days before departure can ask for a refund. Empty means any time before the trip." error={shown("refundDaysBefore")}>
+                  <Field id="f-refundDaysBefore" label="Refund window (days before departure)" hint="A joiner who cancels at least this many days before departure can ask for a refund. 0 means until the day before departure. Empty means any time before the trip." error={shown("refundDaysBefore")}>
                     {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.refundDaysBefore} onChange={(e) => set("refundDaysBefore", e.target.value)} onBlur={blur("refundDaysBefore")} />}
                   </Field>
                 ) : null}

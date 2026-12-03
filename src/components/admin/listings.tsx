@@ -12,7 +12,7 @@ import {
   type Reschedule,
   type RescheduledRow,
 } from "@/lib/db/repo";
-import { formatDate, formatDateRange, formatDateTime, formatPeso, tripDays, formatTime } from "@/lib/format";
+import { formatDate, formatDateRange, formatDateTime, formatPeso, formatRefundWindow, tripDays, formatTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
@@ -359,7 +359,7 @@ function FullSummary({ c }: { c: PackageContent }) {
           </Section>
         </div>
         <Section title="Refund policy">
-          <p className="font-semibold text-ink">{c.refundable === false ? "Non-refundable once paid" : c.refundDaysBefore !== undefined ? `Refundable up to ${c.refundDaysBefore} days before departure` : "Refundable until departure"}</p>
+          <p className="font-semibold text-ink">{c.refundable === false ? "Non-refundable once paid" : c.refundDaysBefore !== undefined ? `Refundable ${formatRefundWindow(c.refundDaysBefore)}` : "Refundable until departure"}</p>
           <p className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{c.refundPolicy || "—"}</p>
         </Section>
       </div>
@@ -502,7 +502,7 @@ function FieldValue({ field, value }: { field: keyof PackageContent; value: Pack
     case "refundable":
       return <span>{value === false ? "Non-refundable once paid" : "Refundable until a cut-off"}</span>;
     case "refundDaysBefore":
-      return value === undefined ? <span>Any time before the trip</span> : <span className="font-mono tabular">{value as number} days before departure</span>;
+      return value === undefined ? <span>Any time before the trip</span> : <span>{formatRefundWindow(value as number)}</span>;
     case "minSlots":
       return value ? <span className="font-mono tabular">{value as number}</span> : <span>No minimum</span>;
     case "startDate":
