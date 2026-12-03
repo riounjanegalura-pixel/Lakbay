@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { reconcile } from "./actions";
 import { migrate, parseSaved } from "./migrate";
 import { createSeed } from "./seed";
+import { createSync, shared, supabaseConfig, type Op } from "./sync";
 import { RuleError, type DbState } from "./types";
 
 const KEY = "tripmate.db.v1";
@@ -14,6 +15,33 @@ let state: DbState | null = null;
 let loaded = false;
 let lastRaw: string | null = null; // the last saved text this tab wrote or read
 const listeners = new Set<() => void>();
+
+const POLL_MS = 3000;
+// Written out in full so Next.js can inline them into the browser bundle.
+const config = supabaseConfig(
+  process.env.NEXT_PUBLIC_SUPABASE_URL,
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+);
+/** Null unless Supabase is set up: the app then stays browser-only. */
+const remote = config
+  ? createSync(config, {
+      get: () => ensure(),
+      set: (next) => {
+        state = next;
+        loaded = true;
+        persist(next);
+        emit();
+      },
+    })
+  : null;
+let poll: ReturnType<typeof setInterval> | null = null;
+
+/** Send a saved change to the other devices. Signing in or out alone is not sent. */
+function share(before: DbState, after: DbState, op: Op) {
+  if (!remote || JSON.stringify(shared(before)) === JSON.stringify(shared(after))) return;
+  remote.queue(op);
+  void remote.run();
+}
 
 function persist(next: DbState) {
   try {
@@ -106,18 +134,25 @@ export function commit<T>(fn: (s: DbState) => { state: DbState; result: T }): T 
     emit();
     throw new RuleError("Saved data could not be used and was reset to the sample data. Try again.");
   }
-  const { state: next, result } = fn(ensure());
+  const before = ensure();
+  const { state: next, result } = fn(before);
   state = next;
   persist(next);
   emit();
+  share(before, next, (s) => fn(s).state);
   return result;
 }
 
 export function resetDb() {
-  state = createSeed();
+  const fresh = createSeed();
+  state = fresh;
   loaded = true;
-  persist(state);
+  persist(fresh);
   emit();
+  if (remote) {
+    remote.queue(() => structuredClone(fresh));
+    void remote.run();
+  }
 }
 
 export function tick() {
@@ -141,11 +176,23 @@ function onStorage(e: StorageEvent) {
 }
 
 function subscribe(l: () => void) {
-  if (listeners.size === 0) window.addEventListener("storage", onStorage);
+  if (listeners.size === 0) {
+    window.addEventListener("storage", onStorage);
+    if (remote) {
+      void remote.run();
+      poll = setInterval(() => {
+        if (typeof document === "undefined" || !document.hidden) void remote.run();
+      }, POLL_MS);
+    }
+  }
   listeners.add(l);
   return () => {
     if (!listeners.delete(l)) return;
-    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
+    if (listeners.size === 0) {
+      window.removeEventListener("storage", onStorage);
+      if (poll) clearInterval(poll);
+      poll = null;
+    }
   };
 }
 
