@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { MAX_SEATS, publishedTrips, useDb, type TripView } from "@/lib/db/repo";
-import { createSeed } from "@/lib/db/seed";
+import { MAX_SEATS, publishedTrips, seedPublishedTrips, useDb, type TripView } from "@/lib/db/repo";
 import { formatDate, formatPeso } from "@/lib/format";
 import { Icon } from "@/components/ui/icon";
 import { splitDestination } from "@/components/trips/trip-meta";
@@ -17,7 +16,7 @@ const monthsOf = (trips: TripView[]) => [...new Set(trips.map((t) => t.c.startDa
  * is identical once the store loads and nothing below it moves. Each is a plain search link.
  */
 let initialPlaces: string[] | null = null;
-const firstPlaces = () => (initialPlaces ??= placesOf(publishedTrips(createSeed())));
+const firstPlaces = () => (initialPlaces ??= placesOf(seedPublishedTrips()));
 
 /** "Budget per joiner" sets the price ceiling (/trips reads `max`). */
 const BUDGETS = [5000, 10000, 15000, 20000];

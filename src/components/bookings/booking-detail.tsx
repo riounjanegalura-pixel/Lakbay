@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   bookingTerms,
   bookingView,
-  canAnswerDateChange,
   currentUser,
   nowOf,
   seatReleaseRefusal,
@@ -34,7 +33,7 @@ import { splitDestination } from "@/components/trips/trip-meta";
 import { SignInGate } from "@/components/account/session";
 import { ReportAction } from "@/components/reports/report-dialog";
 import { ReviewQuote } from "@/components/ui/rating";
-import { BookingProgress, dateChangeOpen, gaveUpSeat, journeyOf } from "./booking-progress";
+import { BookingProgress, dateChangeLapsed, dateChangeOpen, gaveUpSeat, journeyOf } from "./booking-progress";
 import { REFUND_STATUS, RefundChip } from "./refund-chip";
 import { TripChecklist } from "./trip-checklist";
 import { SwapJoiner } from "./swap-joiner";
@@ -188,20 +187,21 @@ export function BookingDetail({ id }: { id: string }) {
   }
 
   const { booking: b } = v;
+  const now = nowOf(db);
   const openRefund = v.refunds.find((r) => r.status === "requested" || r.status === "approved");
   const lastRefund = v.refunds[v.refunds.length - 1];
   const refundable = b.status === "confirmed" && v.paid > 0;
   const inGroup = b.status === "confirmed" || b.status === "completed";
   const review = v.reviewed ? reviewOf(db, b.id) : null;
   // No refund is possible (non-refundable, or the window closed): the cancel page offers giving up the seat instead.
-  const noRefund = refundable && !openRefund && bookingRefundEligibility(b, v.trip.c, nowOf(db)).kind !== "eligible";
+  const noRefund = refundable && !openRefund && bookingRefundEligibility(b, v.trip.c, now).kind !== "eligible";
   const canRelease = noRefund && seatReleaseRefusal(db, { bookingId: b.id, travelerId: user.id }) === null;
 
   return (
     <>
       <BackLink />
       <BookingHeader v={v} />
-      <BookingProgress journey={journeyOf(v)} className="mt-4" />
+      <BookingProgress journey={journeyOf(v, now)} className="mt-4" />
 
       <div className="mt-4 space-y-4">
         {v.overdue ? (
@@ -227,7 +227,7 @@ export function BookingDetail({ id }: { id: string }) {
             </p>
           </Notice>
         ) : null}
-        {b.dateChange?.reason && !dateChangeOpen(v) && ["pending", "awaiting_payment", "confirmed"].includes(b.status) ? (
+        {b.dateChange?.reason && !dateChangeOpen(v, now) && ["pending", "awaiting_payment", "confirmed"].includes(b.status) ? (
           <Notice tone="info" icon="calendar" title={`${v.trip.organizer.brand} rescheduled this trip`}>
             <p>Reason: {b.dateChange.reason}</p>
             <p>
@@ -235,8 +235,8 @@ export function BookingDetail({ id }: { id: string }) {
             </p>
           </Notice>
         ) : null}
-        <DateAnswer v={v} userId={user.id} now={nowOf(db)} />
-        {dateChangeOpen(v) && v.nextAction.kind === "respond_dates" ? null : <NextActionCard v={v} review={review} />}
+        <DateAnswer v={v} userId={user.id} now={now} />
+        {dateChangeOpen(v, now) && v.nextAction.kind === "respond_dates" ? null : <NextActionCard v={v} review={review} />}
         {b.status === "awaiting_payment" || b.status === "confirmed" ? <TripChecklist v={v} userId={user.id} /> : null}
         <YourReports rows={travelerReports(db, b.id)} />
       </div>
@@ -289,7 +289,7 @@ export function BookingDetail({ id }: { id: string }) {
                     hint={`Nothing is paid yet, so it cancels right away${b.seats > 1 ? `, for all ${b.seats} joiners` : ""}`}
                   />
                 ) : null}
-                {refundable && !dateChangeOpen(v) ? (
+                {refundable && !dateChangeOpen(v, now) ? (
                   <ManageLink
                     href={`/bookings/${b.id}/cancel`}
                     icon={noRefund ? "ban" : "refund"}
@@ -392,27 +392,55 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
   const b = v.booking;
   const dc = v.dateChange;
   const org = v.trip.organizer.brand;
-  const open = dateChangeOpen(v) && dc;
+  const open = dateChangeOpen(v, now) && dc;
+  // What a decline approves: everything verified as paid, less refunds already recorded as sent.
+  const recorded = v.refunds.filter((r) => r.status === "recorded").reduce((n, r) => n + r.amount, 0);
+  const refundDue = Math.max(0, v.paid - recorded);
+  // A refused answer (for example a late click after the change closed) keeps its message, open or not.
+  const errorNotice = error ? (
+    <div ref={errorRef} tabIndex={-1} role="alert" className="focus:outline-none">
+      <Notice tone="danger" icon="alert" title="Your answer wasn't saved">
+        {error}
+      </Notice>
+    </div>
+  ) : null;
 
   if (!open) {
-    if (!done) return null;
-    return (
-      <div ref={doneRef} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
-        {done.kind === "accepted" ? (
-          <Notice tone="ok" icon="check" title="You accepted the new dates">
-            Your booking stays as it is, now for {formatDateRange(v.trip.c.startDate, v.trip.c.endDate)}. {org} has been told.
+    if (done) {
+      // After the commit the view holds the refund the decline approved, at its real amount.
+      const approved = v.refunds.find((r) => r.status === "approved");
+      return (
+        <div ref={doneRef} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
+          {done.kind === "accepted" ? (
+            <Notice tone="ok" icon="check" title="You accepted the new dates">
+              Your booking stays as it is, now for {formatDateRange(v.trip.c.startDate, v.trip.c.endDate)}. {org} has been told.
+            </Notice>
+          ) : (
+            <Notice tone="ok" icon="check" title="Booking cancelled">
+              {done.paid <= 0
+                ? "Nothing was paid, so there is nothing to refund."
+                : done.refund
+                  ? approved
+                    ? `A full refund of ${formatPeso(approved.amount)} is approved. ${org} sends it to you, then records it here.`
+                    : "Everything you paid was already refunded, so there is nothing more to send back."
+                  : `The ${formatPeso(done.paid)} you paid is not refunded under your booking's terms. Your seats stay empty and the trip goes ahead without you.`}
+            </Notice>
+          )}
+        </div>
+      );
+    }
+    // The new dates started without an answer: say so, with no buttons. The booking stays on the new dates.
+    if (dc && dateChangeLapsed(v, now))
+      return (
+        <div className="space-y-3">
+          <Notice tone="info" icon="calendar" title="This date change closed">
+            The new dates have started. This change closed without an answer, so your booking stays on {formatDateRange(dc.newStart, dc.newEnd)}. Message{" "}
+            {org} about your booking.
           </Notice>
-        ) : (
-          <Notice tone="ok" icon="check" title="Booking cancelled">
-            {done.paid <= 0
-              ? "Nothing was paid, so there is nothing to refund."
-              : done.refund
-                ? `A full refund of ${formatPeso(done.paid)} is approved. ${org} sends it to you, then records it here.`
-                : `The ${formatPeso(done.paid)} you paid is not refunded under your booking's terms. Your seats stay empty and the trip goes ahead without you.`}
-          </Notice>
-        )}
-      </div>
-    );
+          {errorNotice}
+        </div>
+      );
+    return errorNotice;
   }
 
   const answer = (accept: boolean) => {
@@ -428,15 +456,6 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
       setError(errorText(err));
     }
   };
-
-  // From the new start day the change can no longer be answered: show why instead of the buttons.
-  if (!canAnswerDateChange(b, now)) {
-    return (
-      <Notice tone="warn" icon="calendar" title="The new dates have started">
-        This trip now runs {formatDateRange(dc.newStart, dc.newEnd)}. It is too late to accept or decline the change here. Message {org} about your booking.
-      </Notice>
-    );
-  }
 
   const waitingReceipt = v.payments.some((p) => p.status === "submitted");
   const joiners = b.seats > 1 ? ` for all ${b.seats} joiners` : "";
@@ -478,13 +497,7 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
             </div>
           </dl>
           <p className="mt-3 text-sm text-ink-3">Payments{refunding ? " and refund requests" : ""} pause until you answer.</p>
-          {error ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="mt-4 focus:outline-none">
-              <Notice tone="danger" icon="alert" title="Your answer wasn't saved">
-                {error}
-              </Notice>
-            </div>
-          ) : null}
+          {errorNotice ? <div className="mt-4">{errorNotice}</div> : null}
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <Button variant="primary" onClick={() => answer(true)}>
               <Icon name="check" size={18} />
@@ -508,11 +521,13 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
             <p className="font-semibold">
               The <Money amount={v.paid} /> you paid will not come back. Your booking&apos;s terms give no refund, so {org} keeps it.
             </p>
-          ) : v.paid > 0 ? (
+          ) : refundDue > 0 ? (
             <p>
-              A full refund of <Money amount={v.paid} className="font-semibold" /> is approved at once: everything {org} has verified as paid. {org} sends it to
-              you by GCash or bank transfer, then records it here.
+              A full refund of <Money amount={refundDue} className="font-semibold" /> is approved at once: everything {org} has verified as paid
+              {refundDue < v.paid ? ", less refunds already sent" : ""}. {org} sends it to you by GCash or bank transfer, then records it here.
             </p>
+          ) : v.paid > 0 ? (
+            <p>Everything you paid was already refunded, so there is nothing more to send back.</p>
           ) : (
             <p>Nothing has been paid yet, so there is nothing to refund.</p>
           )}

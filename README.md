@@ -98,12 +98,29 @@ PRODUCT.md, DESIGN.md product facts and the design system (tokens, rules, contra
   cancel with a full refund of what they paid. Until they answer, payments, refund requests and 24-hour holds
   pause, and no overdue notice goes out. For holds and the overdue balance the pause ends on the new start date:
   an unanswered hold can then expire and an unpaid balance can turn overdue. Accepting resets the booking's
-  balance due date (never to a past day). Other edits to a published trip's dates (through the package editor)
-  still wait for admin approval, and are refused once the trip has started. Admins see every move under
-  **Rescheduled departures** on Listings (read-only).
+  balance due date (never to a past day). New dates can be answered only before the new start day (Manila). If
+  nobody answers by then, the change closes as **lapsed** and the booking stays on the new dates; when the booking
+  is still active, the traveler and the organizer are both notified. Other edits to a published trip's dates
+  (through the package editor) still wait for admin approval, and are refused once the trip has started. Admins
+  see every move under **Rescheduled departures** on Listings (read-only).
 - **Refund terms.** Whether a trip is refundable, and its refund window, are copied onto each booking when it is
   made; later package edits never change them. The window counts back from the trip's current start date, so a
   reschedule moves it with the trip. With no window set, refund requests stay open until the trip starts.
+  Refunds always close at 00:00 (Manila) on the start day: a window of N days stays open until the end of the day
+  N days before departure, and a 0-day window, or none, until the day before departure. Screens word it with one
+  helper (`formatRefundWindow` in `src/lib/format.ts`).
+- **Full refunds when the trip is taken away.** When the organizer cancels a departure, everything verified as paid
+  and not yet refunded (verified payments minus refunds already recorded) is approved for refund. The same happens
+  when a traveler declines new dates and the booking's terms still give a refund, or a refund is already open. An open refund request, or a
+  smaller approved refund, is raised to that amount instead of a second refund being opened, so the total never
+  goes above what was paid. If nothing is left to refund, the open refund is rejected.
+- **Refund amounts.** An organizer approving a refund can change the amount, but only to a whole number of pesos,
+  from 1 up to what is left (verified payments minus refunds already approved or recorded).
+- **Overdue balance.** After the 3-day grace, the organizer can cancel a booking whose balance is overdue. If money
+  was paid and no refund is open, a refund for the amount not yet refunded opens as **requested**, not approved:
+  the organizer still decides it (approve, change the amount, or reject). A refund already open is left as it is.
+- **Reports.** A report about a booking can be filed only by its traveler or its organizer, and if it also names a
+  trip, the booking must belong to that trip.
 - **Giving up a seat.** When a paid booking has no refund (non-refundable, or the window closed), the traveler can
   choose **Give up my seat** on the cancel page. The slots are freed, the organizer is notified, and no refund is
   promised: the money paid stays with the organizer.
@@ -118,8 +135,9 @@ PRODUCT.md, DESIGN.md product facts and the design system (tokens, rules, contra
 ## Saved data and tests
 
 - **Saved-data upgrade.** The data layer is at `DB_VERSION` 3. Data saved by the previous version is upgraded in
-  place and keeps your trips and bookings (`src/lib/db/migrate.ts`); only data it cannot read is replaced by fresh
-  sample data.
+  place and keeps your trips and bookings (`src/lib/db/migrate.ts`); only data it cannot read or use is replaced by
+  fresh sample data. Before that happens, the unusable text is copied to the `localStorage` key `lakbay.db.backup`
+  (one copy: a later backup replaces it). The data itself stays under `tripmate.db.v1`.
 - **End-to-end tests.** `npm run test:e2e` runs Playwright against the app in a real browser. It is local only:
   it never runs in CI or in `npm test`. CI (`.github/workflows/ci.yml`) runs typecheck, lint, test and build.
 

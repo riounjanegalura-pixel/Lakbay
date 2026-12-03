@@ -5,6 +5,8 @@
  * Writes: `repo.*`. Swap this file for a real API later; nothing else changes.
  */
 import * as actions from "./actions";
+import { createSeed } from "./seed";
+import { publishedTrips, type TripView } from "./selectors";
 import { commit, resetDb, tick, useDb } from "./store";
 import type { DbState, EmergencyContact, PackageContent, PaymentMethod, PaymentPlan } from "./types";
 
@@ -31,6 +33,15 @@ export {
   bookingDown,
   bookingBalance,
 } from "./rules";
+
+/**
+ * The trips on sale in the sample data the store starts from, read without touching the store.
+ * For first-render placeholders (server HTML and the first client render, when `useDb()` is
+ * still null), so the row matches what the store shows once it loads on a first visit.
+ */
+export function seedPublishedTrips(): TripView[] {
+  return publishedTrips(createSeed());
+}
 
 const wrap =
   <A extends unknown[]>(fn: (s: DbState, ...a: A) => DbState) =>

@@ -195,7 +195,7 @@ export function refundEligibility(c: PackageContent, now: Date): RefundEligibili
   if (c.refundable === false) return { kind: "non_refundable" };
   const days = c.refundDaysBefore;
   if (days === undefined || days === null || !c.startDate) {
-    // No window: open until the trip starts.
+    // No window: open until the day before departure (refunds close at 00:00 Manila on the start day).
     if (c.startDate && now.getTime() >= startOfDay(c.startDate).getTime())
       return { kind: "closed", deadline: daysBefore(c.startDate, 1) };
     return { kind: "eligible", deadline: null };

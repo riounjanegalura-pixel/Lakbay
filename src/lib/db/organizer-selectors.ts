@@ -64,6 +64,15 @@ export interface RefundRow {
   traveler: User;
   /** Verified money currently held for this booking. */
   paid: number;
+  /** The most this refund can be: paid less the booking's other approved and recorded refunds (the cap approveRefund enforces). */
+  left: number;
+}
+
+function leftToRefund(s: DbState, refund: Refund, paid: number): number {
+  const committed = s.refunds
+    .filter((x) => x.bookingId === refund.bookingId && x.id !== refund.id && (x.status === "approved" || x.status === "recorded"))
+    .reduce((n, x) => n + x.amount, 0);
+  return Math.max(0, paid - committed);
 }
 
 /** `open` = needs the organizer (requested, or approved and not yet recorded). `closed` = rejected or recorded. */
@@ -74,7 +83,12 @@ export function organizerRefunds(s: DbState, organizerId: string): { open: Refun
     .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt))
     .map((refund) => ({ refund, view: bookingView(s, refund.bookingId) }))
     .filter((r): r is { refund: Refund; view: BookingView } => r.view !== null)
-    .map((r) => ({ ...r, traveler: userOf(s, r.view.booking.travelerId), paid: r.view.paid }));
+    .map((r) => ({
+      ...r,
+      traveler: userOf(s, r.view.booking.travelerId),
+      paid: r.view.paid,
+      left: leftToRefund(s, r.refund, r.view.paid),
+    }));
   return {
     open: rows.filter((r) => r.refund.status === "requested" || r.refund.status === "approved"),
     closed: rows.filter((r) => r.refund.status === "rejected" || r.refund.status === "recorded"),

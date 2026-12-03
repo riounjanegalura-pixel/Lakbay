@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { bookingTab, currentUser, travelerBookings, useDb, type BookingTab, type BookingView } from "@/lib/db/repo";
+import { bookingTab, currentUser, nowOf, travelerBookings, useDb, type BookingTab, type BookingView } from "@/lib/db/repo";
 import { formatDateRange } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip, StatusChip } from "@/components/ui/chip";
@@ -129,7 +129,7 @@ export function BookingList() {
                   <ul className="grid gap-3 xl:grid-cols-2">{/* two per row from 1280px, like the organizer queues */}
                     {rows.map((v, i) => (
                       <li key={v.booking.id}>
-                        <BookingRow v={v} next={i === 0 && isYourTurn(v)} />
+                        <BookingRow v={v} now={nowOf(db)} next={i === 0 && isYourTurn(v)} />
                       </li>
                     ))}
                   </ul>
@@ -147,10 +147,10 @@ export function BookingList() {
  * lift (the organizer queues' pattern), the deadline with its date and time, and the list's one
  * orange button straight to the step.
  */
-function BookingRow({ v, next = false }: { v: BookingView; next?: boolean }) {
+function BookingRow({ v, now, next = false }: { v: BookingView; now: Date; next?: boolean }) {
   const { booking: b, trip } = v;
   const { place } = splitDestination(trip.c.destination);
-  const j = journeyOf(v);
+  const j = journeyOf(v, now);
   const a = v.nextAction;
   const yours = j.waitingOn === "you";
   // The reschedule reason below only matters while the booking is still alive.

@@ -6,6 +6,10 @@ describe("formatRefundWindow", () => {
     expect(formatRefundWindow(0)).toBe("until the day before departure"));
   it("singular day", () => expect(formatRefundWindow(1)).toBe("up to 1 day before departure"));
   it("plural days", () => expect(formatRefundWindow(14)).toBe("up to 14 days before departure"));
+  it("reads no set window like a 0-day window, since refunds still close on the start day", () => {
+    expect(formatRefundWindow(undefined)).toBe("until the day before departure");
+    expect(formatRefundWindow(null)).toBe("until the day before departure");
+  });
   it("names the date the window counts from after a move", () => {
     expect(formatRefundWindow(14, "the original departure date")).toBe("up to 14 days before the original departure date");
     expect(formatRefundWindow(0, "the original departure date")).toBe("until the day before the original departure date");

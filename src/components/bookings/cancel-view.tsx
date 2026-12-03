@@ -30,7 +30,7 @@ export function CancelView({ id }: { id: string }) {
   if (v.canTravelerCancel) return <CancelForm v={v} />;
 
   // Refund requests pause while a date change waits; the traveler answers it on the booking page.
-  if (dateChangeOpen(v))
+  if (dateChangeOpen(v, nowOf(db)))
     return (
       <Gate back={back} backLabel="Booking details" icon="calendar" title="The trip dates changed" action={<ButtonLink href={back} variant="primary">Answer the date change</ButtonLink>}>
         {v.trip.organizer.brand} moved this trip. On the booking page you can accept the new dates, or cancel your booking{v.dateRefund && v.paid > 0 ? " and get a full refund of what you paid" : ""}.

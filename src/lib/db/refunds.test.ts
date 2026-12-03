@@ -5,6 +5,7 @@ import {
   approveRefund,
   cancelDeparture,
   cancelOverdueBooking,
+  createReport,
   requestBooking,
   requestRefund,
   rescheduleDeparture,
@@ -148,6 +149,91 @@ describe("a cancellation the traveler did not choose refunds everything paid", (
     const s = cancelDeparture(base, { packageId: "pk_siargao", organizerId: ORG1, reason: "Typhoon" }, NOW);
     expect(openOf(s, ana.id)).toHaveLength(1);
     expect(total(s, ana.id)).toBe(PAID);
+  });
+});
+
+describe("an overdue cancel never refunds more than is left to refund", () => {
+  const PAID = 10_000;
+  function paidTenThousand() {
+    const s = fresh();
+    const ana = anaConfirmed(s);
+    const verified = s.payments.filter((p) => p.bookingId === ana.id && p.status === "verified");
+    verified.forEach((p, i) => (p.amount = i === 0 ? PAID : 0));
+    return { s, ana };
+  }
+  const recorded = (amount: number, bookingId: string) => ({
+    id: "rf_old",
+    bookingId,
+    amount,
+    reason: "Earlier",
+    origin: "organizer" as const,
+    status: "recorded" as const,
+    requestedAt: NOW.toISOString(),
+  });
+  const cancel = (s: DbState, bookingId: string, due: string) =>
+    cancelOverdueBooking(s, { bookingId, organizerId: ORG1, reason: "Unpaid" }, afterGrace(due));
+
+  it("asks for what is left after recorded refunds, still as a request", () => {
+    const { s: base, ana } = paidTenThousand();
+    base.refunds.push(recorded(3_000, ana.id));
+    const s = cancel(base, ana.id, ana.balanceDueDate);
+    const open = s.refunds.filter((r) => r.bookingId === ana.id && r.status !== "recorded");
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ status: "requested", amount: 7_000 });
+  });
+
+  it("opens no refund when everything paid was already recorded as refunded", () => {
+    const { s: base, ana } = paidTenThousand();
+    base.refunds.push(recorded(PAID, ana.id));
+    const s = cancel(base, ana.id, ana.balanceDueDate);
+    expect(s.bookings.find((b) => b.id === ana.id)!.status).toBe("cancelled");
+    expect(s.refunds.filter((r) => r.bookingId === ana.id && r.status !== "recorded")).toHaveLength(0);
+  });
+
+  it("leaves an open requested refund at its amount, with exactly one open refund", () => {
+    const { s: base, ana } = paidTenThousand();
+    const s0 = ask(base, ana.id);
+    s0.refunds.find((r) => r.bookingId === ana.id)!.amount = 4_000;
+    const s = cancel(s0, ana.id, ana.balanceDueDate);
+    const open = s.refunds.filter((r) => r.bookingId === ana.id && (r.status === "requested" || r.status === "approved"));
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ status: "requested", amount: 4_000 });
+  });
+
+  it("still asks for the full amount paid when nothing was refunded", () => {
+    const { s: base, ana } = paidTenThousand();
+    const s = cancel(base, ana.id, ana.balanceDueDate);
+    const open = s.refunds.filter((r) => r.bookingId === ana.id);
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ status: "requested", amount: PAID });
+  });
+});
+
+describe("approveRefund takes whole pesos only", () => {
+  it("refuses a non-integer amount", () => {
+    let s = fresh();
+    const ana = anaConfirmed(s);
+    s = ask(s, ana.id);
+    const rf = s.refunds.find((r) => r.bookingId === ana.id)!;
+    expect(() => approveRefund(s, { refundId: rf.id, organizerId: ORG1, amount: 1000.5 }, NOW)).toThrow(RuleError);
+    expect(approveRefund(s, { refundId: rf.id, organizerId: ORG1, amount: 1000 }, NOW).refunds.find((r) => r.id === rf.id)!.amount).toBe(1000);
+  });
+});
+
+describe("a report's booking must belong to its package", () => {
+  const REASON = "The organizer did not show up at the meeting point.";
+  it("refuses a booking from another package", () => {
+    const s = fresh();
+    const ana = anaConfirmed(s);
+    expect(ana.packageId).toBe("pk_siargao");
+    expect(() => createReport(s, { reporterId: "u_ana", packageId: "pk_elnido", bookingId: ana.id, reason: REASON }, NOW)).toThrow(RuleError);
+  });
+
+  it("accepts a booking from the same package", () => {
+    const s = fresh();
+    const ana = anaConfirmed(s);
+    const n = createReport(s, { reporterId: "u_ana", packageId: "pk_siargao", bookingId: ana.id, reason: REASON }, NOW);
+    expect(n.reports[0]).toMatchObject({ packageId: "pk_siargao", bookingId: ana.id });
   });
 });
 

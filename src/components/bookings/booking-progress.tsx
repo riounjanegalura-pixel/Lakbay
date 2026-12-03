@@ -1,4 +1,4 @@
-import type { BookingView } from "@/lib/db/repo";
+import { canAnswerDateChange, type BookingView } from "@/lib/db/repo";
 import { formatDate, formatPeso } from "@/lib/format";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
@@ -38,10 +38,27 @@ export function requestJourney(organizer: string): Journey {
   };
 }
 
-/** A date change waiting for the traveler's answer on a booking that is still active. */
-export function dateChangeOpen(v: Pick<BookingView, "booking" | "dateChange">): boolean {
+function activeBooking(v: Pick<BookingView, "booking">): boolean {
   const s = v.booking.status;
-  return v.dateChange?.status === "open" && (s === "pending" || s === "awaiting_payment" || s === "confirmed");
+  return s === "pending" || s === "awaiting_payment" || s === "confirmed";
+}
+
+/**
+ * A date change the traveler can still answer, on a booking that is still active. Answering stops on
+ * the new start day (Manila), even before reconcile marks the change lapsed.
+ */
+export function dateChangeOpen(v: Pick<BookingView, "booking" | "dateChange">, now: Date): boolean {
+  return v.dateChange?.status === "open" && canAnswerDateChange(v.booking, now) && activeBooking(v);
+}
+
+/**
+ * A date change on an active booking that closed without an answer: marked lapsed, or still marked
+ * open but past the moment it could be answered. The booking stays on the new dates.
+ */
+export function dateChangeLapsed(v: Pick<BookingView, "booking" | "dateChange">, now: Date): boolean {
+  const dc = v.dateChange;
+  if (!dc || !activeBooking(v)) return false;
+  return dc.status === "lapsed" || (dc.status === "open" && !canAnswerDateChange(v.booking, now));
 }
 
 /**
@@ -52,7 +69,7 @@ export function gaveUpSeat(v: Pick<BookingView, "seatGivenUp">): boolean {
   return v.seatGivenUp;
 }
 
-export function journeyOf(v: BookingView): Journey {
+export function journeyOf(v: BookingView, now: Date): Journey {
   const b = v.booking;
   const org = v.trip.organizer.brand;
   const had = (k: string) => b.timeline.some((e) => e.kind === k);
@@ -60,7 +77,7 @@ export function journeyOf(v: BookingView): Journey {
   const openRefund = v.refunds.find((r) => r.status === "requested" || r.status === "approved");
 
   // The organizer moved the dates: nothing moves (no payment) until the traveler answers.
-  if (dateChangeOpen(v))
+  if (dateChangeOpen(v, now))
     return {
       current: b.status === "pending" ? 1 : b.status === "awaiting_payment" ? (submitted ? 3 : 2) : 5,
       waitingOn: "you",
@@ -153,8 +170,8 @@ export function journeyOf(v: BookingView): Journey {
  * The same five steps from the organizer's side: "you" is the organizer, and
  * the traveler's turn reads "Waiting on joiner". Same words, other chair.
  */
-export function organizerJourneyOf(v: BookingView): Journey {
-  const t = journeyOf(v);
+export function organizerJourneyOf(v: BookingView, now: Date): Journey {
+  const t = journeyOf(v, now);
   const b = v.booking;
   const lead = b.travelerNames[0] ?? "The joiner";
   const submitted = v.payments.some((p) => p.status === "submitted");
@@ -175,7 +192,7 @@ export function organizerJourneyOf(v: BookingView): Journey {
                   : "This booking was cancelled.",
         };
   }
-  if (dateChangeOpen(v))
+  if (dateChangeOpen(v, now))
     return { ...t, waitingOn: "joiner", now: `Waiting on ${lead} to accept the new dates or cancel${v.paid > 0 && v.dateRefund ? " for a full refund" : ""}.`, next: undefined };
   if (openRefund)
     return {

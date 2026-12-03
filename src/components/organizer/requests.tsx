@@ -63,6 +63,7 @@ function Requests({ ctx }: { ctx: OrgCtx }) {
             <RequestCard
               key={r.view.booking.id}
               row={r}
+              now={ctx.now}
               first={i === 0}
               error={error?.id === r.view.booking.id ? error.text : null}
               onApprove={() => approve(r)}
@@ -116,12 +117,14 @@ export function planLabel(r: { booking: { plan: string; balanceDueDate: string }
 
 function RequestCard({
   row,
+  now,
   first,
   error,
   onApprove,
   onDecline,
 }: {
   row: RequestRow;
+  now: Date;
   first: boolean;
   error: string | null;
   onApprove: () => void;
@@ -145,7 +148,7 @@ function RequestCard({
         <span className="block font-sans text-base font-medium text-ink-2">{v.trip.c.name}</span>
       </h2>
       <p className="mt-0.5 font-mono text-sm tabular text-ink-3">{formatDateRange(v.trip.c.startDate, v.trip.c.endDate)}</p>
-      {dateChangeOpen(v) ? (
+      {dateChangeOpen(v, now) ? (
         <p className="mt-2">
           <DateAnswerChip />
         </p>

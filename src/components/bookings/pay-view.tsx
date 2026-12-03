@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { RuleError, currentUser, repo, useDb, type BookingView, type Payment, type PaymentMethod } from "@/lib/db/repo";
+import { RuleError, currentUser, nowOf, repo, useDb, type BookingView, type Payment, type PaymentMethod } from "@/lib/db/repo";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/chip";
@@ -36,7 +36,7 @@ export function PayView({ id }: { id: string }) {
   const back = `/bookings/${b.id}`;
   const waiting = v.payments.find((p) => p.status === "submitted");
 
-  if (dateChangeOpen(v)) {
+  if (dateChangeOpen(v, nowOf(db))) {
     return (
       <Gate back={back} backLabel="Booking details" icon="calendar" title="Answer the date change first" action={<ButtonLink href={back} variant="primary">Answer the date change</ButtonLink>}>
         {v.trip.organizer.brand} moved this trip. Payments pause until you accept the new dates or cancel on the booking page.

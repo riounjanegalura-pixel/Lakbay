@@ -410,7 +410,7 @@ function TripBody({ trip }: { trip: TripView }) {
           Refund policy
         </h2>
         <p className="mt-2 font-semibold">
-          {c.refundable === false ? "Non-refundable once paid" : c.refundDaysBefore !== undefined ? `Refundable ${formatRefundWindow(c.refundDaysBefore)}` : "Refundable until departure"}
+          {c.refundable === false ? "Non-refundable once paid" : `Refundable ${formatRefundWindow(c.refundDaysBefore)}`}
         </p>
         <p className="mt-1 max-w-[65ch] text-ink-2">{c.refundPolicy}</p>
       </section>

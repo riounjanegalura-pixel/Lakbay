@@ -282,7 +282,7 @@ function ApproveForm({ row, onCancel, onApprove }: { row: RefundRow; onCancel: (
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
   const n = Number(amount.replace(/[,\s₱]/g, ""));
-  const invalid = !Number.isInteger(n) || n < 1 || n > row.paid;
+  const invalid = !Number.isInteger(n) || n < 1 || n > row.left;
   const show = (touched || tried) && invalid;
 
   const submit = (e: FormEvent) => {
@@ -307,8 +307,12 @@ function ApproveForm({ row, onCancel, onApprove }: { row: RefundRow; onCancel: (
       </div>
       <Field
         label="Amount to refund (PHP)"
-        hint={`From ₱1 up to ${formatPeso(row.paid)}, what was paid and verified. Partial refunds follow the policy above.`}
-        error={show ? `Enter a whole amount from 1 to ${formatPeso(row.paid)}.` : undefined}
+        hint={
+          row.left < row.paid
+            ? `From ₱1 up to ${formatPeso(row.left)}, what is left of the ${formatPeso(row.paid)} paid after other refunds. Partial refunds follow the policy above.`
+            : `From ₱1 up to ${formatPeso(row.left)}, what was paid and verified. Partial refunds follow the policy above.`
+        }
+        error={show ? `Enter a whole amount from 1 to ${formatPeso(row.left)}.` : undefined}
       >
         {(ids) => (
           <Input

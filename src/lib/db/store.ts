@@ -4,9 +4,11 @@ import { useSyncExternalStore } from "react";
 import { reconcile } from "./actions";
 import { migrate, parseSaved } from "./migrate";
 import { createSeed } from "./seed";
-import type { DbState } from "./types";
+import { RuleError, type DbState } from "./types";
 
 const KEY = "tripmate.db.v1";
+/** Side key holding the last saved text that was replaced by a fresh seed, so it is not lost. */
+const BACKUP_KEY = "lakbay.db.backup";
 
 let state: DbState | null = null;
 let loaded = false;
@@ -23,9 +25,28 @@ function persist(next: DbState) {
   }
 }
 
-function load(): DbState {
+/** Keep unusable saved text under a side key before a fresh seed overwrites it. */
+function backup(raw: string | null) {
+  if (!raw) return;
   try {
-    const raw = localStorage.getItem(KEY);
+    localStorage.setItem(BACKUP_KEY, raw);
+  } catch {
+    // Storage full or blocked: nothing more we can do.
+  }
+}
+
+/** Replace unusable data with a fresh seed, keeping the old text as a backup. */
+function reseed(raw: string | null): DbState {
+  backup(raw);
+  const fresh = createSeed();
+  persist(fresh);
+  return fresh;
+}
+
+function load(): DbState {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(KEY);
     if (raw) {
       lastRaw = raw;
       const saved: unknown = JSON.parse(raw);
@@ -40,9 +61,7 @@ function load(): DbState {
     // Corrupt text or storage blocked: fall through to a fresh seed.
   }
   // Missing, corrupt or unknown-version data: start from a fresh seed.
-  const fresh = createSeed();
-  persist(fresh);
-  return fresh;
+  return reseed(raw);
 }
 
 function ensure(): DbState {
@@ -76,7 +95,17 @@ function emit() {
 export function commit<T>(fn: (s: DbState) => { state: DbState; result: T }): T {
   // Another tab may have saved since our last event: take its data, and show it, even if this action is refused.
   if (refreshFromStorage()) emit();
-  tick(); // expire lapsed holds first, and keep that even if the action is refused
+  try {
+    tick(); // expire lapsed holds first, and keep that even if the action is refused
+  } catch {
+    // Data (e.g. from another tab) that passed the shape check but breaks reconcile:
+    // fall back to a fresh seed the way load() does, keeping the old text as a backup.
+    // Show the reset, then refuse: the user's action was meant for the old data, not the sample data.
+    state = reseed(lastRaw);
+    loaded = true;
+    emit();
+    throw new RuleError("Saved data could not be used and was reset to the sample data. Try again.");
+  }
   const { state: next, result } = fn(ensure());
   state = next;
   persist(next);
@@ -101,20 +130,22 @@ export function tick() {
   }
 }
 
+/** One window listener for all subscribers: attached with the first, removed with the last. */
+function onStorage(e: StorageEvent) {
+  if (e.key !== KEY) return;
+  const parsed = parseSaved(e.newValue);
+  if (!parsed) return; // cleared or unusable: keep the in-memory copy
+  state = parsed;
+  lastRaw = e.newValue;
+  emit();
+}
+
 function subscribe(l: () => void) {
+  if (listeners.size === 0) window.addEventListener("storage", onStorage);
   listeners.add(l);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key !== KEY) return;
-    const parsed = parseSaved(e.newValue);
-    if (!parsed) return; // cleared or unusable: keep the in-memory copy
-    state = parsed;
-    lastRaw = e.newValue;
-    emit();
-  };
-  window.addEventListener("storage", onStorage);
   return () => {
-    listeners.delete(l);
-    window.removeEventListener("storage", onStorage);
+    if (!listeners.delete(l)) return;
+    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
   };
 }
 

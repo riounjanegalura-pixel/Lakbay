@@ -72,6 +72,20 @@ describe("refunds", () => {
     expect(() => rejectRefund(n, { refundId: refund.id, organizerId: ORG1, reason: "no" }, NOW)).toThrow(/already/i);
   });
 
+  it("each queue row carries what is left to refund: paid less other approved and recorded refunds", () => {
+    const { s, ana, refund } = requested();
+    const paid = bookingView(s, ana.id)!.paid;
+    expect(organizerRefunds(s, ORG1).open.find((r) => r.refund.id === refund.id)!.left).toBe(paid);
+    s.refunds.push({ id: "rf_old", bookingId: ana.id, amount: 1000, reason: "Earlier", origin: "organizer", status: "recorded", requestedAt: NOW.toISOString() });
+    s.refunds.push({ id: "rf_rej", bookingId: ana.id, amount: 500, reason: "Earlier", origin: "traveler", status: "rejected", requestedAt: NOW.toISOString() });
+    const row = organizerRefunds(s, ORG1).open.find((r) => r.refund.id === refund.id)!;
+    expect(row.paid).toBe(paid);
+    expect(row.left).toBe(paid - 1000);
+    // The cap the row shows is the one approveRefund enforces.
+    expect(() => approveRefund(s, { refundId: refund.id, organizerId: ORG1, amount: row.left + 1 }, NOW)).toThrow(RuleError);
+    expect(approveRefund(s, { refundId: refund.id, organizerId: ORG1, amount: row.left }, NOW).refunds.find((r) => r.id === refund.id)!.amount).toBe(row.left);
+  });
+
   it("shows open and closed refunds in the organizer queue", () => {
     const { s, refund } = requested();
     expect(organizerRefunds(s, ORG1).open.map((r) => r.refund.id)).toContain(refund.id);

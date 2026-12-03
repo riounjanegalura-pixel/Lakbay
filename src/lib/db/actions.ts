@@ -670,17 +670,22 @@ export function duplicatePackage(state: DbState, input: { packageId: string; org
   return { state: s, packageId: copy.id };
 }
 
+/** Verified payments on the booking not yet sent back (recorded refunds left out). Never below 0. */
+function unrefunded(s: DbState, bookingId: string): number {
+  const paid = verifiedPaid(s.payments, bookingId);
+  const recorded = s.refunds
+    .filter((r) => r.bookingId === bookingId && r.status === "recorded")
+    .reduce((n, r) => n + r.amount, 0);
+  return Math.max(0, paid - recorded);
+}
+
 /**
  * The booking ended for a reason the traveler did not choose: everything verified as paid goes back.
  * Reuses the open refund (answering a request, topping up a partial approval) so there is never a second one,
  * and leaves out what was already recorded so the total never exceeds what was paid. Returns what is owed.
  */
 function approveFullRefund(s: DbState, b: Booking, input: { reason: string; decisionNote: string }, now: Date): number {
-  const paid = verifiedPaid(s.payments, b.id);
-  const recorded = s.refunds
-    .filter((r) => r.bookingId === b.id && r.status === "recorded")
-    .reduce((n, r) => n + r.amount, 0);
-  const owed = Math.max(0, paid - recorded);
+  const owed = unrefunded(s, b.id);
   const open = s.refunds.find((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved"));
   if (open) {
     if (owed <= 0) {
@@ -841,6 +846,7 @@ export function approveRefund(state: DbState, input: { refundId: string; organiz
     .reduce((n, x) => n + x.amount, 0);
   const left = paid - committed;
   const amount = input.amount ?? r.amount;
+  if (!Number.isInteger(amount)) throw new RuleError("Refund amount must be a whole number of pesos.");
   if (!(amount > 0) || amount > left)
     throw new RuleError(
       committed > 0
@@ -906,18 +912,21 @@ export function cancelOverdueBooking(state: DbState, input: { bookingId: string;
   if (!canOrganizerCancelOverdue(b, payments, now))
     throw new RuleError("A booking can be cancelled for an overdue balance only after the 3-day grace period.");
   if (!input.reason.trim()) throw new RuleError("Give the joiner a reason.");
-  const paid = verifiedPaid(s.payments, b.id);
+  // What was paid minus what was already sent back: never ask to refund more than is left.
+  const owed = unrefunded(s, b.id);
   b.status = "cancelled";
   b.reason = input.reason.trim();
   b.cancelKind = "overdue";
   log(b, "cancelled", "organizer", now, b.reason);
   // A refund the traveler already asked for (or one already approved) covers this money: never open a second one.
+  // Left as is: the organizer still decides it, and approveRefund caps it at what is left.
   const openRefund = s.refunds.some((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved"));
-  if (paid > 0 && !openRefund) {
+  if (owed > 0 && !openRefund) {
+    // Starts as a request on purpose: after an overdue balance the organizer still decides the refund.
     s.refunds.push({
       id: nextId(s, "rf"),
       bookingId: b.id,
-      amount: paid,
+      amount: owed,
       reason: "Cancelled for an overdue balance",
       origin: "organizer",
       status: "requested",
@@ -1471,6 +1480,7 @@ export function createReport(
     const b = bookingOf(s, input.bookingId);
     const pkg = packageOf(s, b.packageId);
     if (b.travelerId !== input.reporterId && pkg.organizerId !== input.reporterId) throw new RuleError("You can only report your own bookings.");
+    if (input.packageId && input.packageId !== b.packageId) throw new RuleError("This booking is not for the trip you are reporting.");
   }
   if (input.packageId) packageOf(s, input.packageId);
   s.reports.unshift({

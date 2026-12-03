@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode, RefObject } from "react";
-import { bookingView, currentUser, type BookingView, type DbState } from "@/lib/db/repo";
+import { bookingView, currentUser, nowOf, useDb, type BookingView, type DbState } from "@/lib/db/repo";
 import { formatDate, formatDateRange } from "@/lib/format";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -88,6 +88,9 @@ export function BookingPageHead({
 }) {
   const { trip, booking: b } = v;
   const { place } = splitDestination(trip.c.destination);
+  // Pages render this only once the store has loaded, so the store's clock is there.
+  const db = useDb();
+  const now = db ? nowOf(db) : new Date();
   return (
     <>
       <BackTo href={`/bookings/${b.id}`} label="Booking details" />
@@ -102,7 +105,7 @@ export function BookingPageHead({
           {trip.c.name} · {b.seats} {b.seats === 1 ? "joiner" : "joiners"} · <span className="font-mono text-sm tabular">{b.id}</span>
         </p>
       </header>
-      <BookingProgress journey={journeyOf(v)} />
+      <BookingProgress journey={journeyOf(v, now)} />
     </>
   );
 }

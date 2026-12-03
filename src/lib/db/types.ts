@@ -94,7 +94,7 @@ export interface PackageContent {
   refundPolicy: string;
   /** false = non-refundable once money is paid. Unset counts as refundable. */
   refundable?: boolean;
-  /** Refund requests are accepted until this many days before departure. Unset = any time before. */
+  /** Refund requests are accepted until this many days before departure. Unset = until the day before departure (refunds close at 00:00 Manila on the start day). */
   refundDaysBefore?: number;
   photos: string[];
 }

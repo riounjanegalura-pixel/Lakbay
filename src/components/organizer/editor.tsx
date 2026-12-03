@@ -12,7 +12,7 @@ import {
   type Package,
   type PackageContent,
 } from "@/lib/db/repo";
-import { formatDate, formatPeso } from "@/lib/format";
+import { formatDate, formatPeso, formatRefundWindow } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -503,7 +503,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                   )}
                 </Field>
                 {form.refundable ? (
-                  <Field id="f-refundDaysBefore" label="Refund window (days before departure)" hint="A joiner who cancels at least this many days before departure can ask for a refund. 0 means until the day before departure. Empty means any time before the trip." error={shown("refundDaysBefore")}>
+                  <Field id="f-refundDaysBefore" label="Refund window (days before departure)" hint={`A joiner who cancels at least this many days before departure can ask for a refund. 0 or empty means ${formatRefundWindow(undefined)}.`} error={shown("refundDaysBefore")}>
                     {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.refundDaysBefore} onChange={(e) => set("refundDaysBefore", e.target.value)} onBlur={blur("refundDaysBefore")} />}
                   </Field>
                 ) : null}

@@ -347,7 +347,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
         ) : (
           <ul className="grid gap-3 xl:grid-cols-2 xl:items-start">
             {joiners.map((j) => (
-              <JoinerCard key={j.view.booking.id} joiner={j} organizerId={ctx.user.id} onCancelOverdue={() => setOverdueFor(j)} />
+              <JoinerCard key={j.view.booking.id} joiner={j} organizerId={ctx.user.id} now={ctx.now} onCancelOverdue={() => setOverdueFor(j)} />
             ))}
           </ul>
         )}
@@ -625,10 +625,10 @@ function RescheduleDialog({
   );
 }
 
-function JoinerCard({ joiner, organizerId, onCancelOverdue }: { joiner: Joiner; organizerId: string; onCancelOverdue: () => void }) {
+function JoinerCard({ joiner, organizerId, now, onCancelOverdue }: { joiner: Joiner; organizerId: string; now: Date; onCancelOverdue: () => void }) {
   const v = joiner.view;
   const b = v.booking;
-  const j = organizerJourneyOf(v);
+  const j = organizerJourneyOf(v, now);
   const id = `jn-${b.id}`;
   return (
     <li aria-labelledby={id} className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
@@ -656,7 +656,7 @@ function JoinerCard({ joiner, organizerId, onCancelOverdue }: { joiner: Joiner; 
             Overdue
           </Chip>
         ) : null}
-        {dateChangeOpen(v) ? <DateAnswerChip /> : null}
+        {dateChangeOpen(v, now) ? <DateAnswerChip /> : null}
         {b.walkIn ? (
           <Chip tone="neutral" icon="user">
             Walk-in · {b.walkIn.phone}
