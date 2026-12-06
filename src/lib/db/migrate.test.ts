@@ -77,7 +77,7 @@ describe("migrate", () => {
 
   it("returns current-version data as it is", () => {
     const s = createSeed(NOW);
-    expect(DB_VERSION).toBe(3);
+    expect(DB_VERSION).toBe(4);
     expect(migrate(s)).toBe(s);
   });
 
@@ -271,5 +271,23 @@ describe("parseSaved", () => {
     expect(parseSaved("")).toBeNull();
     expect(parseSaved(null)).toBeNull();
     expect(parseSaved('{"version":1}')).toBeNull();
+  });
+});
+
+describe("version 3 to 4", () => {
+  it("version 3 walk-in bookings are dropped", () => {
+    const raw = structuredClone(createSeed(NOW)) as DbState;
+    raw.version = 3;
+    const before = structuredClone(raw);
+    const walk = { ...structuredClone(raw.bookings[0]), id: "bk_walk", travelerId: "walkin:bk_walk", walkIn: { phone: "09171234567" } };
+    raw.bookings.push(walk);
+    raw.payments.push({ ...structuredClone(raw.payments[0]), id: "pay_walk", bookingId: "bk_walk" });
+    raw.refunds.push({ id: "rf_walk", bookingId: "bk_walk", amount: 100, reason: "x", origin: "organizer", status: "approved", requestedAt: NOW.toISOString() });
+
+    const next = migrate(raw)!;
+    expect(next.version).toBe(4);
+    expect(next.bookings).toEqual(before.bookings);
+    expect(next.payments).toEqual(before.payments);
+    expect(next.refunds).toEqual(before.refunds);
   });
 });

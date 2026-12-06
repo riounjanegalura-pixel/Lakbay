@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { RuleError, currentUser, nowOf, repo, useDb, type BookingView, type Payment, type PaymentMethod } from "@/lib/db/repo";
+import { LAKBAY_BANK, LAKBAY_GCASH, RuleError, currentUser, nowOf, repo, useDb, type BookingView, type Payment, type PaymentMethod } from "@/lib/db/repo";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/chip";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Countdown } from "@/components/ui/countdown";
 import { cx } from "@/components/ui/cx";
+import { Field, Input } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { SubmitBar } from "@/components/ui/submit-bar";
 import { Money, Notice } from "@/components/ui/surface";
@@ -16,9 +17,9 @@ import { ReceiptUpload, type Receipt } from "./receipt-upload";
 import { dateChangeOpen, gaveUpSeat } from "./booking-progress";
 
 const KIND: Record<Payment["kind"], string> = { full: "Full payment", down: "Down payment", balance: "Balance" };
-const METHOD: Record<PaymentMethod, string> = { gcash: "GCash", bank: "Bank transfer", cash: "Cash" };
+const METHOD: Record<PaymentMethod, string> = { gcash: "GCash", bank: "Bank transfer", fund: "Travel fund" };
 
-const NEVER = "Lakbay never receives or holds money. You pay the organizer from your own GCash or bank app; this page only records the receipt.";
+const HELD = "Lakbay holds your payment and releases it to the organizer later. This prototype only records it: no real money moves.";
 
 export function PayView({ id }: { id: string }) {
   const db = useDb();
@@ -80,17 +81,17 @@ export function PayView({ id }: { id: string }) {
           <div className="space-y-4">
             {sent ? (
               <Notice tone="ok" icon="check" title="Receipt sent">
-                {v.trip.organizer.brand} has been told. Your slots stay held while they check it, so there is no deadline now.
+                Lakbay has been told. Your slots stay held while it checks, so there is no deadline now.
               </Notice>
             ) : null}
-            <SubmittedReceipt p={waiting} brand={v.trip.organizer.brand} />
+            <SubmittedReceipt p={waiting} />
             <ButtonLink href={back} variant="secondary">
               Back to booking details
             </ButtonLink>
           </div>
           <LedgerCard v={v} />
         </div>
-        <p className="mt-8 max-w-[65ch] text-sm text-ink-3">{NEVER}</p>
+        <p className="mt-8 max-w-[65ch] text-sm text-ink-3">{HELD}</p>
       </>
     );
   }
@@ -102,7 +103,7 @@ export function PayView({ id }: { id: string }) {
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10">
           <div className="space-y-4">
             <Notice tone="ok" icon="check" title="Nothing left to pay">
-              Every payment on this booking has been verified by {v.trip.organizer.brand}.
+              Lakbay has verified every payment on this booking.
             </Notice>
             <ButtonLink href={back} variant="secondary">
               Back to booking details
@@ -117,7 +118,7 @@ export function PayView({ id }: { id: string }) {
   return <PayForm v={v} onSent={() => setSent(true)} />;
 }
 
-function SubmittedReceipt({ p, brand }: { p: Payment; brand: string }) {
+function SubmittedReceipt({ p }: { p: Payment }) {
   return (
     <section aria-labelledby="sub-h" className="rounded-lg border border-harbor/25 bg-harbor-wash p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -127,8 +128,8 @@ function SubmittedReceipt({ p, brand }: { p: Payment; brand: string }) {
         <StatusChip kind="receipt" status="submitted" />
       </div>
       <p className="mt-1 text-sm text-ink-2">
-        {METHOD[p.method]} · uploaded <span className="font-mono tabular">{formatDateTime(p.submittedAt)}</span>. {brand} checks it against what they
-        received. You can&apos;t change it while it&apos;s being checked; message the organizer if something is wrong.
+        {METHOD[p.method]} · uploaded <span className="font-mono tabular">{formatDateTime(p.submittedAt)}</span>. Lakbay checks it against what it
+        received. You can&apos;t change it while it&apos;s being checked.
       </p>
       <div className="mt-3 flex items-center gap-3 rounded-md border border-line bg-card p-3">
         {p.receiptData ? (
@@ -148,11 +149,11 @@ function SubmittedReceipt({ p, brand }: { p: Payment; brand: string }) {
 function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
   const db = useDb();
   const b = v.booking;
-  const org = v.trip.organizer;
   const next = v.nextRequired!;
-  const hasGcash = Boolean(org.gcashNumber.trim());
-  const hasBank = Boolean(org.bankDetails.trim());
-  const [method, setMethod] = useState<PaymentMethod>(hasGcash ? "gcash" : "bank");
+  const [method, setMethod] = useState<PaymentMethod>("gcash");
+  const [reference, setReference] = useState("");
+  const [referenceError, setReferenceError] = useState<string>();
+  const referenceRef = useRef<HTMLInputElement>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [ruleError, setRuleError] = useState<string | null>(null);
@@ -168,6 +169,11 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
     e.preventDefault();
     if (sending.current || !user) return;
     setRuleError(null);
+    if (!reference.trim()) {
+      setReferenceError("Enter the reference number on your receipt.");
+      referenceRef.current?.focus();
+      return;
+    }
     if (!receipt) {
       setFileError("Attach a photo or PDF of your receipt.");
       fileRef.current?.focus();
@@ -176,7 +182,7 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
     sending.current = true;
     setBusy(true);
     try {
-      repo.submitReceipt({ bookingId: b.id, travelerId: user.id, method, receiptName: receipt.name, receiptData: receipt.data });
+      repo.submitReceipt({ bookingId: b.id, travelerId: user.id, method, referenceNumber: reference, receiptName: receipt.name, receiptData: receipt.data });
       // The page re-renders into "Receipt is being checked" and focus moves to its title.
       onSent();
     } catch (err) {
@@ -186,8 +192,7 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
     }
   };
 
-  const bank = org.bankDetails.split(" · ").map((s) => s.trim());
-  const [bankName, bankAcct, bankHolder] = bank.length === 3 ? bank : [null, org.bankDetails, null];
+  const [bankName, bankAcct, bankHolder] = LAKBAY_BANK.split(" · ");
 
   return (
     <>
@@ -198,7 +203,7 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
           <section aria-labelledby="rej-h" className="rounded-lg border-2 border-danger/40 bg-danger-wash p-4 sm:p-5">
             <h2 id="rej-h" className="flex items-center gap-2 text-lg font-bold text-danger">
               <Icon name="alert" size={20} />
-              {org.brand} rejected your receipt
+              Lakbay rejected your receipt
             </h2>
             <blockquote className="mt-2 rounded-md border border-danger/25 bg-card px-3.5 py-2.5 text-lg leading-snug text-ink">{rejected.rejectReason}</blockquote>
             <p className="mt-2 text-sm text-ink-2">
@@ -221,7 +226,7 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
             It was due on <span className="font-mono tabular">{formatDate(b.balanceDueDate)}</span>.{" "}
             {v.graceEndsAt ? (
               <>
-                After <span className="font-mono tabular">{formatDateTime(v.graceEndsAt)}</span> the organizer may cancel the booking. Pay now to keep your seat.
+                If it is still unpaid a week before departure, the booking is cancelled and your down payment is not refunded. Pay now to keep your seat.
               </>
             ) : null}
           </Notice>
@@ -237,7 +242,7 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
           <section aria-labelledby="send-h" className="space-y-4">
             <div>
               <h2 id="send-h" className="text-xl font-bold">
-                <span className="font-mono text-base text-harbor">1</span> Send <Money amount={next.amount} /> to {org.brand}
+                <span className="font-mono text-base text-harbor">1</span> Send <Money amount={next.amount} /> to Lakbay
               </h2>
               <p className="mt-0.5 text-sm text-ink-3">
                 {KIND[next.kind]} for {b.seats} {b.seats === 1 ? "joiner" : "joiners"}. Send the exact amount.
@@ -247,48 +252,39 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
               </div>
             </div>
 
-            {!hasGcash && !hasBank ? (
-              <Notice tone="warn" icon="info" title="The organizer hasn't added payment details">
-                Ask {org.brand} how to pay before sending money.
-              </Notice>
-            ) : (
-              <fieldset>
-                <legend className="field-label">How you&apos;ll pay</legend>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {(["gcash", "bank"] as const)
-                    .filter((m) => (m === "gcash" ? hasGcash : hasBank))
-                    .map((m) => (
-                      <label
-                        key={m}
-                        className={cx(
-                          "choice flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-card px-3.5 py-2.5",
-                          method === m ? "border-harbor bg-harbor-wash/50" : "border-line-2",
-                        )}
-                      >
-                        <input type="radio" name="method" value={m} checked={method === m} onChange={() => setMethod(m)} className="size-[1.125rem]" />
-                        <span className="font-semibold">{METHOD[m]}</span>
-                      </label>
-                    ))}
-                </div>
-              </fieldset>
-            )}
+            <fieldset>
+              <legend className="field-label">How you&apos;ll pay</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(["gcash", "bank"] as const).map((m) => (
+                  <label
+                    key={m}
+                    className={cx(
+                      "choice flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-card px-3.5 py-2.5",
+                      method === m ? "border-harbor bg-harbor-wash/50" : "border-line-2",
+                    )}
+                  >
+                    <input type="radio" name="method" value={m} checked={method === m} onChange={() => setMethod(m)} className="size-[1.125rem]" />
+                    <span className="font-semibold">{METHOD[m]}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
 
-            {hasGcash && method === "gcash" ? (
+            {method === "gcash" ? (
               <dl className="divide-y divide-line rounded-lg border border-line bg-card">
-                <Detail term="GCash number" value={org.gcashNumber} copy={org.gcashNumber.replace(/\s+/g, "")} copyLabel="Copy GCash number" />
-                <Detail term="Account name" value={org.brand} />
+                <Detail term="GCash number" value={LAKBAY_GCASH} copy={LAKBAY_GCASH.replace(/\s+/g, "")} copyLabel="Copy GCash number" />
+                <Detail term="Account name" value="Lakbay (demo)" />
               </dl>
-            ) : null}
-            {hasBank && method === "bank" ? (
+            ) : (
               <dl className="divide-y divide-line rounded-lg border border-line bg-card">
-                {bankName ? <Detail term="Bank" value={bankName} /> : null}
-                <Detail term="Account number" value={bankAcct ?? org.bankDetails} copy={(bankAcct ?? org.bankDetails).replace(/\s+/g, "")} copyLabel="Copy account number" />
-                {bankHolder ? <Detail term="Account name" value={bankHolder} /> : null}
+                <Detail term="Bank" value={bankName} />
+                <Detail term="Account number" value={bankAcct} copy={bankAcct.replace(/\s+/g, "")} copyLabel="Copy account number" />
+                <Detail term="Account name" value={bankHolder} />
               </dl>
-            ) : null}
+            )}
             <p className="flex gap-2 text-sm text-ink-2">
               <Icon name="shield" size={18} className="mt-px text-harbor" />
-              {NEVER}
+              {HELD}
             </p>
           </section>
 
@@ -296,6 +292,23 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
             <h2 id="up-h" className="text-xl font-bold">
               <span className="font-mono text-base text-harbor">2</span> Upload the receipt
             </h2>
+            <Field label="Reference number" hint="From your GCash or bank receipt." error={referenceError}>
+              {(ids) => (
+                <Input
+                  {...ids}
+                  ref={referenceRef}
+                  autoComplete="off"
+                  maxLength={40}
+                  required
+                  className="font-mono tabular"
+                  value={reference}
+                  onChange={(e) => {
+                    setReference(e.target.value);
+                    setReferenceError(undefined);
+                  }}
+                />
+              )}
+            </Field>
             <ReceiptUpload
               label={`Receipt for ${METHOD[method]} payment`}
               value={receipt}
@@ -314,7 +327,7 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
                 </Notice>
               </div>
             ) : null}
-            <p className="text-sm text-ink-3">The organizer verifies it. Your hold stops counting down as soon as it&apos;s sent.</p>
+            <p className="text-sm text-ink-3">Lakbay verifies it. Your hold stops counting down as soon as it&apos;s sent.</p>
           </section>
         </div>
         <LedgerCard v={v} className="lg:row-span-2" />
@@ -322,7 +335,7 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
             Nothing focusable sits between the upload and here, so the tab order is unchanged. */}
         <SubmitBar figureLabel={`${KIND[next.kind]} to send`} figure={<Money amount={next.amount} />}>
           <Button type="submit" variant="primary" loading={busy}>
-            {busy ? "Sending receipt" : "Send receipt to the organizer"}
+            {busy ? "Sending receipt" : "Send receipt to Lakbay"}
           </Button>
         </SubmitBar>
       </form>

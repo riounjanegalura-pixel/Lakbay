@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { publishedTrips, useDb } from "@/lib/db/repo";
+import { currentUser, publishedTrips, travelerBookings, useDb } from "@/lib/db/repo";
+import { bookedPackageIds } from "@/components/bookings/booking-order";
 import { ButtonLink } from "@/components/ui/button";
 import { Loading } from "@/components/ui/surface";
 import { TripCard, TripCardSkeleton } from "@/components/trips/trip-card";
@@ -11,20 +12,28 @@ const SHOWN = 3;
 
 /**
  * "Trips with slots left": real trips from the store, as tickets with the rubber-stamp
- * slots-left mark. Skeletons fill the same grid while the store loads.
+ * slots-left mark. Skeletons fill the same grid while the store loads. A signed-in traveler
+ * is not shown trips they already have an open booking on (those are under "Your trips").
  */
 export function UpcomingTrips() {
   const db = useDb();
   const trips = db ? publishedTrips(db) : [];
+  const user = db ? currentUser(db) : null;
+  const booked = db && user?.role === "traveler" ? bookedPackageIds(travelerBookings(db, user.id)) : new Set<string>();
   const open = trips.filter((t) => !t.isFull);
-  const shown = open.slice(0, SHOWN);
+  const fresh = open.filter((t) => !booked.has(t.pkg.id));
+  const shown = fresh.slice(0, SHOWN);
+  const hidesBooked = fresh.length < open.length;
 
   return (
     <section aria-labelledby="soon" className="py-14 md:py-20">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-        <h2 id="soon" className="text-3xl font-bold tracking-[-0.03em] sm:text-4xl">
-          Trips with slots left
-        </h2>
+        <div>
+          <h2 id="soon" className="text-3xl font-bold tracking-[-0.03em] sm:text-4xl">
+            Trips with slots left
+          </h2>
+          {hidesBooked ? <p className="mt-1 text-ink-2">Trips you&apos;ve already booked aren&apos;t shown here.</p> : null}
+        </div>
         {!db || open.length > 0 ? (
           <Link
             href="/trips?slots=1"
@@ -45,8 +54,8 @@ export function UpcomingTrips() {
           </Loading>
         ) : shown.length === 0 ? (
           <p className="text-ink-2">
-            No open trips right now. <Link href="/trips" className="font-semibold text-harbor">See every trip</Link>, including
-            full ones.
+            {hidesBooked ? "You already have a booking on every open trip." : "No open trips right now."}{" "}
+            <Link href="/trips" className="font-semibold text-harbor">See every trip</Link>, including full ones.
           </p>
         ) : (
           <ul className="trip-feature">

@@ -52,8 +52,11 @@ const PNG = Buffer.from(
 
 /** Upload a receipt on the open pay page and send it. */
 export async function uploadReceipt(page: Page) {
+  await page.getByLabel("Reference number").fill("REF-12345");
   await page.getByLabel(/^receipt/i).setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: PNG });
-  await page.getByRole("button", { name: "Send receipt to the organizer" }).click();
+  // The photo is shrunk in the browser first; sending before that finishes does nothing.
+  await expect(page.getByText(/ready to send/)).toBeVisible();
+  await page.getByRole("button", { name: "Send receipt to Lakbay" }).click();
   await expect(page.getByText("Receipt sent")).toBeVisible();
 }
 
@@ -63,6 +66,15 @@ export async function approveRequest(page: Page, organizerEmail: string, who = "
   await page.goto("/organizer/requests");
   await page.getByRole("listitem").filter({ hasText: who }).getByRole("button", { name: /^Approve/ }).click();
   await expect(page.getByText(new RegExp(`Approved ${who}`))).toBeVisible();
+}
+
+/** The admin verifies the named traveler's receipt for the full amount asked. */
+export async function verifyReceipt(page: Page, who = "Ben Lim") {
+  await signInAs(page, EMAILS.admin);
+  await page.goto("/admin/receipts");
+  const receipt = page.getByRole("listitem").filter({ hasText: who });
+  await receipt.getByRole("button", { name: /^Verify/ }).click();
+  await expect(receipt).toHaveCount(0);
 }
 
 /** "May 1" for a YYYY-MM-DD string, as the app prints the start of a date range. */

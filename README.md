@@ -1,12 +1,13 @@
 # Lakbay
 
 A mobile-first web app for finding, comparing, booking and tracking **group trips in the Philippines**.
-Travelers request a seat, pay the organizer directly (GCash or bank transfer), upload a receipt, and track
-every step. Organizers approve requests, verify receipts, manage departures and refunds. An admin verifies
+Travelers request a seat, send payment to Lakbay (GCash or bank transfer), upload a receipt, and track every
+step. Lakbay checks receipts, holds the money and releases it to the organizer less 10%. Organizers approve requests,
+manage departures and give the first refund approval. An admin checks receipts, payouts and refunds, verifies
 organizers and approves listings.
 
-> **This is a front-end prototype.** All data is sample data kept in your browser. Lakbay never processes
-> money: there is no payment gateway, no card form. See "Known limits" below.
+> **This is a front-end prototype.** All data is sample data kept in your browser. **Money is only recorded**: held,
+> released and refunded are records, there is no payment gateway and no card form. See "Known limits" below.
 
 ## Run it
 
@@ -46,7 +47,7 @@ illustrative.
 | Organizer | Marco Villanueva (Tabing Dagat Trips) | `marco@example.test` | Verified. Siargao, El Nido, Moalboal (full), Coron, and a package waiting in admin review. |
 | Organizer | Liza Mendoza (Bundok at Bayan) | `liza@example.test` | Verified. Batanes, Sagada, Mt. Pulag, Camiguin. |
 | Organizer | Rico Aquino (Bagong Biyahe) | `rico@example.test` | **Not verified.** Can draft packages but not publish; upload documents in Business settings. |
-| Admin | Admin Demo | `admin@example.test` | Verifies organizers, approves listings, resolves reports. |
+| Admin | Admin Demo | `admin@example.test` | Checks receipts, releases payouts, approves refunds, verifies organizers, approves listings, resolves reports, suspends organizers and removes trips. |
 
 You can also **sign up** as a new traveler or organizer at `/signup`. A new organizer goes to
 Business settings to upload a government ID and a business permit, then waits for the admin to verify them.
@@ -55,14 +56,17 @@ Business settings to upload a government ID and a business permit, then waits fo
 
 1. As **Ana**, open a trip (for example Mt. Pulag), choose seats, and **Request to join**.
 2. Switch to the organizer who owns it (**Liza**): **Booking requests** → **Approve**.
-3. Back as Ana: **Pay and upload the receipt** (any image or PDF).
-4. As Liza: **Receipt checks** → **Verify** (or reject with a reason, then Ana re-uploads). The booking is now **Confirmed**.
-5. Use the demo clock to move past the trip's end date: the booking becomes **Completed**, and Ana can leave **one review**.
+3. Back as Ana: **Pay and upload the receipt**: enter the reference number and attach any image or PDF.
+4. As the **admin**: **Receipts** → enter the amount received → **Verify** (or reject with a reason, then Ana
+   re-uploads). The booking is now **Confirmed**. A smaller amount keeps it waiting for the rest.
+5. Move the demo clock past the full-payment date and the refund window, then as the admin: **Payouts** → **Release**.
+6. Move the demo clock past the trip's end date: the booking becomes **Completed**, and Ana can leave **one review**.
 
-Other paths to try: decline a request, let a 24-hour hold expire (demo clock), cancel with a refund request and
-approve/reject/record it, cancel a whole departure, an overdue balance (demo clock past the balance due date plus
-3 days), edit a published package's price (waits for admin; existing bookings keep the old price), move a departure's dates (live at once), ask an
-organizer a question, post in the group chat, report a listing.
+Other paths to try: decline a request, let a 24-hour hold expire (demo clock), ask for a refund and approve it as the
+organizer and then as the admin, cancel a whole departure, an overdue balance (demo clock past the balance due date
+plus 3 days), move a departure that is short of joiners and take a travel fund, edit a published package's price
+(waits for admin; existing bookings keep the old price), ask an organizer a question, post in the group chat, report
+a listing.
 
 ## Demo controls: role switcher, clock and reset
 
@@ -92,50 +96,52 @@ PRODUCT.md, DESIGN.md product facts and the design system (tokens, rules, contra
 
 ## Rules worth knowing
 
-- **Rescheduling.** An organizer can move a published departure with **Reschedule** on its departure page at any
-  time before its start day; **Move the date** only appears in the not-enough-joiners alert. It goes live at once
-  and the admins are notified; no approval is needed. Everyone already booked is asked to accept the new dates or
-  cancel with a full refund of what they paid. Until they answer, payments, refund requests and 24-hour holds
-  pause, and no overdue notice goes out. For holds and the overdue balance the pause ends on the new start date:
-  an unanswered hold can then expire and an unpaid balance can turn overdue. Accepting resets the booking's
-  balance due date (never to a past day). New dates can be answered only before the new start day (Manila). If
-  nobody answers by then, the change closes as **lapsed** and the booking stays on the new dates; when the booking
-  is still active, the traveler and the organizer are both notified. Other edits to a published trip's dates
-  (through the package editor) still wait for admin approval, and are refused once the trip has started. Admins
-  see every move under **Rescheduled departures** on Listings (read-only).
-- **Refund terms.** Whether a trip is refundable, and its refund window, are copied onto each booking when it is
-  made; later package edits never change them. The window counts back from the trip's current start date, so a
-  reschedule moves it with the trip. With no window set, refund requests stay open until the trip starts.
-  Refunds always close at 00:00 (Manila) on the start day: a window of N days stays open until the end of the day
-  N days before departure, and a 0-day window, or none, until the day before departure. Screens word it with one
-  helper (`formatRefundWindow` in `src/lib/format.ts`).
-- **Full refunds when the trip is taken away.** When the organizer cancels a departure, everything verified as paid
-  and not yet refunded (verified payments minus refunds already recorded) is approved for refund. The same happens
-  when a traveler declines new dates and the booking's terms still give a refund, or a refund is already open. An open refund request, or a
-  smaller approved refund, is raised to that amount instead of a second refund being opened, so the total never
-  goes above what was paid. If nothing is left to refund, the open refund is rejected.
-- **Refund amounts.** An organizer approving a refund can change the amount, but only to a whole number of pesos,
-  from 1 up to what is left (verified payments minus refunds already approved or recorded).
-- **Overdue balance.** After the 3-day grace, the organizer can cancel a booking whose balance is overdue. If money
-  was paid and no refund is open, a refund for the amount not yet refunded opens as **requested**, not approved:
-  the organizer still decides it (approve, change the amount, or reject). A refund already open is left as it is.
-- **Reports.** A report about a booking can be filed only by its traveler or its organizer, and if it also names a
-  trip, the booking must belong to that trip.
-- **Giving up a seat.** When a paid booking has no refund (non-refundable, or the window closed), the traveler can
-  choose **Give up my seat** on the cancel page. The slots are freed, the organizer is notified, and no refund is
-  promised: the money paid stays with the organizer.
-- **Minimum joiners.** A package can set an optional minimum. Trip pages show "Needs N to go". Within 14 days of
-  departure, if it is not reached, the organizer is notified and can move the date or cancel with full refunds.
-- **Reminders.** Travelers are notified 3 days before a balance is due, 7 days before the trip and the day before.
-  Each reminder goes out once, inside the app only (no email or SMS).
-- **Birth dates.** Every traveler on a request gives a birth date; organizers see them with the names.
-- **DOT accreditation.** Organizers may add it next to their ID and business permit. The admin only checks the
-  file, so the public page says "DOT accreditation on file", never "accredited".
+**Money**
+
+- Lakbay holds every payment; its cut is 10%. The admin enters what actually arrived. Less than the first required
+  amount: the booking is not confirmed and a new 24-hour hold starts. If that hold ends unfinished, what was paid is
+  refunded in full.
+- A booking's money is released to the organizer once, after the later of the full-payment date and the end of the
+  refund window, when it is fully paid (or, after a cancellation, for money that is kept).
+- Full payment is due at least 30 days before departure. Booking later than that means paying in full.
+
+**Refunds**
+
+- The traveler asks, the organizer approves, Lakbay approves, then the money is sent and recorded with a reference
+  number. Nobody can change the amount. A rejection shows the reason of whoever rejected.
+- Before release Lakbay sends the money; after release the organizer does. An organizer who does not can be suspended.
+- A traveler cancelling inside the refund window gets what was paid less the package's processing fee (10% unless
+  set otherwise). A balance never paid: the down payment is **not refundable**. The organizer may cancel after
+  the 3-day grace (the seat opens again); if it is still unpaid a week before departure, Lakbay cancels it by itself and
+  the seat stays empty. A booking that went through a date change keeps the organizer's manual cancel only.
+- The organizer cancels, or the traveler declines new dates: everything paid comes back, whatever the refund terms.
+  The organizer's step counts as done. Someone who gave up a seat is also refunded in full if the whole trip is
+  cancelled later.
+- A trip moved while too few joiners had paid: a traveler who declines picks a full refund or a **travel fund** with
+  the same organizer, valid one year. A booking already released offers the refund only.
+
+**Booking**
+
+- The person booking is 18 or older. Optional child (3 to 11) and infant (under 3) prices; everyone takes a seat.
+- A second booking on the same trip is marked as the same person. A trip within 3 days of another of yours asks you
+  to tick that Lakbay is not responsible if you miss one.
+- Requests can't be approved from departure day. Joiner changes close 3 days before.
+- Only paid seats count toward the minimum.
+
+**Organizer, admin and notices**
+
+- The admin can suspend an organizer (trips hidden, no requests or approvals; confirmed bookings stay) or remove a
+  trip (same effect on bookings as a cancellation). A report the traveler wins can end in a refund (which also
+  cancels a booking still on the trip), a warning or a suspension.
+- Changing the meeting point or call time notifies booked travelers. A receipt unchecked on departure day reminds
+  the admin.
+- **Rescheduling.** An organizer can move a published departure any time before its start day. It goes live at once.
+  Travelers accept or cancel with a full refund; no answer keeps them on the new dates.
 
 ## Saved data and tests
 
-- **Saved-data upgrade.** The data layer is at `DB_VERSION` 3. Data saved by the previous version is upgraded in
-  place and keeps your trips and bookings (`src/lib/db/migrate.ts`); only data it cannot read or use is replaced by
+- **Saved-data upgrade.** The data layer is at `DB_VERSION` 4. Data saved by earlier versions is upgraded in
+  place and keeps your trips and bookings (walk-in bookings, a removed feature, are dropped) (`src/lib/db/migrate.ts`); only data it cannot read or use is replaced by
   fresh sample data. Before that happens, the unusable text is copied to the `localStorage` key `lakbay.db.backup`
   (one copy: a later backup replaces it). The data itself stays under `tripmate.db.v1`.
 - **End-to-end tests.** `npm run test:e2e` runs Playwright against the app in a real browser. It is local only:
@@ -150,8 +156,8 @@ PRODUCT.md, DESIGN.md product facts and the design system (tokens, rules, contra
 - **No real files.** Receipt images are shrunk and kept as small data URLs; PDFs, and the organizer's ID and
   permit documents, keep only the file name. There is no package photo upload yet, so trips use a typographic
   "ticket" visual.
-- **No money handling.** Payments happen outside the app. Lakbay records the receipt and the organizer
-  confirms it.
+- **No money handling.** Money is only recorded. The GCash and bank details shown for Lakbay are placeholders.
+- **Open rules.** What happens to a travel fund that expires unused is not decided.
 - **Sample data is made up.** Trips, organizers, people and prices are illustrative. There are no reviews until
   someone completes a trip and posts one.
 - **Time zone.** Dates and times are shown in Asia/Manila.
@@ -162,6 +168,6 @@ PRODUCT.md, DESIGN.md product facts and the design system (tokens, rules, contra
   reply once (Organizer > More > Disputes) before an admin resolves it. The admin sees both sides, and can resolve
   without a reply. Both people are notified of the outcome. There is no back-and-forth, no evidence uploads and no
   appeal; an organizer's own reports about a booking notify the traveler only of the outcome.
-- **Not built (by design).** Dark mode, analytics, a social feed, saved trips, a waitlist, private tour booking.
-  A real database, login with the three roles, server-side checks and secure file storage are an optional later
-  phase.
+- **Not built (by design).** Dark mode, analytics, a social feed, saved trips, a waitlist, private tour booking,
+  PayMongo, email, staff or driver logins, deducting from future payouts. A real database, login with the three roles, server-side checks and secure file storage are an optional later
+  phase

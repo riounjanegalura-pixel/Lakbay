@@ -37,7 +37,7 @@ describe("minimum joiners", () => {
     const s = fresh();
     const pkg = s.packages.find((p) => p.id === "pk_siargao")!;
     pkg.content.minSlots = 10;
-    const m = minimumStatus(pkg, s.bookings);
+    const m = minimumStatus(pkg, s.bookings, s.payments);
     expect(m.min).toBe(10);
     expect(m.reached).toBe(false);
     expect(m.needed).toBe(10 - m.taken);
@@ -54,17 +54,17 @@ describe("minimum joiners", () => {
     s.packages.find((p) => p.id === "pk_siargao")!.content.minSlots = 11;
     const early = reconcile(s, NOW); // more than 14 days out: no warning
     expect(titles(early, ORG1)).not.toContain("Minimum joiners not reached");
-    const close = new Date("2026-12-14T02:00:00Z");
+    const close = new Date("2027-01-13T02:00:00Z");
     const a = reconcile(early, close);
     expect(titles(a, ORG1).filter((t) => t === "Minimum joiners not reached").length).toBe(1);
-    const b = reconcile(a, new Date("2026-12-15T02:00:00Z"));
+    const b = reconcile(a, new Date("2027-01-14T02:00:00Z"));
     expect(titles(b, ORG1).filter((t) => t === "Minimum joiners not reached").length).toBe(1);
   });
 
   it("does not warn when the minimum is reached", () => {
     const s = fresh();
     s.packages.find((p) => p.id === "pk_siargao")!.content.minSlots = 3;
-    const a = reconcile(s, new Date("2026-12-14T02:00:00Z"));
+    const a = reconcile(s, new Date("2027-01-13T02:00:00Z"));
     expect(titles(a, ORG1)).not.toContain("Minimum joiners not reached");
   });
 });
@@ -72,7 +72,7 @@ describe("minimum joiners", () => {
 describe("a date change the traveler answers", () => {
   const moved = (s: DbState) => {
     const pkg = s.packages.find((p) => p.id === "pk_siargao")!;
-    pkg.pendingEdit = { ...structuredClone(pkg.content), startDate: "2027-01-10", endDate: "2027-01-13", balanceDueDate: "2027-01-01" };
+    pkg.pendingEdit = { ...structuredClone(pkg.content), startDate: "2027-02-09", endDate: "2027-02-12", balanceDueDate: "2027-01-10" };
     return approvePackage(s, { adminId: ADMIN, packageId: "pk_siargao" }, NOW);
   };
 
@@ -80,8 +80,8 @@ describe("a date change the traveler answers", () => {
     const s = moved(fresh());
     const ana = anaConfirmed(s);
     expect(ana.dateChange?.status).toBe("open");
-    expect(ana.dateChange?.oldStart).toBe("2026-12-25");
-    expect(ana.dateChange?.newStart).toBe("2027-01-10");
+    expect(ana.dateChange?.oldStart).toBe("2027-01-24");
+    expect(ana.dateChange?.newStart).toBe("2027-02-09");
     expect(titles(s, "u_ana")).toContain("The trip dates changed");
     expect(bookingView(s, ana.id)!.nextAction.kind).toBe("respond_dates");
     expect(bookingView(s, ana.id)!.nextRequired).toBeNull();
@@ -98,7 +98,7 @@ describe("a date change the traveler answers", () => {
   it("blocks paying and refund requests until the traveler answers", () => {
     const s = moved(fresh());
     const ana = anaConfirmed(s);
-    expect(() => submitReceipt(s, { bookingId: ana.id, travelerId: "u_ana", method: "gcash", receiptName: "r.jpg", receiptData: null }, NOW)).toThrow(/dates changed/i);
+    expect(() => submitReceipt(s, { bookingId: ana.id, travelerId: "u_ana", method: "gcash", referenceNumber: "REF1", receiptName: "r.jpg", receiptData: null }, NOW)).toThrow(/dates changed/i);
     expect(() => requestRefund(s, { bookingId: ana.id, travelerId: "u_ana", reason: "Changed plans" }, NOW)).toThrow(/dates changed/i);
   });
 
@@ -109,7 +109,7 @@ describe("a date change the traveler answers", () => {
     const b = n.bookings.find((x) => x.id === ana.id)!;
     expect(b.status).toBe("confirmed");
     expect(b.dateChange?.status).toBe("accepted");
-    expect(b.balanceDueDate).toBe("2027-01-01");
+    expect(b.balanceDueDate).toBe("2027-01-10");
     expect(titles(n, ORG1)).toContain("New dates accepted");
     expect(() => respondToDateChange(n, { bookingId: ana.id, travelerId: "u_ana", accept: false }, NOW)).toThrow(/no date change/i);
   });
@@ -125,7 +125,7 @@ describe("a date change the traveler answers", () => {
     expect(b.cancelKind).toBe("dates");
     const rf = n.refunds.filter((r) => r.bookingId === ana.id);
     expect(rf.length).toBe(1);
-    expect(rf[0].status).toBe("approved");
+    expect(rf[0].status).toBe("organizer_approved");
     expect(rf[0].amount).toBe(paid);
     expect(titles(n, ORG1)).toContain("Joiner cancelled after the date change");
   });
@@ -161,27 +161,29 @@ describe("automatic reminders", () => {
   it("no balance reminder while a receipt is waiting for review", () => {
     const s = fresh();
     const ana = anaConfirmed(s);
-    const withReceipt = submitReceipt(s, { bookingId: ana.id, travelerId: "u_ana", method: "gcash", receiptName: "r.jpg", receiptData: null }, NOW);
+    const withReceipt = submitReceipt(s, { bookingId: ana.id, travelerId: "u_ana", method: "gcash", referenceNumber: "REF1", receiptName: "r.jpg", receiptData: null }, NOW);
     const at = new Date(endOfDay(ana.balanceDueDate).getTime() - 2 * 24 * 60 * 60 * 1000);
     expect(titles(reconcile(withReceipt, at), "u_ana")).not.toContain("Balance due soon");
   });
 
   it("the trip reminders go out a week before and the day before, once each", () => {
     const s = fresh();
-    const a = reconcile(s, new Date("2026-12-19T02:00:00Z")); // 6 days before the 25th
+    // Ana's balance would be forfeited a week before departure; these reminders are for a booking that is paid up.
+    s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!.plan = "full";
+    const a = reconcile(s, new Date("2027-01-18T02:00:00Z")); // 6 days before 24 January
     expect(titles(a, "u_ana").some((t) => /leaves in \d+ days/.test(t))).toBe(true);
-    const a2 = reconcile(a, new Date("2026-12-20T02:00:00Z"));
+    const a2 = reconcile(a, new Date("2027-01-19T02:00:00Z"));
     expect(titles(a2, "u_ana").filter((t) => /leaves in \d+ days/.test(t)).length).toBe(1);
-    const b = reconcile(a2, new Date("2026-12-24T02:00:00Z")); // the day before
+    const b = reconcile(a2, new Date("2027-01-23T02:00:00Z")); // the day before
     expect(titles(b, "u_ana").filter((t) => t === "Your trip leaves tomorrow").length).toBe(1);
-    const c = reconcile(b, new Date("2026-12-24T06:00:00Z"));
+    const c = reconcile(b, new Date("2027-01-23T06:00:00Z"));
     expect(titles(c, "u_ana").filter((t) => t === "Your trip leaves tomorrow").length).toBe(1);
   });
 
   it("no trip reminder for a booking that is not confirmed", () => {
     const s = fresh();
     const r = requestBooking(s, { packageId: "pk_pulag", travelerId: "u_ben", travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-01-01"], plan: "full" }, NOW);
-    const a = reconcile(r.state, new Date("2026-12-28T02:00:00Z"));
+    const a = reconcile(r.state, new Date("2027-01-27T02:00:00Z"));
     expect(titles(a, "u_ben").some((t) => /leaves/.test(t))).toBe(false);
   });
 });

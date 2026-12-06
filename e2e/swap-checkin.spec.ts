@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { EMAILS, signInAs } from "./helpers";
 
-test("walk-in booking, joiner change and check-in", async ({ page }, info) => {
+test("joiner change and check-in", async ({ page }, info) => {
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
   const noSideScroll = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 360, height: 780 });
@@ -18,28 +18,21 @@ test("walk-in booking, joiner change and check-in", async ({ page }, info) => {
   await expect(page.getByText(/Waiting for .* to approve: Mark Reyes to Leo Tan/)).toBeVisible();
   await noSideScroll();
 
-  // Organizer approves it and adds a walk-in.
+  // Organizer approves it.
   await signInAs(page, EMAILS.marco);
   await page.goto("/organizer/departures/pk_siargao");
   await page.getByRole("button", { name: "Approve change" }).click();
-  await page.getByRole("button", { name: "Add walk-in booking" }).click();
-  const add = page.getByRole("dialog");
-  await add.getByLabel("Joiner 1 name").fill("Pia Santos");
-  await add.getByLabel("Phone number").fill("0917 222 3333");
-  await add.getByLabel("Amount received (PHP)").fill("3000");
-  await shot("walkin-form");
-  await add.getByRole("button", { name: "Add booking" }).click();
-  await expect(page.getByText("Walk-in · 0917 222 3333")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve change" })).toHaveCount(0);
   await noSideScroll();
   await shot("departure");
 
   // Check-in on the passenger list, on a phone.
   await page.goto("/organizer/departures/pk_siargao/manifest");
   await expect(page.getByRole("rowheader", { name: /leo tan/i })).toBeVisible();
-  await page.getByRole("checkbox", { name: "Pia Santos is present" }).check();
+  await page.getByRole("checkbox", { name: "Leo Tan is present" }).check();
   await expect(page.getByText("1 present")).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("checkbox", { name: "Pia Santos is present" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Leo Tan is present" })).toBeChecked();
   await noSideScroll();
   await shot("checkin");
 });

@@ -12,9 +12,9 @@ Confirmed by the owner: Next.js (App Router), TypeScript, Tailwind CSS with desi
 
 ## Users
 
-- **Traveler / joiner.** Someone in the Philippines, often travelling alone or with one to three companions, who joins an organizer's group trip. Their job: find a trip, compare options, request a seat, pay the organizer outside the app, and keep track of what is confirmed and what is owed.
-- **Travel organizer.** A small operator or guide who runs scheduled group departures. Their job: publish packages, approve requests, check payment receipts, manage slots, send announcements, handle refunds and cancellations.
-- **System administrator.** Verifies organizers' documents, approves new packages and edits to price, dates, inclusions or refund policy (an organizer's move of a published departure goes live at once; the admin is notified and can review it under Rescheduled departures), and resolves reports and disputes.
+- **Traveler / joiner.** Someone in the Philippines, often travelling alone or with one to three companions, who joins an organizer's group trip. Their job: find a trip, compare options, request a seat, pay Lakbay outside the app, and keep track of what is confirmed and what is owed.
+- **Travel organizer.** A small operator or guide who runs scheduled group departures. Their job: publish packages, approve requests, manage slots, send announcements, handle refunds and cancellations.
+- **System administrator.** Verifies organizers' documents, approves new packages and edits to price, dates, inclusions or refund policy (an organizer's move of a published departure goes live at once; the admin is notified and can review it under Rescheduled departures), checks payment receipts, records payouts, gives the second refund approval, resolves reports and disputes, and can suspend organizers or remove trips.
 
 "Independent traveler" means a person travelling alone who joins a group trip. Private tour booking is out of scope.
 
@@ -26,7 +26,7 @@ Success: a joiner can go from search to a confirmed seat without leaving the app
 
 ## Positioning
 
-Lakbay never processes money. It tracks the booking and the payment trail (GCash or bank transfer straight to the organizer, then a receipt upload that the organizer verifies). That makes it a coordination and trust layer for organizers who already collect payments themselves, not a payment gateway.
+Lakbay holds each payment and releases it to the organizer later, less 10%, and returns it through two approvals when a refund is due. In this prototype all of that is recorded only: no real money moves and there is no payment gateway.
 
 ## Constraints
 
@@ -34,7 +34,7 @@ Lakbay never processes money. It tracks the booking and the payment trail (GCash
 - Slots can never be oversold. Requests hold slots for 24 hours (organizer reply, then receipt upload).
 - No card form, no payment gateway, no "approve in GCash app".
 - Light theme only. No dark mode, analytics, social feed or waitlist.
-- Travel planning (requested by the client): saved trips and comparison, a trip checklist on accepted bookings, call time, things to bring and an estimated extra budget. Organizers get a passenger list (print and CSV) with check-in, money totals and a minimum-joiner indicator, can add walk-in bookings (cash recorded outside the app), and approve joiner changes a traveler asks for.
+- Travel planning (requested by the client): saved trips and comparison, a trip checklist on accepted bookings, call time, things to bring and an estimated extra budget. Organizers get a passenger list (print and CSV) with check-in, money totals and a minimum-joiner indicator, and approve joiner changes a traveler asks for.
 - Later phase, not built: PayMongo payments and Brevo email, which need a server and a real database.
 - Sample data is illustrative and must be marked as such. No invented testimonials or visible placeholder text.
 

@@ -26,8 +26,8 @@ export function HomeHero() {
             Group trips from local organizers, in one place. Compare, request a slot, and track what you&apos;ve paid.
           </p>
           <p className="mt-2 max-w-[52ch] text-sm text-ink-3 md:mt-3 md:text-base">
-            <strong className="font-semibold text-ink">Lakbay never handles money.</strong> You pay the organizer
-            directly.
+            <strong className="font-semibold text-ink">Lakbay holds your payment.</strong> The organizer gets it
+            later.
           </p>
         </div>
         <div className="hidden lg:block">

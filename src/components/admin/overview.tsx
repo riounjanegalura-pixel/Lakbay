@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { adminOverview, pendingListings, reportsForAdmin } from "@/lib/db/repo";
+import { adminOverview, adminReceipts, adminRefunds, pendingListings, reportsForAdmin } from "@/lib/db/repo";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { PageHead } from "@/components/organizer/kit";
@@ -35,8 +35,21 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
   const open = reportsForAdmin(ctx.db).open;
   const oldestReport = [...open].sort((a, b) => a.report.createdAt.localeCompare(b.report.createdAt))[0];
 
+  const receipts = adminReceipts(ctx.db);
+  const refunds = adminRefunds(ctx.db).open.filter((r) => r.refund.status === "organizer_approved" || !r.view.booking.release);
+
   const primary =
-    ov.reportsOpen > 0 ? (
+    receipts.length > 0 ? (
+      <ButtonLink href="/admin/receipts" variant="primary">
+        Check {plural(receipts.length, "receipt", "receipts")}
+        <Icon name="arrow-right" size={18} />
+      </ButtonLink>
+    ) : refunds.length > 0 ? (
+      <ButtonLink href="/admin/refunds" variant="primary">
+        Handle {plural(refunds.length, "refund", "refunds")}
+        <Icon name="arrow-right" size={18} />
+      </ButtonLink>
+    ) : ov.reportsOpen > 0 ? (
       <ButtonLink href="/admin/reports" variant="primary">
         Resolve {plural(ov.reportsOpen, "report", "reports")}
         <Icon name="arrow-right" size={18} />
@@ -54,6 +67,15 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
     ) : undefined;
 
   const queues: QueueSpec[] = [
+    { key: "refunds", href: "/admin/refunds", icon: "refund", label: "Refunds waiting", count: refunds.length, baseline: null },
+    {
+      key: "receipts",
+      href: "/admin/receipts",
+      icon: "receipt",
+      label: "Receipts to check",
+      count: receipts.length,
+      baseline: receipts[0] ? <>oldest <span className="font-mono tabular">{ago(receipts[0].payment.submittedAt, ctx.now)}</span> ago</> : null,
+    },
     {
       key: "reports",
       href: "/admin/reports",

@@ -1,11 +1,11 @@
-import { canAnswerDateChange, type BookingView } from "@/lib/db/repo";
+import { canAnswerDateChange, type BookingView, isOpenRefund } from "@/lib/db/repo";
 import { formatDate, formatPeso } from "@/lib/format";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 
 /**
  * The booking journey, the same five steps everywhere a booking appears:
- * Request → Organizer approves → Pay and upload receipt → Organizer verifies → Confirmed.
+ * Request → Organizer approves → Pay and upload receipt → Lakbay verifies → Confirmed.
  * Current step = filled node with a ring and the word "Now"; orange only when
  * it is the traveler's turn. Terminal states end the line with an X.
  */
@@ -13,7 +13,7 @@ export const JOURNEY_STEPS = [
   { long: "Request", short: "Request" },
   { long: "Organizer approves", short: "Approve" },
   { long: "Pay and upload receipt", short: "Pay" },
-  { long: "Organizer verifies", short: "Verify" },
+  { long: "Lakbay verifies", short: "Verify" },
   { long: "Confirmed", short: "Confirmed" },
 ] as const;
 
@@ -22,7 +22,7 @@ export interface Journey {
   current: number;
   ended?: { at: number; label: string; tone: "danger" | "neutral" };
   /** "you" = the person looking at the screen. "joiner" is the organizer's view of a traveler's turn. */
-  waitingOn: "you" | "organizer" | "joiner" | "none";
+  waitingOn: "you" | "organizer" | "lakbay" | "joiner" | "none";
   /** Who is waiting on whom, in one sentence. */
   now: string;
   next?: string;
@@ -74,7 +74,7 @@ export function journeyOf(v: BookingView, now: Date): Journey {
   const org = v.trip.organizer.brand;
   const had = (k: string) => b.timeline.some((e) => e.kind === k);
   const submitted = v.payments.some((p) => p.status === "submitted");
-  const openRefund = v.refunds.find((r) => r.status === "requested" || r.status === "approved");
+  const openRefund = v.refunds.find(isOpenRefund);
 
   // The organizer moved the dates: nothing moves (no payment) until the traveler answers.
   if (dateChangeOpen(v, now))
@@ -91,14 +91,14 @@ export function journeyOf(v: BookingView, now: Date): Journey {
         current: 1,
         waitingOn: "organizer",
         now: `Waiting on ${org} to approve your request.`,
-        next: "Then you pay the organizer and upload the receipt.",
+        next: "Then you pay Lakbay and upload the receipt.",
       };
     case "awaiting_payment":
       if (submitted)
         return {
           current: 3,
-          waitingOn: "organizer",
-          now: `Waiting on ${org} to verify your receipt.`,
+          waitingOn: "lakbay",
+          now: "Waiting on Lakbay to verify your receipt.",
           next: "Once it checks out, your booking is confirmed.",
         };
       return {
@@ -108,12 +108,14 @@ export function journeyOf(v: BookingView, now: Date): Journey {
           b.paymentStatus === "receipt_rejected"
             ? "Your turn: your receipt was rejected. Upload a corrected one."
             : `Your turn: send ${v.nextRequired ? formatPeso(v.nextRequired.amount) : "the payment"} and upload the receipt.`,
-        next: `Then ${org} verifies it and you're confirmed.`,
+        next: "Then Lakbay verifies it and you're confirmed.",
       };
     case "confirmed":
       if (openRefund)
-        return { current: 5, waitingOn: "organizer", now: `Refund requested. Waiting on ${org} to decide.` };
-      if (submitted) return { current: 5, waitingOn: "organizer", now: `Confirmed. ${org} is checking your balance receipt.` };
+        return openRefund.status === "requested"
+          ? { current: 5, waitingOn: "organizer", now: `Refund requested. Waiting on ${org} to decide.` }
+          : { current: 5, waitingOn: openRefund.status === "approved" && b.release ? "organizer" : "lakbay", now: openRefund.status === "approved" ? "Refund approved. Waiting for the money to be sent." : "Refund requested. Waiting on Lakbay to approve it." };
+      if (submitted) return { current: 5, waitingOn: "lakbay", now: "Confirmed. Lakbay is checking your balance receipt." };
       if (v.nextRequired?.kind === "balance")
         return {
           current: 5,
@@ -146,17 +148,22 @@ export function journeyOf(v: BookingView, now: Date): Journey {
       const recorded = v.refunds.find((r) => r.status === "recorded");
       const approved = v.refunds.find((r) => r.status === "approved");
       const requested = v.refunds.find((r) => r.status === "requested");
+      const checking = v.refunds.find((r) => r.status === "organizer_approved");
       return {
         current: at,
         ended: { at, label: "Cancelled", tone: "neutral" },
-        waitingOn: approved || requested ? "organizer" : "none",
+        waitingOn: checking || (approved && !b.release) ? "lakbay" : approved || requested ? "organizer" : "none",
         now: recorded
           ? `This booking was cancelled. ${org} recorded a ${formatPeso(recorded.amount)} refund.`
           : approved
-            ? `This booking was cancelled. Waiting on ${org} to send your ${formatPeso(approved.amount)} refund.`
+            ? `This booking was cancelled. Waiting on ${b.release ? org : "Lakbay"} to send your ${formatPeso(approved.amount)} refund.`
+            : checking
+              ? `This booking was cancelled. Waiting on Lakbay to approve your ${formatPeso(checking.amount)} refund.`
             : requested
               ? `This booking was cancelled. Waiting on ${org} to decide your refund.`
-              : gaveUpSeat(v)
+              : v.travelFund
+                ? `This booking was cancelled. Your money is a travel fund with ${org}.`
+                : gaveUpSeat(v)
                 ? `${b.cancelKind === "dates" ? "You cancelled after the date change" : "You gave up your seat"}. The ${formatPeso(v.paid)} you paid is not refunded under this booking's terms.`
                 : v.paid > 0
                 ? "This booking was cancelled. Money paid goes through the refund steps."
@@ -175,9 +182,9 @@ export function organizerJourneyOf(v: BookingView, now: Date): Journey {
   const b = v.booking;
   const lead = b.travelerNames[0] ?? "The joiner";
   const submitted = v.payments.some((p) => p.status === "submitted");
-  const openRefund = v.refunds.find((r) => r.status === "requested" || r.status === "approved");
+  const openRefund = v.refunds.find(isOpenRefund);
   if (t.ended) {
-    const refund = v.refunds.find((r) => r.status === "approved");
+    const refund = v.refunds.find((r) => r.status === "approved" && b.release);
     return refund
       ? { ...t, waitingOn: "you", ended: t.ended, now: `Cancelled. Send the ${formatPeso(refund.amount)} refund, then record it.` }
       : {
@@ -194,18 +201,26 @@ export function organizerJourneyOf(v: BookingView, now: Date): Journey {
   }
   if (dateChangeOpen(v, now))
     return { ...t, waitingOn: "joiner", now: `Waiting on ${lead} to accept the new dates or cancel${v.paid > 0 && v.dateRefund ? " for a full refund" : ""}.`, next: undefined };
-  if (openRefund)
+  if (openRefund) {
+    const send = openRefund.status === "approved" && !!b.release;
     return {
       ...t,
-      waitingOn: "you",
-      now: openRefund.status === "requested" ? `${lead} asked for a refund. Your turn to decide.` : `Refund approved. Send ${formatPeso(openRefund.amount)}, then record it.`,
+      waitingOn: openRefund.status === "requested" || send ? "you" : "lakbay",
+      now:
+        openRefund.status === "requested"
+          ? `${lead} asked for a refund. Your turn to decide.`
+          : send
+            ? "Refund approved. Send it, then record it."
+            : "Refund waiting on Lakbay.",
+      next: undefined,
     };
+  }
   switch (b.status) {
     case "pending":
       return { ...t, waitingOn: "you", now: `Your turn: approve or decline ${lead}'s request.`, next: "Approving starts their 24-hour clock to pay." };
     case "awaiting_payment":
       return submitted
-        ? { ...t, waitingOn: "you", now: "Your turn: check the receipt.", next: "Verifying it confirms the booking." }
+        ? { ...t, waitingOn: "lakbay", now: "Waiting on Lakbay to check the receipt.", next: "Verifying it confirms the booking." }
         : {
             ...t,
             waitingOn: "joiner",
@@ -213,7 +228,7 @@ export function organizerJourneyOf(v: BookingView, now: Date): Journey {
             next: undefined,
           };
     case "confirmed":
-      if (submitted) return { ...t, waitingOn: "you", now: "Confirmed. Your turn: check the balance receipt." };
+      if (submitted) return { ...t, waitingOn: "lakbay", now: "Confirmed. Lakbay is checking the balance receipt." };
       if (v.nextRequired?.kind === "balance")
         return {
           ...t,
@@ -345,11 +360,11 @@ export function WaitingChip({ journey: j }: { journey: Journey }) {
         Your turn
       </span>
     );
-  if (j.waitingOn === "organizer")
+  if (j.waitingOn === "organizer" || j.waitingOn === "lakbay")
     return (
       <span className="inline-flex flex-none items-center gap-1 rounded-sm border border-harbor/25 bg-harbor-wash px-1.5 text-sm font-semibold text-harbor-ink">
         <Icon name="clock" size={14} />
-        Waiting on organizer
+        Waiting on {j.waitingOn === "lakbay" ? "Lakbay" : "organizer"}
       </span>
     );
   if (j.waitingOn === "joiner")

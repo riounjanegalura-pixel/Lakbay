@@ -12,7 +12,7 @@ import {
   submitReceipt,
   verifyReceipt,
 } from "./actions";
-import { HOLD_MS, bookingTotal, canOrganizerCancelOverdue, endOfDay, GRACE_MS, isOverdue, refundEligibility, slotsLeft } from "./rules";
+import { bookingBalance, HOLD_MS, bookingTotal, canOrganizerCancelOverdue, endOfDay, GRACE_MS, isOverdue, refundEligibility, slotsLeft } from "./rules";
 import { createSeed } from "./seed";
 import { bookingView } from "./selectors";
 import { RuleError, type DbState } from "./types";
@@ -26,7 +26,7 @@ function request(s: DbState, pkg: string, names: string[], plan: "full" | "down_
   return requestBooking(s, { packageId: pkg, travelerId: "u_ben", travelerNames: names, travelerBirthdates: names.map(() => "1995-01-01"), plan }, NOW);
 }
 const receipt = (s: DbState, bookingId: string, at = NOW) =>
-  submitReceipt(s, { bookingId, travelerId: "u_ben", method: "gcash", receiptName: "r.jpg", receiptData: null }, at);
+  submitReceipt(s, { bookingId, travelerId: "u_ben", method: "gcash", referenceNumber: "REF1", receiptName: "r.jpg", receiptData: null }, at);
 
 describe("slots", () => {
   it("shows a full trip as full and refuses requests", () => {
@@ -84,7 +84,7 @@ describe("booking path", () => {
     expect(pay.amount).toBe(1000 * 2);
     expect(s.bookings.find((x) => x.id === bookingId)!.paymentStatus).toBe("receipt_submitted");
 
-    s = verifyReceipt(s, { paymentId: pay.id, organizerId: ORG }, NOW);
+    s = verifyReceipt(s, { paymentId: pay.id, adminId: "u_admin", amountReceived: s.payments.find((q) => q.id === pay.id)!.amount }, NOW);
     b = s.bookings.find((x) => x.id === bookingId)!;
     expect(b.status).toBe("confirmed");
     expect(b.paymentStatus).toBe("partially_paid");
@@ -102,7 +102,7 @@ describe("booking path", () => {
     s = receipt(s, r.bookingId);
     const pay = s.payments.find((p) => p.bookingId === r.bookingId)!;
     expect(pay.kind).toBe("full");
-    s = verifyReceipt(s, { paymentId: pay.id, organizerId: ORG }, NOW);
+    s = verifyReceipt(s, { paymentId: pay.id, adminId: "u_admin", amountReceived: s.payments.find((q) => q.id === pay.id)!.amount }, NOW);
     const b = s.bookings.find((x) => x.id === r.bookingId)!;
     expect(b.status).toBe("confirmed");
     expect(b.paymentStatus).toBe("fully_paid");
@@ -147,7 +147,7 @@ describe("holds", () => {
     expect(s.bookings.find((x) => x.id === r.bookingId)!.status).toBe("awaiting_payment");
 
     const pay = s.payments.find((p) => p.bookingId === r.bookingId)!;
-    s = rejectReceipt(s, { paymentId: pay.id, organizerId: ORG, reason: "Blurry" }, hours(72));
+    s = rejectReceipt(s, { paymentId: pay.id, adminId: "u_admin", reason: "Blurry" }, hours(72));
     const b = s.bookings.find((x) => x.id === r.bookingId)!;
     expect(b.paymentStatus).toBe("receipt_rejected");
     expect(new Date(b.holdExpiresAt!).getTime()).toBe(hours(72).getTime() + HOLD_MS);
@@ -164,7 +164,7 @@ describe("holds", () => {
     s = approveBooking(r.state, { bookingId: r.bookingId, organizerId: ORG }, NOW);
     s = receipt(s, r.bookingId);
     const pay = s.payments.find((p) => p.bookingId === r.bookingId)!;
-    expect(() => rejectReceipt(s, { paymentId: pay.id, organizerId: ORG, reason: "" }, NOW)).toThrow();
+    expect(() => rejectReceipt(s, { paymentId: pay.id, adminId: "u_admin", reason: "" }, NOW)).toThrow();
   });
 });
 
@@ -188,6 +188,8 @@ describe("completion and overdue", () => {
     const ana = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
     const pkg = s.packages.find((p) => p.id === ana.packageId)!;
     const after = new Date(endOfDay(pkg.content.endDate).getTime() + 60_000);
+    // Only a fully paid booking completes: pay the rest first.
+    s.payments.push({ ...s.payments.find((p) => p.bookingId === ana.id && p.status === "verified")!, id: "pay_rest", amount: bookingBalance(ana) });
     const next = reconcile(s, after);
     expect(next.bookings.find((b) => b.id === ana.id)!.status).toBe("completed");
   });
@@ -231,13 +233,13 @@ describe("views", () => {
 });
 
 describe("refund request", () => {
-  it("lets a traveler with verified money request a refund for the amount paid", () => {
+  it("lets a traveler with verified money request a refund for the amount paid less the fee", () => {
     const s = fresh();
     const ana = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
     const next = requestRefund(s, { bookingId: ana.id, travelerId: "u_ana", reason: "Change of plans" }, NOW);
     const rf = next.refunds.find((r) => r.bookingId === ana.id)!;
     expect(rf.status).toBe("requested");
-    expect(rf.amount).toBe(ana.downPaymentPerSeat * ana.seats);
+    expect(rf.amount).toBe(Math.round(ana.downPaymentPerSeat * ana.seats * 0.9));
     expect(next.bookings.find((b) => b.id === ana.id)!.paymentStatus).toBe("refund_requested");
     expect(() => requestRefund(next, { bookingId: ana.id, travelerId: "u_ana", reason: "again" }, NOW)).toThrow(/already open/i);
     expect(bookingView(next, ana.id)!.nextAction.kind).toBe("refund_pending");
@@ -332,7 +334,7 @@ describe("organizer reschedule (natural disaster)", () => {
     expect(accepted.bookings.find((x) => x.id === b.id)!.balanceDueDate).toBe(plus(c.balanceDueDate, 30));
     const declined = respondToDateChange(moved, { bookingId: b.id, travelerId: b.travelerId, accept: false }, NOW);
     expect(declined.bookings.find((x) => x.id === b.id)!.status).toBe("cancelled");
-    expect(declined.refunds.find((r) => r.bookingId === b.id)?.status).toBe("approved");
+    expect(declined.refunds.find((r) => r.bookingId === b.id)?.status).toBe("organizer_approved");
   });
 
   it("needs a reason, valid future dates, different dates, and the organizer's own live trip", () => {

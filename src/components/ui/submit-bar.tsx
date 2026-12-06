@@ -49,7 +49,13 @@ export function SubmitBar({
   }, []);
 
   return (
-    <div ref={ref} className={cx("submit-bar", className)}>
+    <div
+      ref={ref}
+      className={cx("submit-bar", className)}
+      // Pressing the button must not blur a text field first: on phones the tab bar comes back on blur,
+      // the button moves up under the finger and the tap is lost.
+      onMouseDown={(e) => e.preventDefault()}
+    >
       <div className="submit-bar-inner">
         <p className="submit-bar-figure">
           <span className="text-sm text-ink-2">{figureLabel}</span>{" "}

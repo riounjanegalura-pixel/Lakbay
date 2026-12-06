@@ -9,6 +9,7 @@ import type { Booking, DbState, Package, PackageContent } from "./types";
  * - v2: seed packages (and their pending edits) still carrying the old seed refund text with no
  *   terms get the seed's terms and text; a refund window that is not a whole number of days, 0 or
  *   more, is dropped; bookings without terms get a snapshot of their package.
+ * - v3: bookings the organizer typed in (a removed feature) are dropped with their payments and refunds.
  * - anything else, or data missing its lists: null, and the caller starts from a fresh seed.
  *
  * Never changes the object it is given.
@@ -118,13 +119,27 @@ function fromV2(s: DbState): DbState {
     return p ? { ...b, refundTerms: refundTermsOf(p.content) } : b;
   });
 
-  return { ...s, version: DB_VERSION, packages, bookings };
+  return { ...s, version: 3, packages, bookings };
+}
+
+/** Version 3 let organizers add bookings for people with no account. Those go, which frees their seats. */
+function fromV3(s: DbState): DbState {
+  const gone = new Set(s.bookings.filter((b) => "walkIn" in b).map((b) => b.id));
+  return {
+    ...s,
+    version: DB_VERSION,
+    bookings: s.bookings.filter((b) => !gone.has(b.id)),
+    payments: s.payments.filter((p) => !gone.has(p.bookingId)),
+    // Before version 4 the organizer's approval was the last one. Now Lakbay approves next, so an approved refund that was not sent yet waits for Lakbay.
+    refunds: s.refunds.filter((r) => !gone.has(r.bookingId)).map((r) => (r.status === "approved" ? { ...r, status: "organizer_approved" as const } : r)),
+  };
 }
 
 export function migrate(raw: unknown): DbState | null {
   if (!isObject(raw) || !wellFormed(raw)) return null;
   if (raw.version === DB_VERSION) return raw as unknown as DbState;
-  if (raw.version === 2) return fromV2(raw as unknown as DbState);
+  if (raw.version === 2) return fromV3(fromV2(raw as unknown as DbState));
+  if (raw.version === 3) return fromV3(raw as unknown as DbState);
   return null;
 }
 

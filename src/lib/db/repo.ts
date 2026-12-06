@@ -16,8 +16,9 @@ export * from "./organizer-selectors";
 export * from "./phase5-selectors";
 export * from "./planning";
 export * from "./types";
-export { nowOf, graceEndsAt, refundEligibility, bookingTerms, bookingRefundEligibility, missingForPublish, needsApproval, APPROVAL_FIELDS } from "./rules";
+export { nowOf, graceEndsAt, refundEligibility, bookingTerms, bookingRefundEligibility, missingForPublish, needsApproval, APPROVAL_FIELDS, gcashNumber } from "./rules";
 export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal, swapRefusal } from "./actions";
+export type { ReportOutcome } from "./actions";
 export { ILLUSTRATIVE_NOTE } from "./seed";
 export {
   HOLD_MS,
@@ -25,6 +26,21 @@ export {
   MAX_SEATS,
   MIN_ALERT_DAYS,
   minimumStatus,
+  balanceDueFor,
+  isOpenRefund,
+  refundAfterFee,
+  feePercent,
+  refundSender,
+  releaseDate,
+  releaseRefusal,
+  canRelease,
+  heldAmount,
+  LAKBAY_CUT,
+  LAKBAY_GCASH,
+  LAKBAY_BANK,
+  seatPrice,
+  daysBefore,
+  BALANCE_DAYS,
   canReschedule,
   canAnswerDateChange,
   daysUntil,
@@ -56,6 +72,11 @@ export const repo = {
     travelerNames: string[];
     travelerBirthdates: string[];
     emergencyContact?: EmergencyContact;
+    refundGcash?: string;
+    acknowledgedCloseTrips?: boolean;
+    useFundId?: string;
+    expectedChildPricePerSeat?: number | null;
+    expectedInfantPricePerSeat?: number | null;
     plan: PaymentPlan;
     expectedPricePerSeat?: number;
     expectedDownPaymentPerSeat?: number;
@@ -70,14 +91,15 @@ export const repo = {
   submitReceipt: wrap(
     (
       s,
-      input: { bookingId: string; travelerId: string; method: PaymentMethod; receiptName: string; receiptData: string | null },
+      input: { bookingId: string; travelerId: string; method: PaymentMethod; referenceNumber: string; receiptName: string; receiptData: string | null },
     ) => actions.submitReceipt(s, input),
   ),
-  verifyReceipt: wrap((s, input: { paymentId: string; organizerId: string }) => actions.verifyReceipt(s, input)),
-  rejectReceipt: wrap((s, input: { paymentId: string; organizerId: string; reason: string }) => actions.rejectReceipt(s, input)),
+  verifyReceipt: wrap((s, input: { paymentId: string; adminId: string; amountReceived: number }) => actions.verifyReceipt(s, input)),
+  rejectReceipt: wrap((s, input: { paymentId: string; adminId: string; reason: string }) => actions.rejectReceipt(s, input)),
+  releasePayout: wrap((s, input: { adminId: string; bookingId: string }) => actions.releasePayout(s, input)),
   cancelBooking: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.cancelBooking(s, input)),
 
-  respondToDateChange: wrap((s, input: { bookingId: string; travelerId: string; accept: boolean }) => actions.respondToDateChange(s, input)),
+  respondToDateChange: wrap((s, input: { bookingId: string; travelerId: string; accept: boolean; choice?: "refund" | "fund" }) => actions.respondToDateChange(s, input)),
   requestRefund: wrap((s, input: { bookingId: string; travelerId: string; reason: string }) => actions.requestRefund(s, input)),
   /** Give up a paid seat that has no refund (non-refundable, or the window closed). */
   releaseSeat: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.releaseSeat(s, input)),
@@ -99,9 +121,9 @@ export const repo = {
   submitPackageForReview: wrap((s, input: { packageId: string; organizerId: string }) => actions.submitPackageForReview(s, input)),
   rescheduleDeparture: wrap((s, input: { packageId: string; organizerId: string; startDate: string; endDate: string; reason: string }) => actions.rescheduleDeparture(s, input)),
   cancelDeparture: wrap((s, input: { packageId: string; organizerId: string; reason: string }) => actions.cancelDeparture(s, input)),
-  approveRefund: wrap((s, input: { refundId: string; organizerId: string; amount?: number; note?: string }) => actions.approveRefund(s, input)),
-  rejectRefund: wrap((s, input: { refundId: string; organizerId: string; reason: string }) => actions.rejectRefund(s, input)),
-  recordRefund: wrap((s, input: { refundId: string; organizerId: string }) => actions.recordRefund(s, input)),
+  approveRefund: wrap((s, input: { refundId: string; actorId: string }) => actions.approveRefund(s, input)),
+  rejectRefund: wrap((s, input: { refundId: string; actorId: string; reason: string }) => actions.rejectRefund(s, input)),
+  recordRefund: wrap((s, input: { refundId: string; actorId: string; reference: string }) => actions.recordRefund(s, input)),
   cancelOverdueBooking: wrap((s, input: { bookingId: string; organizerId: string; reason: string }) => actions.cancelOverdueBooking(s, input)),
   postAnnouncement: wrap((s, input: { packageId: string; organizerId: string; title: string; text: string }) => actions.postAnnouncement(s, input)),
   updateOrganizerProfile: wrap((s, input: { organizerId: string; brand: string; bio: string; gcashNumber: string; bankDetails: string }) => actions.updateOrganizerProfile(s, input)),
@@ -128,7 +150,9 @@ export const repo = {
   approvePackage: wrap((s, input: { adminId: string; packageId: string }) => actions.approvePackage(s, input)),
   rejectPackage: wrap((s, input: { adminId: string; packageId: string; note: string }) => actions.rejectPackage(s, input)),
   replyToReport: wrap((s, input: { reportId: string; organizerId: string; text: string }) => actions.replyToReport(s, input)),
-  resolveReport: wrap((s, input: { adminId: string; reportId: string; resolution: string }) => actions.resolveReport(s, input)),
+  resolveReport: wrap((s, input: { adminId: string; reportId: string; resolution: string; outcome?: actions.ReportOutcome }) => actions.resolveReport(s, input)),
+  setOrganizerSuspended: wrap((s, input: { adminId: string; organizerId: string; suspended: boolean; reason: string }) => actions.setOrganizerSuspended(s, input)),
+  removeTrip: wrap((s, input: { adminId: string; packageId: string; reason: string }) => actions.removeTrip(s, input)),
 
   // Reports, reviews, messages, notifications
   createReport: wrap((s, input: { reporterId: string; packageId?: string; bookingId?: string; reason: string }) => actions.createReport(s, input)),
@@ -142,15 +166,7 @@ export const repo = {
   addChecklistItem: wrap((s, input: { bookingId: string; travelerId: string; text: string }) => actions.addChecklistItem(s, input)),
   removeChecklistItem: wrap((s, input: { bookingId: string; travelerId: string; id: string }) => actions.removeChecklistItem(s, input)),
 
-  // Walk-ins, joiner replacement, check-in
-  addWalkInBooking(input: actions.WalkInInput): string {
-    return commit((s) => {
-      const r = actions.addWalkInBooking(s, input);
-      return { state: r.state, result: r.bookingId };
-    });
-  },
-  recordWalkInPayment: wrap((s, input: { bookingId: string; organizerId: string; amount: number }) => actions.recordWalkInPayment(s, input)),
-  cancelWalkInBooking: wrap((s, input: { bookingId: string; organizerId: string; reason: string; refund: boolean }) => actions.cancelWalkInBooking(s, input)),
+  // Joiner replacement, check-in
   requestSwap: wrap((s, input: { bookingId: string; travelerId: string; index: number; name: string; birthdate: string }) => actions.requestSwap(s, input)),
   decideSwap: wrap((s, input: { bookingId: string; organizerId: string; approve: boolean }) => actions.decideSwap(s, input)),
   setCheckIn: wrap((s, input: { bookingId: string; organizerId: string; index: number; present: boolean }) => actions.setCheckIn(s, input)),

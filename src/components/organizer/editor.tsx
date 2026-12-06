@@ -11,6 +11,8 @@ import {
   type Organizer,
   type Package,
   type PackageContent,
+  BALANCE_DAYS,
+  daysBefore,
 } from "@/lib/db/repo";
 import { formatDate, formatPeso, formatRefundWindow } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -43,12 +45,15 @@ interface Form {
   inclusions: string;
   exclusions: string;
   pricePerSeat: string;
+  childPricePerSeat: string;
+  infantPricePerSeat: string;
   downPaymentPerSeat: string;
   totalSlots: string;
   minSlots: string;
   refundPolicy: string;
   refundable: boolean;
   refundDaysBefore: string;
+  processingFeePercent: string;
 }
 type Key = Exclude<keyof Form, "itinerary"> | "itinerary";
 
@@ -70,10 +75,13 @@ function fromContent(c: PackageContent): Form {
     inclusions: c.inclusions.join("\n"),
     exclusions: c.exclusions.join("\n"),
     pricePerSeat: c.pricePerSeat ? String(c.pricePerSeat) : "",
+    childPricePerSeat: c.childPricePerSeat !== undefined ? String(c.childPricePerSeat) : "",
+    infantPricePerSeat: c.infantPricePerSeat !== undefined ? String(c.infantPricePerSeat) : "",
     downPaymentPerSeat: c.downPaymentPerSeat ? String(c.downPaymentPerSeat) : "",
     totalSlots: c.totalSlots ? String(c.totalSlots) : "",
     minSlots: c.minSlots ? String(c.minSlots) : "",
     refundPolicy: c.refundPolicy,
+    processingFeePercent: String(c.processingFeePercent ?? 10),
     refundable: c.refundable !== false,
     refundDaysBefore: c.refundDaysBefore !== undefined ? String(c.refundDaysBefore) : "",
   };
@@ -97,11 +105,14 @@ function toContent(f: Form, photos: string[]): PackageContent {
     inclusions: lines(f.inclusions),
     exclusions: lines(f.exclusions),
     pricePerSeat: num(f.pricePerSeat),
+    ...(f.childPricePerSeat.trim() ? { childPricePerSeat: num(f.childPricePerSeat) } : {}),
+    ...(f.infantPricePerSeat.trim() ? { infantPricePerSeat: num(f.infantPricePerSeat) } : {}),
     totalSlots: num(f.totalSlots),
     // Empty means no minimum: leave the key out so an untouched package compares equal.
     ...(f.minSlots.trim() ? { minSlots: num(f.minSlots) } : {}),
     downPaymentPerSeat: num(f.downPaymentPerSeat),
     balanceDueDate: f.balanceDueDate,
+    ...(f.processingFeePercent.trim() ? { processingFeePercent: num(f.processingFeePercent) } : {}),
     refundPolicy: f.refundPolicy.trim(),
     // Unset means refundable with no window, so an untouched package compares equal.
     ...(!f.refundable ? { refundable: false } : f.refundDaysBefore.trim() ? { refundable: true, refundDaysBefore: num(f.refundDaysBefore) } : {}),
@@ -122,10 +133,13 @@ const LABEL: Record<keyof PackageContent, string> = {
   inclusions: "Inclusions",
   exclusions: "Exclusions",
   pricePerSeat: "Price per joiner",
+  childPricePerSeat: "Child price (ages 3 to 11)",
+  infantPricePerSeat: "Infant price (under 3)",
   totalSlots: "Total slots",
   minSlots: "Minimum joiners",
   downPaymentPerSeat: "Down payment",
   balanceDueDate: "Balance due date",
+  processingFeePercent: "Processing fee",
   refundPolicy: "Refund policy",
   refundable: "Refundable",
   refundDaysBefore: "Refund window",
@@ -133,7 +147,7 @@ const LABEL: Record<keyof PackageContent, string> = {
 };
 
 /** DOM order, for "focus the first problem". */
-const ORDER: Key[] = ["name", "destination", "meetingPoint", "callTime", "startDate", "endDate", "balanceDueDate", "itinerary", "inclusions", "exclusions", "thingsToBring", "pricePerSeat", "downPaymentPerSeat", "extraCostPerSeat", "totalSlots", "minSlots", "refundable", "refundDaysBefore", "refundPolicy"];
+const ORDER: Key[] = ["name", "destination", "meetingPoint", "callTime", "startDate", "endDate", "balanceDueDate", "itinerary", "inclusions", "exclusions", "thingsToBring", "pricePerSeat", "childPricePerSeat", "infantPricePerSeat", "downPaymentPerSeat", "extraCostPerSeat", "totalSlots", "minSlots", "refundable", "refundDaysBefore", "processingFeePercent", "refundPolicy"];
 const fieldId = (k: Key) => (k === "itinerary" ? "f-day-0-title" : `f-${k}`);
 
 /** The 11 things an admin needs before a package can go live (exclusions and photos are optional). */
@@ -142,7 +156,7 @@ const CHECKLIST: { item: string; key: Key; label: string }[] = [
   { item: "destination", key: "destination", label: "Destination" },
   { item: "meeting point", key: "meetingPoint", label: "Meeting point" },
   { item: "dates", key: "startDate", label: "Start and end dates" },
-  { item: "balance due date", key: "balanceDueDate", label: "Balance due date, before departure" },
+  { item: "balance due date", key: "balanceDueDate", label: "Balance due date, 30 days or more before departure" },
   { item: "day-by-day itinerary", key: "itinerary", label: "A title and details for every day" },
   { item: "inclusions", key: "inclusions", label: "At least one inclusion" },
   { item: "price per joiner", key: "pricePerSeat", label: "Price per joiner" },
@@ -151,7 +165,7 @@ const CHECKLIST: { item: string; key: Key; label: string }[] = [
   { item: "refund policy", key: "refundPolicy", label: "Refund policy" },
 ];
 const checklistMissing = (missing: string[], item: string) =>
-  missing.includes(item) || (item === "balance due date" && missing.includes("balance due date before departure"));
+  missing.includes(item) || (item === "balance due date" && missing.includes("balance due date at least 30 days before departure"));
 
 /**
  * Problems with what was typed. `full` adds the "required to publish" checks
@@ -164,7 +178,12 @@ function problems(f: Form, opts: { full: boolean; minSlots: number }): Partial<R
   if (!whole(f.downPaymentPerSeat)) e.downPaymentPerSeat = "Enter the down payment in whole pesos, like 3000.";
   if (!whole(f.totalSlots)) e.totalSlots = "Enter a whole number of slots, like 12.";
   if (!whole(f.extraCostPerSeat)) e.extraCostPerSeat = "Enter the estimate in whole pesos, like 1500, or leave it empty.";
+  if (!whole(f.processingFeePercent) || num(f.processingFeePercent) > 100) e.processingFeePercent = "Enter a whole percent from 0 to 100.";
   const price = num(f.pricePerSeat);
+  for (const k of ["childPricePerSeat", "infantPricePerSeat"] as const) {
+    if (!whole(f[k])) e[k] = "Enter whole pesos, or leave it empty.";
+    else if (f[k].trim() && price > 0 && num(f[k]) > price) e[k] = `This can't be more than the adult price (${formatPeso(price)}).`;
+  }
   const down = num(f.downPaymentPerSeat);
   const slots = num(f.totalSlots);
   if (!e.downPaymentPerSeat && down > 0 && price > 0 && down > price) e.downPaymentPerSeat = `The down payment can't be more than the price (${formatPeso(price)}).`;
@@ -176,7 +195,7 @@ function problems(f: Form, opts: { full: boolean; minSlots: number }): Partial<R
   if (!e.minSlots && f.minSlots.trim() && min < 1) e.minSlots = "Enter at least 1, or leave it empty for no minimum.";
   else if (!e.minSlots && !e.totalSlots && f.minSlots.trim() && slots > 0 && min > slots) e.minSlots = `The minimum can't be more than the total slots (${slots}).`;
   if (f.startDate && f.endDate && f.endDate < f.startDate) e.endDate = "The end date can't be before the start date.";
-  if (f.balanceDueDate && f.startDate && f.balanceDueDate >= f.startDate) e.balanceDueDate = "The balance is due before departure. Pick a date before the start date.";
+  if (f.balanceDueDate && f.startDate && f.balanceDueDate > daysBefore(f.startDate, BALANCE_DAYS)) e.balanceDueDate = `The balance is due at least ${BALANCE_DAYS} days before departure.`;
 
   if (opts.full) {
     const need = (k: Key, ok: boolean, msg: string) => {
@@ -470,6 +489,13 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                     {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.downPaymentPerSeat} onChange={(e) => set("downPaymentPerSeat", e.target.value)} onBlur={blur("downPaymentPerSeat")} />}
                   </Field>
                 </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {(["childPricePerSeat", "infantPricePerSeat"] as const).map((k) => (
+                    <Field key={k} id={`f-${k}`} label={k === "childPricePerSeat" ? "Child price, ages 3 to 11 (optional)" : "Infant price, under 3 (optional)"} hint="Empty means the adult price." error={shown(k)}>
+                      {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form[k]} onChange={(e) => set(k, e.target.value)} />}
+                    </Field>
+                  ))}
+                </div>
                 <Field id="f-extraCostPerSeat" label="Estimated extra expenses per joiner (PHP, optional)" hint="Meals, fares and fees not included, so joiners can budget." error={shown("extraCostPerSeat")}>
                   {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.extraCostPerSeat} onChange={(e) => set("extraCostPerSeat", e.target.value)} onBlur={blur("extraCostPerSeat")} />}
                 </Field>
@@ -507,6 +533,9 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                     {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.refundDaysBefore} onChange={(e) => set("refundDaysBefore", e.target.value)} onBlur={blur("refundDaysBefore")} />}
                   </Field>
                 ) : null}
+                <Field id="f-processingFeePercent" label="Processing fee (%)" hint="Kept from the refund when a traveler cancels. 10 unless you change it." error={shown("processingFeePercent")}>
+                  {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.processingFeePercent} onChange={(e) => set("processingFeePercent", e.target.value)} />}
+                </Field>
                 <Field id="f-refundPolicy" label="Refund policy" hint="Plain words joiners agree to when they book. Say what happens if you cancel, too." error={shown("refundPolicy")}>
                   {(ids) => <Textarea {...ids} rows={4} value={form.refundPolicy} onChange={(e) => set("refundPolicy", e.target.value)} onBlur={blur("refundPolicy")} />}
                 </Field>
@@ -685,7 +714,7 @@ function PendingEdit({ pkg }: { pkg: Package }) {
   const keys = (Object.keys(LABEL) as (keyof PackageContent)[]).filter((k) => JSON.stringify(pkg.content[k]) !== JSON.stringify(edit[k]));
   const show = (k: keyof PackageContent, c: PackageContent) => {
     const v = c[k];
-    if (k === "pricePerSeat" || k === "downPaymentPerSeat") return formatPeso(v as number);
+    if (k === "pricePerSeat" || k === "downPaymentPerSeat" || k === "childPricePerSeat" || k === "infantPricePerSeat") return v === undefined ? "not set" : formatPeso(v as number);
     if (k === "startDate" || k === "endDate" || k === "balanceDueDate") return v ? formatDate(v as string) : "not set";
     if (k === "minSlots") return v ? String(v) : "No minimum";
     if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? "item" : "items"}`;

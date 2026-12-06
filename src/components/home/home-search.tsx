@@ -27,8 +27,12 @@ const BUDGETS = [5000, 10000, 15000, 20000];
  * field is a filter /trips already reads: `q` (destination, meeting point, trip or organizer), `month`,
  * `max` (price per joiner) and `slots` (at least that many open slots). Month options come
  * from the trips on sale, so they appear once the store has loaded; until then "Any month".
+ *
+ * Home renders it twice (signed out in the hero, signed in under "Your trips"; CSS shows one), so
+ * `id` keeps the two forms' field ids apart. `quiet`: a booking that needs the traveler holds the
+ * page's one orange button, so Search trips is outlined.
  */
-export function HomeSearch() {
+export function HomeSearch({ id = "home", quiet = false, className = "mt-8 md:mt-10" }: { id?: string; quiet?: boolean; className?: string }) {
   const db = useDb();
   const trips = db ? publishedTrips(db) : [];
   const months = monthsOf(trips);
@@ -37,13 +41,13 @@ export function HomeSearch() {
 
   return (
     <>
-      <div className="ticket-search-wrap mt-8 md:mt-10">
-        <form action="/trips" method="get" role="search" aria-label="Trips" className="ticket ticket-search shadow-lift" data-more={more}>
+      <div className={`ticket-search-wrap ${className}`}>
+        <form action="/trips" method="get" role="search" aria-label="Trips" className={quiet ? "ticket ticket-search" : "ticket ticket-search shadow-lift"} data-more={more}>
           <div className="ticket-search-fields">
             <div className="ticket-field">
-              <label htmlFor="home-q">Where to</label>
+              <label htmlFor={`${id}-q`}>Where to</label>
               <input
-                id="home-q"
+                id={`${id}-q`}
                 name="q"
                 type="search"
                 enterKeyHint="search"
@@ -53,8 +57,8 @@ export function HomeSearch() {
               />
             </div>
             <div className="ticket-field">
-              <label htmlFor="home-month">When</label>
-              <select id="home-month" name="month" defaultValue="">
+              <label htmlFor={`${id}-month`}>When</label>
+              <select id={`${id}-month`} name="month" defaultValue="">
                 <option value="">Any month</option>
                 {months.map((m) => (
                   <option key={m} value={m}>
@@ -67,7 +71,7 @@ export function HomeSearch() {
               <button
                 type="button"
                 aria-expanded={more}
-                aria-controls="home-max-field home-slots-field"
+                aria-controls={`${id}-max-field ${id}-slots-field`}
                 onClick={() => setMore((m) => !m)}
                 className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-harbor underline-offset-4 hover:underline"
               >
@@ -75,9 +79,9 @@ export function HomeSearch() {
                 {more ? "Fewer filters" : "More filters: budget, group size"}
               </button>
             </div>
-            <div id="home-max-field" className="ticket-field ticket-field-extra">
-              <label htmlFor="home-max">Budget per joiner</label>
-              <select id="home-max" name="max" defaultValue="">
+            <div id={`${id}-max-field`} className="ticket-field ticket-field-extra">
+              <label htmlFor={`${id}-max`}>Budget per joiner</label>
+              <select id={`${id}-max`} name="max" defaultValue="">
                 <option value="">Any budget</option>
                 {BUDGETS.map((b) => (
                   <option key={b} value={b}>
@@ -86,9 +90,9 @@ export function HomeSearch() {
                 ))}
               </select>
             </div>
-            <div id="home-slots-field" className="ticket-field ticket-field-extra">
-              <label htmlFor="home-slots">How many of you</label>
-              <select id="home-slots" name="slots" defaultValue="">
+            <div id={`${id}-slots-field`} className="ticket-field ticket-field-extra">
+              <label htmlFor={`${id}-slots`}>How many of you</label>
+              <select id={`${id}-slots`} name="slots" defaultValue="">
                 <option value="">Not sure yet</option>
                 {Array.from({ length: MAX_SEATS }, (_, i) => i + 1).map((n) => (
                   <option key={n} value={n}>
@@ -101,7 +105,7 @@ export function HomeSearch() {
           <div className="perforation" aria-hidden="true" />
           <div className="perforation-v" aria-hidden="true" />
           <div className="ticket-search-action">
-            <button type="submit" className="btn btn-primary min-h-14 w-full px-7 text-[1.0625rem]">
+            <button type="submit" className={`btn ${quiet ? "btn-secondary" : "btn-primary"} min-h-14 w-full px-7 text-[1.0625rem]`}>
               <Icon name="search" size={20} />
               Search trips
             </button>

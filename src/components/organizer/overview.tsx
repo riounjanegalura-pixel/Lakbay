@@ -8,6 +8,7 @@ import {
   moneySummary,
   minimumStatus,
   organizerReceipts,
+  organizerRefundTurns,
   organizerRefunds,
   organizerRequests,
 } from "@/lib/db/repo";
@@ -45,7 +46,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
   if (!ov) return null;
   const requests = organizerRequests(db, user.id);
   const receipts = organizerReceipts(db, user.id);
-  const refunds = organizerRefunds(db, user.id).open;
+  const refunds = organizerRefundTurns(organizerRefunds(db, user.id).open);
   const overdue = organizerOverdue(db, user.id);
   const toDecide = refunds.filter((r) => r.refund.status === "requested").length;
   const toSend = refunds.length - toDecide;
@@ -55,16 +56,11 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
   const verified = org.verification === "verified";
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-  const primaryIsNew = !requests.length && !receipts.length && !refunds.length && (verified || org.verification === "pending");
+  const primaryIsNew = !requests.length && !refunds.length && (verified || org.verification === "pending");
   const primary =
     requests.length > 0 ? (
       <ButtonLink href="/organizer/requests" variant="primary">
         Answer {plural(requests.length, "request", "requests")}
-        <Icon name="arrow-right" size={18} />
-      </ButtonLink>
-    ) : receipts.length > 0 ? (
-      <ButtonLink href="/organizer/receipts" variant="primary">
-        Check {plural(receipts.length, "receipt", "receipts")}
         <Icon name="arrow-right" size={18} />
       </ButtonLink>
     ) : refunds.length > 0 ? (
@@ -97,7 +93,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
       key: "receipts",
       href: "/organizer/receipts",
       icon: "receipt",
-      label: "Receipts to check",
+      label: "Receipts with Lakbay",
       count: receipts.length,
       baseline: receipts[0] ? <>oldest <span className="font-mono tabular">{ago(receipts[0].payment.submittedAt, now)}</span> ago</> : null,
     },
@@ -122,13 +118,13 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
   const inProgress = inProgressLine(ov.inReview, ov.drafts);
   const money = moneySummary(db, user.id);
   const totals = [
-    { label: "Collected", amount: money.collected, href: "/organizer/receipts", note: "Verified payments, less refunds sent" },
+    { label: "Collected", amount: money.collected, href: "/organizer/receipts", note: "Payments Lakbay verified, less refunds sent" },
     { label: "Still to collect", amount: money.toCollect, href: "/organizer/departures", note: "Balances of confirmed joiners" },
     {
       label: "Refunds to send",
       amount: money.toRefund,
       href: "/organizer/refunds",
-      note: money.refundsToDecide ? `Plus ${formatPeso(money.refundsToDecide)} waiting for your decision` : "Approved, not yet recorded",
+      note: money.refundsToDecide ? `Plus ${formatPeso(money.refundsToDecide)} waiting for your decision` : "Approved, on bookings already paid out to you",
     },
   ];
 
@@ -165,7 +161,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-sm text-ink-3">Counted from receipts you verified. Lakbay never holds the money.</p>
+        <p className="mt-2 text-sm text-ink-3">Counted from receipts Lakbay verified. Lakbay holds the money until it releases it to you.</p>
       </section>
 
       <WaitingOnYou id="queues-h" queues={queues} />
@@ -195,9 +191,9 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
                     <span className="font-mono text-sm tabular text-ink-2">{formatDateRange(p.pkg.content.startDate, p.pkg.content.endDate)}</span>
                   </span>
                   <SlotsMeter taken={p.taken} total={p.pkg.content.totalSlots} className="mt-2" />
-                  {p.pendingRequests > 0 || p.pkg.pendingEdit || minimumStatus(p.pkg, db.bookings).min !== null ? (
+                  {p.pendingRequests > 0 || p.pkg.pendingEdit || minimumStatus(p.pkg, db.bookings, db.payments).min !== null ? (
                     <span className="mt-2 flex flex-wrap gap-1.5">
-                      <ViabilityChip status={minimumStatus(p.pkg, db.bookings)} />
+                      <ViabilityChip status={minimumStatus(p.pkg, db.bookings, db.payments)} />
                       {p.pendingRequests > 0 ? (
                         <Chip tone="accent" icon="inbox">
                           {p.pendingRequests} waiting for your answer

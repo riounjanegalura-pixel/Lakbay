@@ -20,8 +20,8 @@ const SECTIONS = [
 const STEPS = [
   ["Request", "Choose a trip, say how many are going and name each joiner. Nothing is paid yet."],
   ["Organizer approves", "The organizer accepts or declines. If they decline, you see their reason and nothing is charged."],
-  ["Pay and upload receipt", "Send the amount shown straight to the organizer by GCash or bank transfer, then upload a photo or PDF of the receipt."],
-  ["Organizer verifies", "The organizer checks the receipt against what they received."],
+  ["Pay and upload receipt", "Send the amount shown to Lakbay by GCash or bank transfer, then upload a photo or PDF of the receipt with its reference number."],
+  ["Lakbay verifies", "Lakbay checks the receipt against what it received."],
   ["Confirmed", "Your seat is yours. If you chose a down payment, the balance is due by the date on the trip."],
 ];
 
@@ -76,18 +76,19 @@ export default function HelpPage() {
 
         <Section id="paying" title="Paying">
           <p>
-            <strong>Lakbay never processes money.</strong> You pay the organizer directly, by GCash or bank transfer, from your own app. The pay page
-            shows the organizer&apos;s details and the exact amount. There is no card form and nothing to approve inside Lakbay.
+            <strong>Lakbay holds your payment.</strong> You send it to Lakbay by GCash or bank transfer, from your own app. The pay page
+            shows Lakbay&apos;s details and the exact amount, and Lakbay releases the money to the organizer later. This prototype only
+            records it: no real money moves.
           </p>
           <p>
-            After you pay, <strong>upload the receipt</strong> (a screenshot, photo or PDF). The organizer checks it. If they reject it, you see their
+            After you pay, <strong>upload the receipt</strong> (a screenshot, photo or PDF). Lakbay checks it. If it is rejected, you see the
             reason and can upload a corrected one.
           </p>
           <p>
             Some trips let you pay a <strong>down payment</strong> first and the balance later. Your booking is confirmed once the first payment is
             verified. The balance is due by the date on the trip. If it is late, the booking is marked overdue and you are both notified. After a
-            3-day grace period the organizer may cancel it with a reason. It is never cancelled automatically, and money already paid goes through
-            the refund steps.
+            3-day grace period the organizer may cancel it with a reason. If it is still unpaid a week before departure, Lakbay cancels it by
+            itself. The down payment is not refunded, and when Lakbay cancels it the seat stays empty.
           </p>
         </Section>
 

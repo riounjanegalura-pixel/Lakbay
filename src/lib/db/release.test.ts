@@ -79,7 +79,7 @@ describe("releaseSeat: give up a paid seat that has no refund", () => {
   it("refuses while a receipt is being checked", () => {
     const s = fresh();
     const b = caraBatanes(s);
-    s.payments.push({ id: "pay_x", bookingId: b.id, kind: "balance", amount: 1, method: "gcash", receiptName: "r.jpg", receiptData: null, status: "submitted", submittedAt: NOW.toISOString() });
+    s.payments.push({ id: "pay_x", bookingId: b.id, kind: "balance", amount: 1, method: "gcash", referenceNumber: "REF1", receiptName: "r.jpg", receiptData: null, status: "submitted", submittedAt: NOW.toISOString() });
     expect(() => release(s, b.id)).toThrow(/receipt/i);
   });
 

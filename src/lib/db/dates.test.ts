@@ -96,12 +96,12 @@ describe("accepting new dates", () => {
   it("never sets a balance due date earlier than today in Manila", () => {
     let s = fresh();
     const ana = anaOn(s, "pk_siargao");
-    // Moved earlier: the package's balance lands on 2026-12-03, which is past by the time Ana answers.
+    // Moved earlier: the package's balance lands on 2026-12-10, which is past by the time Ana answers.
     s = move(s, "pk_siargao", -15);
-    expect(pkgOf(s, "pk_siargao").content.balanceDueDate).toBe("2026-12-03");
-    const at = new Date("2026-12-06T02:00:00Z");
+    expect(pkgOf(s, "pk_siargao").content.balanceDueDate).toBe("2026-12-10");
+    const at = new Date("2026-12-12T02:00:00Z");
     s = answer(s, ana, true, at);
-    expect(bookingOf(s, ana.id).balanceDueDate).toBe("2026-12-06");
+    expect(bookingOf(s, ana.id).balanceDueDate).toBe("2026-12-12");
   });
 
   it("clears the overdue notice and the balance reminder so they can go out again", () => {

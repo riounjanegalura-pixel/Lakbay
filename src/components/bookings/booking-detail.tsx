@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  bookingTerms,
+ 
   bookingView,
   currentUser,
   nowOf,
@@ -17,7 +17,7 @@ import {
   type TravelerReportRow,
   type BookingView,
   type NextActionKind,
-  type TimelineEvent,
+  type TimelineEvent, isOpenRefund, refundSender
 } from "@/lib/db/repo";
 import { formatDate, formatDateTime, formatDateRange, formatPeso } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -34,6 +34,7 @@ import { SignInGate } from "@/components/account/session";
 import { ReportAction } from "@/components/reports/report-dialog";
 import { ReviewQuote } from "@/components/ui/rating";
 import { BookingProgress, dateChangeLapsed, dateChangeOpen, gaveUpSeat, journeyOf } from "./booking-progress";
+import { RefundSteps } from "./refund-steps";
 import { REFUND_STATUS, RefundChip } from "./refund-chip";
 import { TripChecklist } from "./trip-checklist";
 import { SwapJoiner } from "./swap-joiner";
@@ -102,6 +103,13 @@ function RefundOutcome({ v }: { v: BookingView }) {
           : `Your ${v.booking.seats === 1 ? "slot went" : "slots went"} back on sale.`}
       </p>
     );
+  if (v.travelFund)
+    return (
+      <p className="mt-2 text-ink-2">
+        Your money is a travel fund with {org}: <Money amount={v.travelFund.amount} className="font-semibold text-ink" /> left, usable until{" "}
+        {formatDate(v.travelFund.expiresOn)}.
+      </p>
+    );
   if (!r) return v.paid > 0 ? <p className="mt-2 text-ink-2">Money already paid goes through the refund steps.</p> : null;
   const m = REFUND_STATUS[r.status];
   return (
@@ -114,19 +122,19 @@ function RefundOutcome({ v }: { v: BookingView }) {
         </span>
         <RefundChip status={r.status} />
       </p>
+      <RefundSteps refund={r} className="mt-2" />
       <p className="mt-1 text-sm text-ink-2">
         {r.status === "recorded" && r.recordedAt ? (
           <>
-            {org} recorded it as sent on <span className="font-mono tabular">{formatDateTime(r.recordedAt)}</span>. It reaches you by GCash or bank transfer,
-            not through Lakbay.
+            Recorded as sent on <span className="font-mono tabular">{formatDateTime(r.recordedAt)}</span>{r.reference ? <>, reference <span className="font-mono">{r.reference}</span></> : null}.
           </>
         ) : r.status === "approved" ? (
-          `${org} will send it to you directly by GCash or bank transfer, then record it here.`
+          `${refundSender(v.booking) === "organizer" ? org : "Lakbay"} sends it to you by GCash or bank transfer, then records it here.`
         ) : (
           m.detail
         )}
       </p>
-      {r.decisionNote && !v.booking.reason?.endsWith(r.decisionNote) ? <p className="mt-1 text-sm text-ink-2">Organizer&apos;s note: {r.decisionNote}</p> : null}
+      {r.decisionNote && !v.booking.reason?.endsWith(r.decisionNote) ? <p className="mt-1 text-sm text-ink-2">{r.rejectedBy === "admin" ? "Lakbay" : "Organizer"}&apos;s note: {r.decisionNote}</p> : null}
     </div>
   );
 }
@@ -188,7 +196,7 @@ export function BookingDetail({ id }: { id: string }) {
 
   const { booking: b } = v;
   const now = nowOf(db);
-  const openRefund = v.refunds.find((r) => r.status === "requested" || r.status === "approved");
+  const openRefund = v.refunds.find(isOpenRefund);
   const lastRefund = v.refunds[v.refunds.length - 1];
   const refundable = b.status === "confirmed" && v.paid > 0;
   const inGroup = b.status === "confirmed" || b.status === "completed";
@@ -204,6 +212,11 @@ export function BookingDetail({ id }: { id: string }) {
       <BookingProgress journey={journeyOf(v, now)} className="mt-4" />
 
       <div className="mt-4 space-y-4">
+        {lastRefund && b.status !== "cancelled" ? (
+          <section aria-label="Your refund">
+            <RefundSteps refund={lastRefund} />
+          </section>
+        ) : null}
         {v.overdue ? (
           <Notice tone="danger" icon="alert" title="Your balance is overdue">
             <p>
@@ -212,17 +225,16 @@ export function BookingDetail({ id }: { id: string }) {
               {v.graceEndsAt ? (
                 <>
                   {" "}
-                  After <span className="font-mono tabular">{formatDateTime(v.graceEndsAt)}</span> the organizer may cancel
-                  this booking. Money already paid would go through the refund steps.
+                  If it is still unpaid a week before departure, the booking is cancelled and your down payment is not refunded.
                 </>
               ) : null}
             </p>
           </Notice>
         ) : null}
         {b.status === "confirmed" && !openRefund && lastRefund?.status === "rejected" ? (
-          <Notice tone="danger" icon="refund" title={`${v.trip.organizer.brand} declined your refund request`}>
+          <Notice tone="danger" icon="refund" title={`${lastRefund.rejectedBy === "admin" ? "Lakbay" : v.trip.organizer.brand} declined your refund request`}>
             <p>
-              {lastRefund.decisionNote ? <>Organizer&apos;s reason: {lastRefund.decisionNote}. </> : null}Your booking stays confirmed. If you disagree, an
+              {lastRefund.decisionNote ? <>Reason: {lastRefund.decisionNote}. </> : null}Your booking stays confirmed. If you disagree, an
               admin can review it.
             </p>
           </Notice>
@@ -378,6 +390,7 @@ function BookingHeader({ v }: { v: BookingView }) {
  */
 function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: Date }) {
   const [confirming, setConfirming] = useState(false);
+  const [choice, setChoice] = useState<"refund" | "fund">("refund");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ kind: "accepted" | "declined"; paid: number; refund: boolean } | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -408,7 +421,7 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
   if (!open) {
     if (done) {
       // After the commit the view holds the refund the decline approved, at its real amount.
-      const approved = v.refunds.find((r) => r.status === "approved");
+      const approved = v.refunds.find(isOpenRefund);
       return (
         <div ref={doneRef} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
           {done.kind === "accepted" ? (
@@ -419,11 +432,13 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
             <Notice tone="ok" icon="check" title="Booking cancelled">
               {done.paid <= 0
                 ? "Nothing was paid, so there is nothing to refund."
-                : done.refund
+                : v.travelFund
+                  ? `${formatPeso(v.travelFund.amount)} is now a travel fund with ${org}, usable until ${formatDate(v.travelFund.expiresOn)}.`
+                  : done.refund
                   ? approved
-                    ? `A full refund of ${formatPeso(approved.amount)} is approved. ${org} sends it to you, then records it here.`
+                    ? `A full refund of ${formatPeso(approved.amount)} is waiting for Lakbay to approve it.`
                     : "Everything you paid was already refunded, so there is nothing more to send back."
-                  : `The ${formatPeso(done.paid)} you paid is not refunded under your booking's terms. Your seats stay empty and the trip goes ahead without you.`}
+                  : "Nothing more to send back."}
             </Notice>
           )}
         </div>
@@ -443,14 +458,17 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
     return errorNotice;
   }
 
+  // Only a move for too few joiners offers a choice, and only while Lakbay still holds the money.
+  const offerFund = dc.cause === "minimum" && v.paid > 0 && !b.release && !v.refunds.some(isOpenRefund);
+
   const answer = (accept: boolean) => {
     setError(null);
     const paid = v.paid;
     const refund = v.dateRefund;
     try {
-      repo.respondToDateChange({ bookingId: b.id, travelerId: userId, accept });
+      repo.respondToDateChange({ bookingId: b.id, travelerId: userId, accept, ...(!accept && offerFund ? { choice } : {}) });
       setConfirming(false);
-      setDone({ kind: accept ? "accepted" : "declined", paid, refund });
+      setDone({ kind: accept ? "accepted" : "declined", paid, refund: refund && !(offerFund && choice === "fund") });
     } catch (err) {
       setConfirming(false);
       setError(errorText(err));
@@ -460,7 +478,6 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
   const waitingReceipt = v.payments.some((p) => p.status === "submitted");
   const joiners = b.seats > 1 ? ` for all ${b.seats} joiners` : "";
   const refunding = v.paid > 0 && v.dateRefund;
-  const forfeits = v.paid > 0 && !v.dateRefund;
   const cancelLabel = refunding ? "Cancel and get a full refund" : "Cancel my booking";
 
   return (
@@ -476,14 +493,9 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
           <p className="mt-1 text-ink-2">
             {dc.reason ? <>{org} moved this trip: {dc.reason}. </> : <>{org} moved this trip and an admin approved it. </>}Accept the new dates to keep your booking, or cancel it.
           </p>
+          <p className="mt-2 text-ink-2">If no response is submitted before the deadline, your slot will automatically remain confirmed for the new schedule.</p>
           <p className="mt-2 font-semibold text-ink">
-            {refunding
-              ? "You are eligible for a refund: cancelling gets you back everything you paid."
-              : forfeits
-                ? bookingTerms(b, v.trip.c).refundable === false
-                  ? "This package is non-refundable: if you cancel, what you paid does not come back."
-                  : "The refund window, counted from the original date, has closed: if you cancel, what you paid does not come back."
-                : "Nothing is paid yet, so there is nothing to refund."}
+            {refunding ? "Cancelling gets you back everything you paid." : "Nothing is paid yet, so there is nothing to refund."}
           </p>
           <dl className="mt-4 grid gap-3 rounded-md border border-line bg-paper p-3.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
             <div>
@@ -513,18 +525,27 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
       <Sheet open={confirming} onClose={() => setConfirming(false)} title={refunding ? "Cancel and get a full refund?" : "Cancel your booking?"} description={`${v.trip.c.name} · booking ${b.id}`}>
         <div className="space-y-3">
           <p>
-            {forfeits
-              ? `Your booking is cancelled${joiners}. Your seats are not sold to anyone else: they stay empty and the trip goes ahead.`
-              : `Your booking is cancelled${joiners}, and the held slots are released.`}
+            {`Your booking is cancelled${joiners}, and the held slots are released.`}
           </p>
-          {forfeits ? (
-            <p className="font-semibold">
-              The <Money amount={v.paid} /> you paid will not come back. Your booking&apos;s terms give no refund, so {org} keeps it.
+          {offerFund ? (
+            <fieldset className="space-y-2">
+              <legend className="font-semibold">The trip was moved because too few joiners had paid. What should happen to your money?</legend>
+              {(["refund", "fund"] as const).map((c) => (
+                <label key={c} className="flex min-h-11 cursor-pointer items-start gap-3">
+                  <input type="radio" name="decline-choice" className="mt-1 size-[1.125rem] flex-none" checked={choice === c} onChange={() => setChoice(c)} />
+                  <span>{c === "refund" ? "Full refund, with no fee" : `Travel fund with ${org}, valid for one year`}</span>
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
+          {offerFund && choice === "fund" ? (
+            <p>
+              <Money amount={refundDue} className="font-semibold" /> is kept as a travel fund. Nothing is sent back to you.
             </p>
           ) : refundDue > 0 ? (
             <p>
-              A full refund of <Money amount={refundDue} className="font-semibold" /> is approved at once: everything {org} has verified as paid
-              {refundDue < v.paid ? ", less refunds already sent" : ""}. {org} sends it to you by GCash or bank transfer, then records it here.
+              A full refund of <Money amount={refundDue} className="font-semibold" /> goes to Lakbay to approve: everything verified as paid
+              {refundDue < v.paid ? ", less refunds already sent" : ""}.
             </p>
           ) : v.paid > 0 ? (
             <p>Everything you paid was already refunded, so there is nothing more to send back.</p>
@@ -574,7 +595,7 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
           ? `Thanks for travelling with ${v.trip.organizer.brand}, and for your review.`
           : a.detail;
   const yours = a.waitingOn === "traveler";
-  const waiting = a.waitingOn === "organizer";
+  const waiting = a.waitingOn === "organizer" || a.waitingOn === "lakbay";
   const rejected = [...v.payments].reverse().find((p) => p.status === "rejected");
   const icon: IconName = terminal ? "info" : waiting ? "clock" : yours ? "arrow-right" : "check";
   // A closed booking's refund is shown in the card itself; its cancel page has nothing to do.
@@ -634,7 +655,7 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
             <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
               <span className="text-ink-2">{KIND_LABEL[v.nextRequired.kind]} to send:</span>
               <Money amount={v.nextRequired.amount} className="text-xl font-semibold" />
-              <span className="text-sm text-ink-3">by GCash or bank transfer to {v.trip.organizer.brand}</span>
+              <span className="text-sm text-ink-3">by GCash or bank transfer to Lakbay</span>
             </p>
           ) : null}
 
@@ -794,7 +815,7 @@ function Ledger({ v }: { v: BookingView }) {
       <Card as="div" className="mt-3">
         <dl className="space-y-2 text-[0.9375rem]">
           <LedgerRow term="Plan">{split ? "Down payment, then balance" : "Pay in full"}</LedgerRow>
-          <LedgerRow term={`Total (${b.seats} × ${new Intl.NumberFormat("en-PH").format(b.pricePerSeat)})`}>
+          <LedgerRow term={b.seatPrices ? `Total (${b.seatPrices.map((p) => new Intl.NumberFormat("en-PH").format(p)).join(" + ")})` : `Total (${b.seats} × ${new Intl.NumberFormat("en-PH").format(b.pricePerSeat)})`}>
             <Money amount={v.total} />
           </LedgerRow>
           {split ? (
@@ -857,7 +878,7 @@ function Ledger({ v }: { v: BookingView }) {
                     <span className="font-mono tabular">{formatDateTime(r.requestedAt)}</span> ·{" "}
                     {r.origin === "organizer" ? r.reason : <>Your reason: {r.reason}</>}
                   </p>
-                  {r.decisionNote ? <p className="mt-1 text-sm text-ink-2">Organizer&apos;s note: {r.decisionNote}</p> : null}
+                  {r.decisionNote ? <p className="mt-1 text-sm text-ink-2">{r.rejectedBy === "admin" ? "Lakbay" : "Organizer"}&apos;s note: {r.decisionNote}</p> : null}
                   {r.status === "recorded" && r.recordedAt ? (
                     <p className="mt-1 text-sm text-ink-2">
                       Recorded as sent <span className="font-mono tabular">{formatDateTime(r.recordedAt)}</span>

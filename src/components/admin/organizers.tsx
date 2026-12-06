@@ -24,6 +24,7 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
   const { pending, others } = organizersForAdmin(ctx.db);
   const flash = useFlash();
   const [sendBack, setSendBack] = useState<OrganizerReviewRow | null>(null);
+  const [suspending, setSuspending] = useState<OrganizerReviewRow | null>(null);
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
   const order = { rejected: 0, unverified: 1, verified: 2, pending: 3 } as const;
   const rest = [...others].sort((a, b) => order[a.organizer.verification] - order[b.organizer.verification] || a.organizer.brand.localeCompare(b.organizer.brand));
@@ -104,6 +105,18 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
                   <span className="font-mono tabular">{r.packages}</span> {r.packages === 1 ? "package" : "packages"}
                   {r.organizer.verification === "unverified" ? " · No documents uploaded yet" : null}
                 </p>
+                {r.organizer.suspended ? (
+                  <p className="mt-1.5 text-sm text-danger">
+                    <span className="font-semibold">Suspended:</span> {r.organizer.suspended.reason}
+                  </p>
+                ) : null}
+                {r.organizer.verification === "verified" ? (
+                  <Button variant="quiet" size="sm" className="mt-2" onClick={() => setSuspending(r)} aria-haspopup="dialog">
+                    <Icon name={r.organizer.suspended ? "rotate" : "ban"} size={16} />
+                    {r.organizer.suspended ? "Lift suspension" : "Suspend"}
+                    <span className="sr-only"> {r.organizer.brand}</span>
+                  </Button>
+                ) : null}
                 {r.organizer.verification === "rejected" && r.organizer.verificationNote ? (
                   <p className="mt-1.5 text-sm text-ink-2">
                     <span className="font-semibold text-ink">Note sent:</span> {r.organizer.verificationNote}
@@ -114,6 +127,28 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
           </ul>
         )}
       </section>
+
+      <ReasonDialog
+        open={suspending !== null}
+        onClose={() => setSuspending(null)}
+        title={suspending?.organizer.suspended ? "Lift the suspension" : "Suspend this organizer"}
+        description={suspending ? `${suspending.organizer.brand} · ${suspending.user.name}` : undefined}
+        label="Reason"
+        hint="Required. The organizer receives it."
+        missingMessage="Write the reason."
+        confirmLabel={suspending?.organizer.suspended ? "Lift suspension" : "Suspend"}
+        confirmIcon={suspending?.organizer.suspended ? "rotate" : "ban"}
+        onConfirm={(reason) => {
+          if (!suspending) return;
+          const r = suspending;
+          const suspended = !r.organizer.suspended;
+          repo.setOrganizerSuspended({ adminId: ctx.user.id, organizerId: r.organizer.userId, suspended, reason });
+          setSuspending(null);
+          flash.show(<>{r.organizer.brand} {suspended ? "is suspended" : "is active again"}. They were notified.</>);
+        }}
+      >
+        <p>While suspended, their trips are hidden and take no requests or approvals. Confirmed bookings stay.</p>
+      </ReasonDialog>
 
       <ReasonDialog
         open={sendBack !== null}

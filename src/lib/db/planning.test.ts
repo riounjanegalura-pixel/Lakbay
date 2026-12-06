@@ -52,7 +52,10 @@ describe("money totals", () => {
     const b = siargao(s);
     const refund = { id: "rf_x", bookingId: b.id, amount: 1000, reason: "r", origin: "traveler" as const, requestedAt: s.seededAt };
     expect(moneySummary({ ...s, refunds: [{ ...refund, status: "requested" }] }, org).refundsToDecide).toBe(1000);
-    expect(moneySummary({ ...s, refunds: [{ ...refund, status: "approved" }] }, org).toRefund).toBe(1000);
+    // Lakbay sends it while it holds the money; the organizer only once the booking was released to them.
+    expect(moneySummary({ ...s, refunds: [{ ...refund, status: "approved" }] }, org).toRefund).toBe(0);
+    const released = s.bookings.map((x) => (x.id === b.id ? { ...x, release: { at: s.seededAt, amount: 900, cut: 100 } } : x));
+    expect(moneySummary({ ...s, bookings: released, refunds: [{ ...refund, status: "approved" }] }, org).toRefund).toBe(1000);
     expect(moneySummary({ ...s, refunds: [{ ...refund, status: "recorded" }] }, org).collected).toBe(before.collected - 1000);
   });
 });

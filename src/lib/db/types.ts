@@ -20,9 +20,9 @@ export type PaymentStatus =
 
 export type PaymentPlan = "full" | "down_plus_balance";
 export type PaymentKind = "full" | "down" | "balance";
-export type PaymentMethod = "gcash" | "bank" | "cash";
+export type PaymentMethod = "gcash" | "bank" | "fund";
 export type ReceiptDecision = "submitted" | "verified" | "rejected";
-export type RefundStatus = "requested" | "approved" | "rejected" | "recorded";
+export type RefundStatus = "requested" | "organizer_approved" | "approved" | "rejected" | "recorded";
 export type Verification = "unverified" | "pending" | "verified" | "rejected";
 export type PackageStatus =
   | "draft"
@@ -48,6 +48,8 @@ export interface User {
 
 export interface Organizer {
   userId: string;
+  /** Set by the admin: no listings, requests or approvals until lifted. Existing bookings stay. */
+  suspended?: { at: string; reason: string };
   brand: string;
   bio: string;
   verification: Verification;
@@ -89,6 +91,12 @@ export interface PackageContent {
   minSlots?: number;
   /** PHP per seat */
   downPaymentPerSeat: number;
+  /** Ages 3 to 11 on the start date. Unset: the adult price. */
+  childPricePerSeat?: number;
+  /** Under 3 on the start date. Unset: the adult price. */
+  infantPricePerSeat?: number;
+  /** Share of what was paid that stays with the organizer when the traveler cancels. Unset: 10. */
+  processingFeePercent?: number;
   /** Manila calendar date, before departure */
   balanceDueDate: string;
   refundPolicy: string;
@@ -177,18 +185,24 @@ export interface Booking {
   overdueNotifiedAt?: string;
   /** Birth dates (YYYY-MM-DD), same order as travelerNames. Older bookings may not have them. */
   travelerBirthdates?: string[];
+  /** Price of each seat, same order as travelerNames, when the package had child or infant prices. */
+  seatPrices?: number[];
+  /** The travel fund to apply when the organizer approves. */
+  useFundId?: string;
+  /** Lakbay released the money it held to the organizer. Recorded only, once. */
+  release?: { at: string; amount: number; cut: number };
   /** The organizer moved the trip dates after this booking was made: the traveler accepts, or cancels (refunded only within the refund terms). */
   dateChange?: DateChange;
   /** Cancelled by the traveler (date change, or giving up) with money paid and no refund: the seats stay paid for and empty, so nobody else can book them. */
   seatsKept?: boolean;
-  /** Added by the organizer for someone who booked outside the app: no account, so no notifications. */
-  walkIn?: { phone: string };
   /** A joiner replacement waiting for the organizer's answer. */
   swap?: JoinerSwap;
   /** Seats (positions in travelerNames) marked present at the meeting point. */
   checkedIn?: number[];
   /** Who to call if something happens on the trip. Older bookings may not have it. */
   emergencyContact?: EmergencyContact;
+  /** GCash number (09XXXXXXXXX) a refund can be sent to without reaching the traveler first. Older bookings do not have it. */
+  refundGcash?: string;
   /** The traveler's trip preparation: ticked items and their own reminders. */
   checklist?: TripChecklist;
   /** Automatic reminders already sent, so each goes out once ("balance-3d", "trip-7d", "trip-1d"). */
@@ -223,6 +237,7 @@ export interface RefundTerms {
   refundable?: boolean;
   refundDaysBefore?: number;
   refundPolicy: string;
+  processingFeePercent?: number;
 }
 
 export interface DateChange {
@@ -233,12 +248,30 @@ export interface DateChange {
   offeredAt: string;
   /** "lapsed": nobody answered before the new start day, so the change closed and the booking stays on the new dates. */
   status: "open" | "accepted" | "declined" | "lapsed";
+  /** The trip was moved while too few joiners had paid: declining offers a refund or a travel fund. */
+  cause?: "minimum";
   respondedAt?: string;
   /** Set when the organizer rescheduled (for example after a typhoon). Absent for an admin-approved edit. */
   reason?: string;
 }
 
+/** Money a traveler left with Lakbay to spend with the same organizer within a year. */
+export interface TravelFund {
+  id: string;
+  travelerId: string;
+  organizerId: string;
+  /** What the fund started with: this much of the source booking is no longer refundable as cash. */
+  total: number;
+  /** What is still unused. */
+  amount: number;
+  /** Last day it can be used (YYYY-MM-DD). */
+  expiresOn: string;
+  sourceBookingId: string;
+}
+
 export interface Payment {
+  /** The travel fund a "fund" payment came from. */
+  fundId?: string;
   id: string;
   bookingId: string;
   kind: PaymentKind;
@@ -251,6 +284,10 @@ export interface Payment {
   rejectReason?: string;
   submittedAt: string;
   decidedAt?: string;
+  /** The GCash or bank reference number the traveler typed. Every new submission has one. */
+  referenceNumber?: string;
+  /** The admins were told this receipt was still unchecked on departure day. */
+  staleNotifiedAt?: string;
 }
 
 export interface Refund {
@@ -264,6 +301,12 @@ export interface Refund {
   requestedAt: string;
   decidedAt?: string;
   recordedAt?: string;
+  /** Who turned it down; their reason is decisionNote. */
+  rejectedBy?: "organizer" | "admin";
+  /** The rules promise this money back (a cancelled trip, declined dates, an upheld report): nobody can reject it. */
+  mandatory?: boolean;
+  /** Reference number of the money sent back. */
+  reference?: string;
 }
 
 export interface Review {
@@ -348,6 +391,7 @@ export interface DbState {
   announcements: Announcement[];
   notifications: AppNotification[];
   reports: Report[];
+  travelFunds?: TravelFund[];
 }
 
 export class RuleError extends Error {

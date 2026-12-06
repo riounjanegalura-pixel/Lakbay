@@ -8,12 +8,19 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import {
   MAX_SEATS,
   RuleError,
+  balanceDueFor,
+  closeTrips,
+  fundsFor,
+  seatPrice,
   currentUser,
+  gcashNumber,
+  lastRefundGcash,
   nowOf,
   repo,
   tripView,
   useDb,
   type PaymentPlan,
+  type TravelFund,
   type TripView,
 } from "@/lib/db/repo";
 import { formatDate, formatDateRange } from "@/lib/format";
@@ -46,6 +53,7 @@ function birthError(v: string, i: number, today: string): string | null {
   if (!v) return `Enter ${who} birth date.`;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v)) || v < "1900-01-01") return `Enter ${who} birth date as a real date.`;
   if (v > today) return "A birth date can't be in the future.";
+  if (i === 0 && v > `${Number(today.slice(0, 4)) - 18}${today.slice(4)}`) return "The person booking must be 18 or older.";
   return null;
 }
 
@@ -70,6 +78,13 @@ export function BookRequest({ id }: { id: string }) {
     return (
       <Blocked back={back} backLabel="Back to the trip" icon="ban" title={trip.pkg.status === "cancelled" ? "This departure was cancelled" : "This trip has already left"} action={<ButtonLink href="/trips" variant="primary">Find another trip</ButtonLink>}>
         Requests are closed for {trip.c.name}.
+      </Blocked>
+    );
+  }
+  if (trip.organizer.suspended) {
+    return (
+      <Blocked back={back} backLabel="Back to the trip" icon="ban" title="Requests are closed" action={<ButtonLink href="/trips" variant="primary">Find another trip</ButtonLink>}>
+        This organizer is not taking requests right now.
       </Blocked>
     );
   }
@@ -100,19 +115,25 @@ export function BookRequest({ id }: { id: string }) {
   }
 
   const want = Number.parseInt(params.get("seats") ?? "1", 10);
-  return <RequestForm key={trip.pkg.id} trip={trip} userId={user.id} userName={user.name} initialSeats={Number.isFinite(want) ? want : 1} today={today} />;
+  return <RequestForm key={trip.pkg.id} trip={trip} userId={user.id} userName={user.name} refundNumber={lastRefundGcash(db, user.id) ?? user.phone} close={closeTrips(db, user.id, trip.pkg.id)} fund={fundsFor(db, user.id, trip.pkg.organizerId, nowOf(db))[0]} initialSeats={Number.isFinite(want) ? want : 1} today={today} />;
 }
 
 function RequestForm({
   trip,
   userId,
   userName,
+  refundNumber,
+  close,
+  fund,
   initialSeats,
   today,
 }: {
   trip: TripView;
   userId: string;
   userName: string;
+  refundNumber: string;
+  close: TripView[];
+  fund?: TravelFund;
   initialSeats: number;
   today: string;
 }) {
@@ -128,7 +149,17 @@ function RequestForm({
   const [contact, setContact] = useState({ name: "", phone: "" });
   const [contactTouched, setContactTouched] = useState({ name: false, phone: false });
   const contactInputs = useRef<{ name: HTMLInputElement | null; phone: HTMLInputElement | null }>({ name: null, phone: null });
-  const downOpen = hasDownPayment(c) && c.balanceDueDate >= today;
+  const [gcash, setGcash] = useState(refundNumber);
+  const [gcashTouched, setGcashTouched] = useState(false);
+  const [seenClose, setSeenClose] = useState(false);
+  const [useFund, setUseFund] = useState(true);
+  const closeRef = useRef<HTMLInputElement>(null);
+  const closeError = close.length > 0 && !seenClose;
+  const gcashRef = useRef<HTMLInputElement>(null);
+  const gcashError = gcashNumber(gcash) ? null : "Enter an 11-digit GCash number, like 0917 123 4567.";
+  const gcashShown = ((gcashTouched || submitted) && gcashError) || undefined;
+  const balanceDue = balanceDueFor(c);
+  const downOpen = hasDownPayment(c) && balanceDue >= today;
   const [plan, setPlan] = useState<PaymentPlan>(downOpen ? "down_plus_balance" : "full");
   const [ruleError, setRuleError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -149,8 +180,11 @@ function RequestForm({
   const birthErrors = births.slice(0, n).map((v, i) => birthError(v, i, today));
   const birthShown = (i: number) => (birthTouched[i] || submitted) && birthErrors[i];
   const contactShown = (f: "name" | "phone") => ((contactTouched[f] || submitted) && contactError(f, contact[f])) || undefined;
-  const total = c.pricePerSeat * n;
-  const down = c.downPaymentPerSeat * n;
+  // A seat without a birth date yet is shown at the adult price.
+  const prices = births.slice(0, n).map((d) => seatPrice(c, d));
+  const total = prices.reduce((sum, p) => sum + p, 0);
+  const down = prices.reduce((sum, p) => sum + Math.min(c.downPaymentPerSeat, p), 0);
+  const agePriced = c.childPricePerSeat !== undefined || c.infantPricePerSeat !== undefined;
   const { place, region } = splitDestination(c.destination);
 
   const submit = (e: FormEvent) => {
@@ -175,6 +209,14 @@ function RequestForm({
         return;
       }
     }
+    if (gcashError) {
+      gcashRef.current?.focus();
+      return;
+    }
+    if (closeError) {
+      closeRef.current?.focus();
+      return;
+    }
     sending.current = true;
     setBusy(true);
     try {
@@ -184,10 +226,15 @@ function RequestForm({
         travelerNames: names.slice(0, n).map((s) => s.trim()),
         travelerBirthdates: births.slice(0, n),
         emergencyContact: contact,
+        refundGcash: gcash,
+        acknowledgedCloseTrips: seenClose,
+        useFundId: useFund ? fund?.id : undefined,
         plan: plan === "down_plus_balance" && !downOpen ? "full" : plan,
         // The prices this form shows: the request is refused (RuleError, shown in the alert above) if they changed meanwhile.
         expectedPricePerSeat: c.pricePerSeat,
         expectedDownPaymentPerSeat: c.downPaymentPerSeat,
+        expectedChildPricePerSeat: c.childPricePerSeat ?? null,
+        expectedInfantPricePerSeat: c.infantPricePerSeat ?? null,
       });
       router.push(`/bookings/${bookingId}`);
     } catch (err) {
@@ -253,6 +300,7 @@ function RequestForm({
               </h2>
               <p className="mt-0.5 text-sm text-ink-3">Up to {maxSeats} joiners in one request, each named as on a government ID.</p>
             </div>
+            {agePriced ? <AgePrices c={c} /> : null}
             <Stepper label="Joiners" value={n} max={maxSeats} onChange={setSeats} unit={(k) => (k === 1 ? "joiner" : "joiners")} />
             {maxSeats < MAX_SEATS ? (
               <p className="-mt-2 text-sm text-ink-3">
@@ -364,7 +412,7 @@ function RequestForm({
 
           <fieldset className="space-y-3">
             <legend className="text-xl font-bold">How you&apos;ll pay</legend>
-            <p className="text-sm text-ink-3">You pay the organizer directly by GCash or bank transfer after they approve. Nothing is charged now.</p>
+            <p className="text-sm text-ink-3">You pay Lakbay by GCash or bank transfer after the organizer approves. Nothing is charged now.</p>
             {downOpen ? (
               <PlanOption
                 checked={plan === "down_plus_balance"}
@@ -380,7 +428,8 @@ function RequestForm({
                       </>
                     ) : null}
                     , then <Money amount={total - down} /> by{" "}
-                    <span className="font-mono tabular">{formatDate(c.balanceDueDate, { month: "short", day: "numeric" })}</span>
+                    <span className="font-mono tabular">{formatDate(balanceDue, { month: "short", day: "numeric" })}</span>
+                    . The down payment is not refundable if the balance is still unpaid a week before departure.
                   </>
                 }
               />
@@ -402,9 +451,80 @@ function RequestForm({
               }
             />
             {hasDownPayment(c) && !downOpen ? (
-              <p className="text-sm text-ink-3">The down-payment option closed on {formatDate(c.balanceDueDate)}, the balance due date.</p>
+              <p className="text-sm text-ink-3">The down-payment option closed on {formatDate(balanceDue)}, the balance due date.</p>
             ) : null}
+            {fund ? (
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-card p-4">
+                <input type="checkbox" className="mt-1 size-[1.125rem] flex-none" checked={useFund} onChange={(e) => setUseFund(e.target.checked)} />
+                <span>
+                  <span className="block font-semibold">
+                    Use my travel fund of <Money amount={fund.amount} />
+                  </span>
+                  <span className="text-sm text-ink-2">
+                    Applied when the organizer approves, up to the total. The rest stays in the fund until {formatDate(fund.expiresOn)}.
+                  </span>
+                </span>
+              </label>
+            ) : null}
+            <Field
+              label="Refund GCash number"
+              hint="If a refund is due, it is sent to this number by Lakbay or the organizer. Please check that it is correct."
+              error={gcashShown}
+            >
+              {(ids) => (
+                <Input
+                  {...ids}
+                  ref={gcashRef}
+                  name="refund-gcash"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="off"
+                  maxLength={20}
+                  required
+                  aria-invalid={gcashShown ? true : false}
+                  value={gcash}
+                  onChange={(e) => setGcash(e.target.value)}
+                  onBlur={() => {
+                    setGcashTouched(true);
+                    setAnnounce(gcashError ? `Error: ${gcashError}` : "");
+                  }}
+                  className="font-mono tabular"
+                />
+              )}
+            </Field>
           </fieldset>
+
+          {close.length > 0 ? (
+            <section aria-labelledby="close-h" className="space-y-3">
+              <Notice tone="warn" icon="alert" title={<span id="close-h">You have another trip close to this one</span>}>
+                <ul className="list-disc pl-5">
+                  {close.map((t) => (
+                    <li key={t.pkg.id}>
+                      {t.c.name}, <span className="font-mono tabular">{formatDateRange(t.c.startDate, t.c.endDate)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Notice>
+              <label className="flex min-h-11 cursor-pointer items-start gap-3">
+                <input
+                  ref={closeRef}
+                  type="checkbox"
+                  className="mt-1 size-[1.125rem] flex-none"
+                  checked={seenClose}
+                  required
+                  aria-invalid={submitted && closeError ? true : false}
+                  aria-describedby={submitted && closeError ? "close-error" : undefined}
+                  onChange={(e) => setSeenClose(e.target.checked)}
+                />
+                <span>These trips are very close. Lakbay is not responsible if I miss one.</span>
+              </label>
+              {submitted && closeError ? (
+                <p id="close-error" role="alert" className="text-sm font-semibold text-danger">
+                  Tick the box to send your request.
+                </p>
+              ) : null}
+            </section>
+          ) : null}
         </div>
 
         {/* Phone/tablet: `contents`, so the submit bar is a child of the form and can stay
@@ -416,7 +536,7 @@ function RequestForm({
               Summary
             </h2>
             <dl className="space-y-2 text-[0.9375rem]">
-              <Row term={`${n} × ${new Intl.NumberFormat("en-PH").format(c.pricePerSeat)}`} strong>
+              <Row term={agePriced ? `${n} ${n === 1 ? "joiner" : "joiners"}, priced by age` : `${n} × ${new Intl.NumberFormat("en-PH").format(c.pricePerSeat)}`} strong>
                 <Money amount={total} />
               </Row>
               {plan === "down_plus_balance" && downOpen ? (
@@ -424,7 +544,7 @@ function RequestForm({
                   <Row term="First payment (down)">
                     <Money amount={down} />
                   </Row>
-                  <Row term={`Balance by ${formatDate(c.balanceDueDate, { month: "short", day: "numeric" })}`}>
+                  <Row term={`Balance by ${formatDate(balanceDue, { month: "short", day: "numeric" })}`}>
                     <Money amount={total - down} />
                   </Row>
                 </>
@@ -458,6 +578,25 @@ function RequestForm({
         </p>
       </form>
     </>
+  );
+}
+
+function AgePrices({ c }: { c: TripView["c"] }) {
+  return (
+    <p className="text-sm text-ink-2">
+      Adults <Money amount={c.pricePerSeat} />
+      {c.childPricePerSeat !== undefined ? (
+        <>
+          , ages 3 to 11 <Money amount={c.childPricePerSeat} />
+        </>
+      ) : null}
+      {c.infantPricePerSeat !== undefined ? (
+        <>
+          , under 3 <Money amount={c.infantPricePerSeat} />
+        </>
+      ) : null}
+      . Age is counted on the first day of the trip, and everyone takes a seat.
+    </p>
   );
 }
 

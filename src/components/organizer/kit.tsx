@@ -128,12 +128,12 @@ export function PageHead({
   );
 }
 
-/** "Lakbay never moves money" said once, briefly, where money is involved. */
+/** Where the money is, said once, briefly. */
 export function MoneyOutsideNote({ children }: { children?: ReactNode }) {
   return (
     <p className="flex items-start gap-2 text-sm text-ink-3">
       <Icon name="info" size={16} className="mt-0.5" />
-      <span>{children ?? "Lakbay never moves money. Joiners pay you, and you refund them, by GCash or bank transfer."}</span>
+      <span>{children ?? "Travelers pay Lakbay, which holds the money and releases it to you less 10%. This prototype only records it."}</span>
     </p>
   );
 }

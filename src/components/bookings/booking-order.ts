@@ -33,3 +33,29 @@ export function yourTurnFirst<T extends Orderable>(rows: T[]): T[] {
   };
   return [...[...mine].sort(byDue), ...rest];
 }
+
+interface AgendaRow extends Orderable {
+  nextAction: { kind: string; deadline?: string; waitingOn: "traveler" | "organizer" | "lakbay" | "none" };
+}
+
+/**
+ * Home's "Your trips": `next` is the booking the bookings list marks "Next up" (the traveler must
+ * pay or re-upload, soonest deadline first); `yours` is every other open booking waiting on the
+ * traveler (a payment, a date change to answer, a review), soonest deadline first; `waiting` is
+ * the open bookings waiting on the organizer. Declined, expired and cancelled bookings are left out.
+ */
+export function homeAgenda<T extends AgendaRow>(rows: T[]): { next: T | null; yours: T[]; waiting: T[] } {
+  const open = rows.filter((v) => !TERMINAL.includes(v.booking.status));
+  const mine = yourTurnFirst(open.filter((v) => v.nextAction.waitingOn === "traveler"));
+  const next = mine[0] && isYourTurn(mine[0]) ? mine[0] : null;
+  return {
+    next,
+    yours: next ? mine.slice(1) : mine,
+    waiting: open.filter((v) => v.nextAction.waitingOn === "organizer" || v.nextAction.waitingOn === "lakbay"),
+  };
+}
+
+/** Trips the traveler already has an open booking on, so home does not suggest them again. */
+export function bookedPackageIds(rows: { booking: { status: string; packageId: string } }[]): Set<string> {
+  return new Set(rows.filter((v) => !TERMINAL.includes(v.booking.status)).map((v) => v.booking.packageId));
+}

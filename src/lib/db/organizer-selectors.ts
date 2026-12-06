@@ -1,15 +1,9 @@
-import { isOverdue, nowOf, slotsTaken } from "./rules";
-import { bookingView, tripView, type BookingView, type TripView } from "./selectors";
+import { isOpenRefund, heldAmount, releaseRefusal, isOverdue, nowOf, slotsTaken } from "./rules";
+import { bookingView, otherBookingsSameTrip, tripView, type BookingView, type TripView } from "./selectors";
 import type { DbState, Organizer, Package, Payment, Refund, User } from "./types";
 
-/** A walk-in has no account: stand in with the first joiner's name and the phone the organizer typed. */
-const walkInUser = (s: DbState, id: string): User | undefined => {
-  const b = s.bookings.find((x) => x.travelerId === id && x.walkIn);
-  return b?.walkIn ? { id, name: b.travelerNames[0], email: "", phone: b.walkIn.phone, role: "traveler" } : undefined;
-};
-
 const userOf = (s: DbState, id: string): User =>
-  s.users.find((u) => u.id === id) ?? walkInUser(s, id) ?? { id, name: "Unknown traveler", email: "", phone: "", role: "traveler" };
+  s.users.find((u) => u.id === id) ?? { id, name: "Unknown traveler", email: "", phone: "", role: "traveler" };
 
 export function organizerProfile(s: DbState, organizerId: string): Organizer | null {
   return s.organizers.find((o) => o.userId === organizerId) ?? null;
@@ -28,6 +22,8 @@ export interface RequestRow {
   traveler: User;
   /** Slots left on the trip right now (this request's seats are already held). */
   slotsLeft: number;
+  /** The same account holds another booking on this trip. */
+  samePerson: boolean;
 }
 
 /** Pending requests, soonest hold expiry first. */
@@ -39,13 +35,34 @@ export function organizerRequests(s: DbState, organizerId: string): RequestRow[]
     .filter((v): v is BookingView => v !== null)
     // Soonest running deadline first; holds paused for a date change answer go last.
     .sort((a, b) => (a.holdDeadline ?? "~").localeCompare(b.holdDeadline ?? "~"))
-    .map((view) => ({ view, traveler: userOf(s, view.booking.travelerId), slotsLeft: view.trip.slotsLeft }));
+    .map((view) => ({ view, traveler: userOf(s, view.booking.travelerId), slotsLeft: view.trip.slotsLeft, samePerson: otherBookingsSameTrip(s, view.booking.id).length > 0 }));
 }
 
 export interface ReceiptRow {
   payment: Payment;
   view: BookingView;
   traveler: User;
+}
+
+/** Every receipt waiting for Lakbay to check, oldest first. */
+export function adminReceipts(s: DbState): ReceiptRow[] {
+  return s.payments
+    .filter((p) => p.status === "submitted")
+    .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))
+    .map((payment) => ({ payment, view: bookingView(s, payment.bookingId) }))
+    .filter((r): r is { payment: Payment; view: BookingView } => r.view !== null)
+    .map((r) => ({ ...r, traveler: userOf(s, r.view.booking.travelerId) }));
+}
+
+/** Bookings Lakbay holds money for (releasable first), and the ones already released. */
+export function payoutRows(s: DbState, now: Date) {
+  const views = s.bookings.map((b) => bookingView(s, b.id)).filter((v): v is BookingView => v !== null);
+  const held = views
+    .filter((v) => !v.booking.release && ["confirmed", "completed", "cancelled"].includes(v.booking.status))
+    .map((view) => ({ view, amount: heldAmount(view.booking.id, s.payments, s.refunds, s.travelFunds), refusal: releaseRefusal(s, view.booking.id, now) }))
+    .filter((r) => r.amount > 0)
+    .sort((a, b) => Number(!!a.refusal) - Number(!!b.refusal));
+  return { held, released: views.filter((v) => v.booking.release) };
 }
 
 export function organizerReceipts(s: DbState, organizerId: string): ReceiptRow[] {
@@ -64,18 +81,23 @@ export interface RefundRow {
   traveler: User;
   /** Verified money currently held for this booking. */
   paid: number;
-  /** The most this refund can be: paid less the booking's other approved and recorded refunds (the cap approveRefund enforces). */
-  left: number;
 }
 
-function leftToRefund(s: DbState, refund: Refund, paid: number): number {
-  const committed = s.refunds
-    .filter((x) => x.bookingId === refund.bookingId && x.id !== refund.id && (x.status === "approved" || x.status === "recorded"))
-    .reduce((n, x) => n + x.amount, 0);
-  return Math.max(0, paid - committed);
+/** What Lakbay can see: refunds past the organizer's step, and the closed ones. */
+export function adminRefunds(s: DbState): { open: RefundRow[]; closed: RefundRow[] } {
+  const all = s.organizers.map((o) => organizerRefunds(s, o.userId));
+  const open = all.flatMap((x) => x.open).filter((r) => r.refund.status !== "requested");
+  // Ones waiting for approval first, then oldest first.
+  open.sort((a, b) => Number(a.refund.status === "approved") - Number(b.refund.status === "approved") || a.refund.requestedAt.localeCompare(b.refund.requestedAt));
+  return { open, closed: all.flatMap((x) => x.closed) };
 }
 
-/** `open` = needs the organizer (requested, or approved and not yet recorded). `closed` = rejected or recorded. */
+/** Refunds waiting on the organizer: to approve, or to send after they were paid out. */
+export function organizerRefundTurns(rows: RefundRow[]): RefundRow[] {
+  return rows.filter((r) => r.refund.status === "requested" || (r.refund.status === "approved" && r.view.booking.release));
+}
+
+/** `open` = needs the organizer (still on its way). `closed` = rejected or recorded. */
 export function organizerRefunds(s: DbState, organizerId: string): { open: RefundRow[]; closed: RefundRow[] } {
   const mine = ownedBookingIds(s, organizerId);
   const rows = s.refunds
@@ -87,10 +109,9 @@ export function organizerRefunds(s: DbState, organizerId: string): { open: Refun
       ...r,
       traveler: userOf(s, r.view.booking.travelerId),
       paid: r.view.paid,
-      left: leftToRefund(s, r.refund, r.view.paid),
     }));
   return {
-    open: rows.filter((r) => r.refund.status === "requested" || r.refund.status === "approved"),
+    open: rows.filter((r) => isOpenRefund(r.refund)),
     closed: rows.filter((r) => r.refund.status === "rejected" || r.refund.status === "recorded"),
   };
 }

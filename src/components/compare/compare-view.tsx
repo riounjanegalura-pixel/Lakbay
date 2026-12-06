@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { nowOf, tripView, useDb, type TripView } from "@/lib/db/repo";
+import { balanceDueFor, nowOf, tripView, useDb, type TripView } from "@/lib/db/repo";
 import { formatDate, formatDateRange, formatTime } from "@/lib/format";
 import { ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -73,7 +73,7 @@ function groups(): { title: string; attrs: Attr[] }[] {
               <span>
                 <Money amount={t.c.pricePerSeat - t.c.downPaymentPerSeat} />{" "}
                 <span className="text-sm text-ink-3">
-                  by <span className="font-mono tabular">{formatDate(t.c.balanceDueDate, { month: "short", day: "numeric" })}</span>
+                  by <span className="font-mono tabular">{formatDate(balanceDueFor(t.c), { month: "short", day: "numeric" })}</span>
                 </span>
               </span>
             ) : (

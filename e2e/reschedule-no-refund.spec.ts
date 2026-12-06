@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { approveRequest, dateIn, EMAILS, requestSeat, signInAs, slotsLeft, uploadReceipt } from "./helpers";
+import { approveRequest, dateIn, EMAILS, requestSeat, signInAs, slotsLeft, uploadReceipt, verifyReceipt } from "./helpers";
 
-test("non-refundable trip moved: the traveler can only accept, or cancel without a refund and the seat stays empty", async ({ page }) => {
-  // Batanes is the seeded non-refundable package (Liza).
+test("non-refundable trip moved: declining the new dates still refunds everything and frees the seat", async ({ page }) => {
+  // Batanes is the seeded non-refundable package (Liza). Client rule: declining new dates refunds anyway.
   await signInAs(page, EMAILS.ben);
   await requestSeat(page, /Batanes/i);
   const bookingUrl = page.url();
@@ -10,9 +10,8 @@ test("non-refundable trip moved: the traveler can only accept, or cancel without
   await signInAs(page, EMAILS.ben);
   await page.goto(bookingUrl + "/pay");
   await uploadReceipt(page);
+  await verifyReceipt(page);
   await signInAs(page, EMAILS.liza);
-  await page.goto("/organizer/receipts");
-  await page.getByRole("listitem").filter({ hasText: "Ben Lim" }).getByRole("button", { name: /^Verify/ }).click();
 
   await page.goto("/organizer/departures");
   await page.getByRole("link", { name: /Batanes/i }).first().click();
@@ -28,22 +27,23 @@ test("non-refundable trip moved: the traveler can only accept, or cancel without
   const before = await slotsLeft(page, /Batanes/i);
   await page.goto(bookingUrl);
   await expect(page.getByRole("button", { name: "Accept the new dates" })).toBeVisible();
-  await expect(page.getByText(/This package is non-refundable/)).toBeVisible();
-  await expect(page.getByText(/full refund/i)).toHaveCount(0);
-  await page.screenshot({ path: "test-results/moved-no-refund.png", fullPage: true });
-  await page.getByRole("button", { name: "Cancel my booking" }).click();
+  await expect(page.getByText("Cancelling gets you back everything you paid.")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel and get a full refund" }).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByText(/will not come back/)).toBeVisible();
-  await sheet.getByRole("button", { name: "Cancel my booking" }).click();
+  await expect(sheet.getByText(/goes to Lakbay to approve/)).toBeVisible();
+  await sheet.getByRole("button", { name: "Cancel and get a full refund" }).click();
   await expect(page.getByText("Booking cancelled", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText("You cancelled after the trip dates changed. Your booking's terms give no refund.")).toBeVisible();
-  await page.screenshot({ path: "test-results/moved-cancelled.png", fullPage: true });
-  // The seat is paid for, so it is not offered to anyone else.
-  expect(await slotsLeft(page, /Batanes/i)).toBe(before);
+  await expect(page.getByRole("list", { name: "Refund steps" }).first()).toBeVisible();
+  // Refunded, so the seat goes back on sale.
+  expect(await slotsLeft(page, /Batanes/i)).toBe(before + 1);
 
-  await signInAs(page, EMAILS.liza);
-  await page.goto("/organizer/departures");
-  await page.getByRole("link", { name: /Batanes/i }).first().click();
-  await expect(page.getByText(/Includes 1 empty seat/)).toBeVisible();
+  await signInAs(page, EMAILS.admin);
+  await page.goto("/admin/refunds");
+  const refund = page.getByRole("listitem").filter({ hasText: "Ben Lim" }).first();
+  await refund.getByRole("button", { name: /^Approve/ }).click();
+  await refund.getByRole("button", { name: /^Record refund sent/ }).click();
+  await page.getByRole("dialog").getByLabel("Reference number").fill("GC-123");
+  await page.getByRole("dialog").getByRole("button", { name: "Record refund sent" }).click();
+  await expect(page.getByText("Recorded the refund to Ben Lim.")).toBeVisible();
 });

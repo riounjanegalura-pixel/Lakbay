@@ -12,7 +12,7 @@ import type {
 } from "./types";
 
 /** Bump with a step in migrate.ts so saved data is upgraded, not replaced. */
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 export const ILLUSTRATIVE_NOTE =
   "Sample data for illustration only. Trips, organizers, people and prices are made up.";
 
@@ -64,7 +64,7 @@ function content(
     totalSlots: c.slots,
     ...(c.min !== undefined ? { minSlots: c.min } : {}),
     downPaymentPerSeat: c.down,
-    balanceDueDate: dateIn(base, c.start - 7),
+    balanceDueDate: dateIn(base, c.start - 30),
     refundPolicy: c.refund,
     ...(c.refundable === false ? { refundable: false } : {}),
     ...(c.refundDaysBefore !== undefined ? { refundable: true, refundDaysBefore: c.refundDaysBefore } : {}),
@@ -147,7 +147,7 @@ export function createSeed(now: Date = new Date()): DbState {
       content(now, {
         name: "Siargao island hop and Cloud 9 sunsets",
         destination: "Siargao, Surigao del Norte",
-        start: 24,
+        start: 54,
         nights: 3,
         meetingPoint: "Sayak Airport arrivals, 9:00 AM",
         callTime: "09:00",
@@ -176,7 +176,7 @@ export function createSeed(now: Date = new Date()): DbState {
       content(now, {
         name: "El Nido Tour A and C, 4 days",
         destination: "El Nido, Palawan",
-        start: 40,
+        start: 70,
         nights: 3,
         meetingPoint: "El Nido Airport arrivals, 10:30 AM",
         callTime: "10:30",
@@ -205,7 +205,7 @@ export function createSeed(now: Date = new Date()): DbState {
       content(now, {
         name: "Batanes north and south loop",
         destination: "Batanes",
-        start: 55,
+        start: 85,
         nights: 3,
         meetingPoint: "Basco Airport arrivals, 11:00 AM",
         callTime: "11:00",
@@ -233,7 +233,7 @@ export function createSeed(now: Date = new Date()): DbState {
       content(now, {
         name: "Sagada caves and sunrise weekend",
         destination: "Sagada, Mountain Province",
-        start: 18,
+        start: 48,
         nights: 2,
         meetingPoint: "Victory Liner Cubao terminal, 8:30 PM the night before",
         callTime: "20:30",
@@ -260,7 +260,7 @@ export function createSeed(now: Date = new Date()): DbState {
       content(now, {
         name: "Moalboal sardine run and Kawasan canyoneering",
         destination: "Moalboal and Badian, Cebu",
-        start: 12,
+        start: 42,
         nights: 2,
         meetingPoint: "Cebu South Bus Terminal, 7:00 AM",
         callTime: "07:00",
@@ -288,7 +288,7 @@ export function createSeed(now: Date = new Date()): DbState {
       content(now, {
         name: "Mt. Pulag Akiki trail sunrise climb",
         destination: "Mt. Pulag, Benguet",
-        start: 30,
+        start: 60,
         nights: 1,
         meetingPoint: "Baguio City, Ranger Station briefing, 4:00 PM",
         callTime: "16:00",
@@ -314,7 +314,7 @@ export function createSeed(now: Date = new Date()): DbState {
       content(now, {
         name: "Camiguin white island and springs",
         destination: "Camiguin",
-        start: 70,
+        start: 100,
         nights: 3,
         meetingPoint: "Balingoan Port, 8:00 AM",
         itinerary: [
@@ -339,7 +339,7 @@ export function createSeed(now: Date = new Date()): DbState {
       content(now, {
         name: "Coron lagoons and wreck snorkel",
         destination: "Coron, Palawan",
-        start: 85,
+        start: 115,
         nights: 3,
         meetingPoint: "Francisco B. Reyes Airport, 10:00 AM",
         itinerary: [
@@ -364,7 +364,7 @@ export function createSeed(now: Date = new Date()): DbState {
       content(now, {
         name: "Bohol countryside and Chocolate Hills",
         destination: "Bohol",
-        start: 60,
+        start: 90,
         nights: 2,
         meetingPoint: "Tagbilaran Port, 8:00 AM",
         itinerary: [
@@ -389,7 +389,7 @@ export function createSeed(now: Date = new Date()): DbState {
         ...content(now, {
           name: "Taal volcano day trip",
           destination: "Tagaytay, Cavite",
-          start: 35,
+          start: 65,
           nights: 0,
           meetingPoint: "",
           itinerary: [],

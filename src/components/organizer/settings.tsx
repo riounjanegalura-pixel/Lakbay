@@ -18,7 +18,7 @@ function Settings({ ctx }: { ctx: OrgCtx }) {
   const needsDocs = ctx.org.verification === "unverified" || ctx.org.verification === "rejected";
   return (
     <>
-      <PageHead title="Business settings">Your public profile, where joiners send payments, and your verification documents.</PageHead>
+      <PageHead title="Business settings">Your public profile, where Lakbay can send your money, and your verification documents.</PageHead>
       {flash.node}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
         <ProfileForm ctx={ctx} primary={!needsDocs} onSaved={() => flash.show("Profile saved.", { focus: false })} />
@@ -71,7 +71,7 @@ function ProfileForm({ ctx, primary, onSaved }: { ctx: OrgCtx; primary: boolean;
         <Field label="About you (optional)" hint="Shown on your organizer page. What trips you run and since when.">
           {(ids) => <Textarea {...ids} rows={4} maxLength={600} value={bio} onChange={(e) => setBio(e.target.value)} />}
         </Field>
-        <Field id="f-gcash" label="GCash number (optional)" hint="Joiners send payments here. Shown on the pay screen." error={gcashTouched ? gcashErr : undefined}>
+        <Field id="f-gcash" label="GCash number (optional)" hint="Where your released money would go. Travelers pay Lakbay, not this number." error={gcashTouched ? gcashErr : undefined}>
           {(ids) => (
             <Input {...ids} type="tel" inputMode="tel" autoComplete="tel" value={gcash} onChange={(e) => setGcash(e.target.value)} onBlur={() => setGcashTouched(true)} className="font-mono tabular" />
           )}

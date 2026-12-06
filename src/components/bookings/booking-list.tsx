@@ -32,7 +32,7 @@ const EMPTY: Record<BookingTab, { icon: IconName; title: string; body: string }>
   upcoming: {
     icon: "calendar",
     title: "No confirmed trips yet",
-    body: "A booking moves here once the organizer verifies your first payment.",
+    body: "A booking moves here once Lakbay verifies your first payment.",
   },
   past: { icon: "flag", title: "No past trips yet", body: "Trips move here the day after they end." },
   cancelled: {

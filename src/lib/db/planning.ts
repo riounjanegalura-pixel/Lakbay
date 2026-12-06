@@ -2,26 +2,21 @@
  * Selectors for the trip tools: the organizer's passenger list and money totals,
  * and the traveler's saved trips and trip checklist. Pure reads over DbState.
  */
-import { nowOf, verifiedPaid } from "./rules";
-import { bookingView, tripView, type TripView } from "./selectors";
+import { ageOn, nowOf, verifiedPaid } from "./rules";
+import { bookingView, otherBookingsSameTrip, tripView, type TripView } from "./selectors";
 import type { Booking, DbState, PackageContent, PaymentStatus } from "./types";
 
 /* ── Passenger list ─────────────────────────────────────────────────────── */
 
-/** Whole years between a birth date and `on` (both YYYY-MM-DD), or null when unknown. */
-export function ageOn(birth: string | undefined, on: string): number | null {
-  if (!birth || !on) return null;
-  const years = Number(on.slice(0, 4)) - Number(birth.slice(0, 4));
-  const age = on.slice(5) < birth.slice(5) ? years - 1 : years;
-  return Number.isFinite(age) && age >= 0 ? age : null;
-}
+export { ageOn };
 
 export interface ManifestRow {
   bookingId: string;
   /** Position in the booking's joiner list. */
   index: number;
   present: boolean;
-  walkIn: boolean;
+  /** The same account holds another booking on this trip. */
+  samePerson: boolean;
   /** 1-based position in the whole list. */
   no: number;
   name: string;
@@ -55,12 +50,12 @@ export function manifest(s: DbState, packageId: string): { rows: ManifestRow[]; 
         bookingId: b.id,
         index: i,
         present: b.checkedIn?.includes(i) ?? false,
-        walkIn: !!b.walkIn,
+        samePerson: otherBookingsSameTrip(s, b.id).length > 0,
         no: rows.length + 1,
         name,
         age: ageOn(b.travelerBirthdates?.[i], pkg.content.startDate),
         bookedBy: u?.name ?? b.travelerNames[0],
-        phone: b.walkIn?.phone ?? u?.phone ?? "",
+        phone: u?.phone ?? "",
         emergencyName: b.emergencyContact?.name ?? "",
         emergencyPhone: b.emergencyContact?.phone ?? "",
         paymentStatus: b.paymentStatus,
@@ -99,11 +94,13 @@ export function moneySummary(s: DbState, organizerId: string): MoneySummary {
   const mine = new Set(s.packages.filter((p) => p.organizerId === organizerId).map((p) => p.id));
   const total: MoneySummary = { collected: 0, toCollect: 0, toRefund: 0, refundsToDecide: 0 };
   for (const b of s.bookings.filter((x) => mine.has(x.packageId))) {
-    total.collected += verifiedPaid(s.payments, b.id);
+    // Travel fund money was already counted on the booking it came from.
+    total.collected += verifiedPaid(s.payments.filter((p) => p.method !== "fund"), b.id);
     if (b.status === "confirmed") total.toCollect += bookingView(s, b.id)?.remaining ?? 0;
     for (const r of s.refunds.filter((x) => x.bookingId === b.id)) {
       if (r.status === "recorded") total.collected -= r.amount;
-      if (r.status === "approved") total.toRefund += r.amount;
+      // The organizer only sends refunds on bookings already released to them.
+      if (r.status === "approved" && s.bookings.find((b) => b.id === r.bookingId)?.release) total.toRefund += r.amount;
       if (r.status === "requested") total.refundsToDecide += r.amount;
     }
   }

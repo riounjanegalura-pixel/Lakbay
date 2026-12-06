@@ -14,12 +14,26 @@ export const GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 export const MAX_SEATS = 4;
 /** Warn the organizer this many days before departure if the minimum is not reached. */
 export const MIN_ALERT_DAYS = 14;
+/** Full payment is due at least this many days before departure. */
+export const BALANCE_DAYS = 30;
+/** An unpaid balance this many days before departure cancels the booking; the down payment stays with the organizer. */
+export const FORFEIT_DAYS = 7;
+/** Joiner changes close this many days before departure. */
+export const SWAP_CLOSE_DAYS = 3;
+/** Lakbay holds every payment and keeps this share of what it releases. */
+export const LAKBAY_CUT = 0.1;
+/** Demo placeholders for where travelers send money. No real account. */
+export const LAKBAY_GCASH = "0900 000 0000";
+export const LAKBAY_BANK = "Demo Bank · 0000 0000 00 · Lakbay";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Slots held against the minimum: is the trip sure to go? */
-export function minimumStatus(pkg: Package, bookings: Booking[]): { min: number | null; taken: number; reached: boolean; needed: number } {
+/** Paid seats against the minimum: is the trip sure to go? An unpaid request holds a slot but does not count. */
+export function minimumStatus(pkg: Package, bookings: Booking[], payments: Payment[]): { min: number | null; taken: number; reached: boolean; needed: number } {
   const min = pkg.content.minSlots && pkg.content.minSlots > 0 ? pkg.content.minSlots : null;
-  const taken = slotsTaken(bookings, pkg.id);
+  const taken = slotsTaken(
+    bookings.filter((b) => b.seatsKept || verifiedPaid(payments, b.id) > 0),
+    pkg.id,
+  );
   return { min, taken, reached: min === null || taken >= min, needed: min === null ? 0 : Math.max(0, min - taken) };
 }
 
@@ -47,14 +61,57 @@ export function startOfDay(date: string): Date {
   return new Date(`${date}T00:00:00+08:00`);
 }
 
-export function bookingTotal(b: Pick<Booking, "pricePerSeat" | "seats">): number {
-  return b.pricePerSeat * b.seats;
+/** A refund that is still on its way: asked, approved by one side, or waiting to be sent. */
+export function isOpenRefund(r: Pick<Refund, "status">): boolean {
+  return r.status === "requested" || r.status === "organizer_approved" || r.status === "approved";
 }
-export function bookingDown(b: Pick<Booking, "downPaymentPerSeat" | "seats">): number {
-  return b.downPaymentPerSeat * b.seats;
+
+export const DEFAULT_FEE_PERCENT = 10;
+
+/** What comes back after the processing fee, in whole pesos. */
+export function refundAfterFee(paid: number, percent: number): number {
+  return paid - Math.round((paid * percent) / 100);
+}
+
+/** The fee this booking was made under. */
+export function feePercent(b: Booking, c: PackageContent): number {
+  return bookingTerms(b, c).processingFeePercent ?? DEFAULT_FEE_PERCENT;
+}
+
+/** Who sends an approved refund: Lakbay while it still holds the money, else the organizer it was released to. */
+export function refundSender(b: Pick<Booking, "release">): "organizer" | "admin" {
+  return b.release ? "organizer" : "admin";
+}
+
+export function bookingTotal(b: Pick<Booking, "pricePerSeat" | "seats" | "seatPrices">): number {
+  return b.seatPrices ? b.seatPrices.reduce((n, p) => n + p, 0) : b.pricePerSeat * b.seats;
+}
+/** A seat's down payment is never more than that seat's price. */
+export function bookingDown(b: Pick<Booking, "downPaymentPerSeat" | "seats" | "seatPrices">): number {
+  return b.seatPrices ? b.seatPrices.reduce((n, p) => n + Math.min(b.downPaymentPerSeat, p), 0) : b.downPaymentPerSeat * b.seats;
+}
+
+export type AgeBand = "adult" | "child" | "infant";
+
+/** By age on the start date: under 3 infant, 3 to 11 child, else adult (also when the birth date is unknown). */
+export function ageBand(birthdate: string, startDate: string): AgeBand {
+  const age = ageOn(birthdate, startDate);
+  return age === null || age >= 12 ? "adult" : age >= 3 ? "child" : "infant";
+}
+
+export function seatPrice(c: Pick<PackageContent, "startDate" | "pricePerSeat" | "childPricePerSeat" | "infantPricePerSeat">, birthdate: string): number {
+  const band = ageBand(birthdate, c.startDate);
+  const own = band === "child" ? c.childPricePerSeat : band === "infant" ? c.infantPricePerSeat : undefined;
+  return own ?? c.pricePerSeat;
 }
 export function bookingBalance(b: Booking): number {
   return bookingTotal(b) - bookingDown(b);
+}
+
+/** A Philippine mobile number as 09XXXXXXXXX, or null. Accepts spaces, dashes and +63. */
+export function gcashNumber(input: string): string | null {
+  const n = input.replace(/[\s-]/g, "").replace(/^\+?63/, "0");
+  return /^09\d{9}$/.test(n) ? n : null;
 }
 
 export function slotsTaken(bookings: Booking[], packageId: string): number {
@@ -81,7 +138,7 @@ export function derivePaymentStatus(
 ): PaymentStatus {
   const rf = refunds.filter((r) => r.bookingId === booking.id);
   if (rf.some((r) => r.status === "recorded")) return "refunded";
-  if (rf.some((r) => r.status === "requested" || r.status === "approved")) return "refund_requested";
+  if (rf.some((r) => isOpenRefund(r))) return "refund_requested";
 
   const mine = payments
     .filter((p) => p.bookingId === booking.id)
@@ -108,11 +165,11 @@ export function nextRequiredPayment(
 ): { kind: "full" | "down" | "balance"; amount: number } | null {
   if (booking.status !== "awaiting_payment" && booking.status !== "confirmed") return null;
   const paid = verifiedPaid(payments, booking.id);
-  if (booking.plan === "full") {
-    return paid >= bookingTotal(booking) ? null : { kind: "full", amount: bookingTotal(booking) };
-  }
-  if (paid < bookingDown(booking)) return { kind: "down", amount: bookingDown(booking) };
-  if (paid < bookingTotal(booking)) return { kind: "balance", amount: bookingBalance(booking) };
+  // The amount still missing, so a part payment is topped up and never paid twice.
+  const total = bookingTotal(booking);
+  if (booking.plan === "full") return paid >= total ? null : { kind: "full", amount: total - paid };
+  if (paid < bookingDown(booking)) return { kind: "down", amount: bookingDown(booking) - paid };
+  if (paid < total) return { kind: "balance", amount: total - paid };
   return null;
 }
 
@@ -156,6 +213,15 @@ export function manilaDate(now: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(now);
 }
 
+/** The booking's balance is still unpaid on the forfeit day (a week before departure): the down payment is kept and the seat stays empty. */
+export function balanceForfeited(booking: Booking, payments: Payment[], refunds: Refund[], startDate: string, now: Date): boolean {
+  if (!isOverdue(booking, payments, now)) return false;
+  // A booking that went through a date change keeps the manual path: its balance date moved with the trip.
+  if (booking.dateChange) return false;
+  if (refunds.some((r) => r.bookingId === booking.id && isOpenRefund(r))) return false;
+  return now.getTime() >= startOfDay(daysBefore(startDate, FORFEIT_DAYS)).getTime();
+}
+
 /** The organizer may cancel an overdue booking only after the grace period. */
 export function graceEndsAt(booking: Booking): Date {
   return new Date(endOfDay(booking.balanceDueDate).getTime() + GRACE_MS);
@@ -167,6 +233,8 @@ export function canOrganizerCancelOverdue(booking: Booking, payments: Payment[],
 /** Fields whose edit needs admin approval once a package is live. */
 export const APPROVAL_FIELDS: (keyof PackageContent)[] = [
   "pricePerSeat",
+  "childPricePerSeat",
+  "infantPricePerSeat",
   "downPaymentPerSeat",
   "startDate",
   "endDate",
@@ -175,6 +243,7 @@ export const APPROVAL_FIELDS: (keyof PackageContent)[] = [
   "refundPolicy",
   "refundable",
   "refundDaysBefore",
+  "processingFeePercent",
 ];
 
 export type RefundEligibility =
@@ -183,8 +252,23 @@ export type RefundEligibility =
   | { kind: "eligible"; deadline: string | null }
   | { kind: "closed"; deadline: string };
 
+/** The balance due date a new booking gets: the organizer's date, but never later than 30 days before departure. */
+export function balanceDueFor(c: Pick<PackageContent, "startDate" | "balanceDueDate">): string {
+  if (!c.startDate) return c.balanceDueDate;
+  const latest = daysBefore(c.startDate, BALANCE_DAYS);
+  return c.balanceDueDate && c.balanceDueDate < latest ? c.balanceDueDate : latest;
+}
+
+/** Whole years between a birth date and `on` (both YYYY-MM-DD), or null when unknown. */
+export function ageOn(birth: string | undefined, on: string): number | null {
+  if (!birth || !on) return null;
+  const years = Number(on.slice(0, 4)) - Number(birth.slice(0, 4));
+  const age = on.slice(5) < birth.slice(5) ? years - 1 : years;
+  return Number.isFinite(age) && age >= 0 ? age : null;
+}
+
 /** The Manila date `days` days before `date` (YYYY-MM-DD). */
-function daysBefore(date: string, days: number): string {
+export function daysBefore(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - days);
   return d.toISOString().slice(0, 10);
@@ -210,6 +294,7 @@ export function refundTermsOf(c: PackageContent): RefundTerms {
   return {
     ...(c.refundable !== undefined ? { refundable: c.refundable } : {}),
     ...(c.refundDaysBefore !== undefined && c.refundDaysBefore !== null ? { refundDaysBefore: c.refundDaysBefore } : {}),
+    ...(c.processingFeePercent !== undefined ? { processingFeePercent: c.processingFeePercent } : {}),
     refundPolicy: c.refundPolicy,
   };
 }
@@ -222,16 +307,7 @@ export function refundTermsOf(c: PackageContent): RefundTerms {
 export function bookingTerms(b: Booking, c: PackageContent): PackageContent {
   const t = b.refundTerms;
   if (!t) return c;
-  return { ...c, refundable: t.refundable, refundDaysBefore: t.refundDaysBefore, refundPolicy: t.refundPolicy };
-}
-
-/**
- * After the dates moved: does cancelling still bring the money back? Only if the booking's own terms give a
- * refund today (refundable, window still open counting from the old date), or a refund is already open.
- */
-export function dateChangeRefundable(b: Booking, c: PackageContent, refunds: Refund[], now: Date): boolean {
-  if (refunds.some((r) => r.bookingId === b.id && (r.status === "requested" || r.status === "approved"))) return true;
-  return bookingRefundEligibility(b, c, now).kind === "eligible";
+  return { ...c, refundable: t.refundable, refundDaysBefore: t.refundDaysBefore, refundPolicy: t.refundPolicy, processingFeePercent: t.processingFeePercent };
 }
 
 /**
@@ -272,11 +348,59 @@ export function missingForPublish(c: PackageContent, now?: Date): string[] {
   if (c.minSlots !== undefined && c.minSlots !== null && !(Number.isInteger(c.minSlots) && c.minSlots >= 1 && c.minSlots <= c.totalSlots))
     missing.push("minimum joiners (a whole number, not above total slots)");
   if (!(Number.isInteger(c.downPaymentPerSeat) && c.downPaymentPerSeat > 0 && c.downPaymentPerSeat <= c.pricePerSeat)) missing.push("down payment");
+  for (const [price, label] of [[c.childPricePerSeat, "child"], [c.infantPricePerSeat, "infant"]] as const)
+    if (price !== undefined && !(Number.isInteger(price) && price >= 0 && price <= c.pricePerSeat)) missing.push(`${label} price (whole pesos, up to the adult price)`);
   if (!c.balanceDueDate) missing.push("balance due date");
-  else if (c.startDate && c.balanceDueDate >= c.startDate) missing.push("balance due date before departure");
+  else if (c.startDate && c.balanceDueDate > daysBefore(c.startDate, BALANCE_DAYS)) missing.push("balance due date at least 30 days before departure");
   if (!c.refundPolicy.trim()) missing.push("refund policy");
+  const fee = c.processingFeePercent;
+  if (fee !== undefined && !(Number.isInteger(fee) && fee >= 0 && fee <= 100)) missing.push("processing fee (a whole percent, 0 to 100)");
   if (!validRefundDays(c.refundDaysBefore)) missing.push("refund window (a whole number of days, 0 or more)");
   if (c.extraCostPerSeat !== undefined && !(Number.isInteger(c.extraCostPerSeat) && c.extraCostPerSeat >= 0)) missing.push("estimated extra expenses (whole pesos)");
   if (c.callTime !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(c.callTime)) missing.push("call time");
   return missing;
+}
+
+/**
+ * The first day after which Lakbay may release a booking's money is the day after this date: the later of the
+ * full-payment deadline and the last day of the refund window. Non-refundable: the payment deadline.
+ * No day limit: the day before the trip.
+ */
+export function releaseDate(b: Booking, c: PackageContent): string {
+  const terms = bookingTerms(b, c);
+  if (terms.refundable === false) return b.balanceDueDate;
+  const days = terms.refundDaysBefore;
+  const limited = days !== undefined && days !== null;
+  // After a move a day-limited window still counts from the old date, like bookingRefundEligibility.
+  const start = limited && b.dateChange ? b.dateChange.oldStart : terms.startDate;
+  const windowEnd = daysBefore(start, limited ? Math.max(days, 1) : 1);
+  return windowEnd > b.balanceDueDate ? windowEnd : b.balanceDueDate;
+}
+
+/** Money Lakbay still holds for a booking: verified payments less refunds already sent. */
+export function heldAmount(bookingId: string, payments: Payment[], refunds: Refund[], funds: DbState["travelFunds"] = []): number {
+  // Money turned into a travel fund belongs to the traveler; it is released through the booking that spends it.
+  if (funds.some((f) => f.sourceBookingId === bookingId)) return 0;
+  const sent = refunds.filter((r) => r.bookingId === bookingId && r.status === "recorded").reduce((n, r) => n + r.amount, 0);
+  return Math.max(0, verifiedPaid(payments, bookingId) - sent);
+}
+
+/** Why Lakbay can't release this booking's money now (null = it can). The screen and the action share it. */
+export function releaseRefusal(s: DbState, bookingId: string, now: Date): string | null {
+  const b = s.bookings.find((x) => x.id === bookingId);
+  const pkg = b && s.packages.find((p) => p.id === b.packageId);
+  if (!b || !pkg) return "Booking not found.";
+  if (b.release) return "This booking's money was already released.";
+  if (b.status !== "confirmed" && b.status !== "completed" && b.status !== "cancelled") return "Nothing to release on this booking.";
+  if (s.refunds.some((r) => r.bookingId === b.id && (isOpenRefund(r)))) return "A refund is open on this booking.";
+  if (b.status !== "cancelled" && verifiedPaid(s.payments, b.id) < bookingTotal(b)) return "The booking is not fully paid yet.";
+  if (b.dateChange?.status === "open") return "The traveler has new dates to answer.";
+  if (heldAmount(b.id, s.payments, s.refunds, s.travelFunds) <= 0) return "Lakbay holds no money for this booking.";
+  const date = releaseDate(b, pkg.content);
+  if (now.getTime() <= endOfDay(date).getTime()) return `Release opens after ${date}.`;
+  return null;
+}
+
+export function canRelease(s: DbState, bookingId: string, now: Date): boolean {
+  return releaseRefusal(s, bookingId, now) === null;
 }

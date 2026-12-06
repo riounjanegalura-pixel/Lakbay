@@ -18,7 +18,7 @@ import { bookingView } from "./selectors";
 import { organizerOverview, organizerRefunds, organizerRequests } from "./organizer-selectors";
 import { GRACE_MS, endOfDay, slotsLeft } from "./rules";
 import { createSeed } from "./seed";
-import { RuleError, type DbState } from "./types";
+import { type DbState } from "./types";
 
 const NOW = new Date("2026-12-01T02:00:00Z");
 const fresh = () => createSeed(NOW);
@@ -37,59 +37,40 @@ describe("refunds", () => {
   it("approve → record cancels the booking, frees the slots and marks it refunded", () => {
     const { s, ana, refund } = requested();
     const before = slotsLeft(siargao(s), s.bookings);
-    let n = approveRefund(s, { refundId: refund.id, organizerId: ORG1 }, NOW);
+    let n = approveRefund(s, { refundId: refund.id, actorId: ORG1 }, NOW);
+    n = approveRefund(n, { refundId: refund.id, actorId: "u_admin" }, NOW);
     expect(n.refunds[0].status).toBe("approved");
     expect(n.bookings.find((b) => b.id === ana.id)!.status).toBe("confirmed"); // still held until recorded
-    n = recordRefund(n, { refundId: refund.id, organizerId: ORG1 }, NOW);
+    n = recordRefund(n, { refundId: refund.id, actorId: "u_admin", reference: "GC-1" }, NOW);
     const b = n.bookings.find((x) => x.id === ana.id)!;
     expect(b.status).toBe("cancelled");
     expect(b.paymentStatus).toBe("refunded");
+    expect(n.refunds.find((r) => r.id === refund.id)!.amount).toBe(Math.round(bookingView(s, ana.id)!.paid * 0.9));
     expect(slotsLeft(siargao(n), n.bookings)).toBe(before + ana.seats);
-  });
-
-  it("can approve a partial amount per the refund policy, never more than was paid", () => {
-    const { s, refund } = requested();
-    const n = approveRefund(s, { refundId: refund.id, organizerId: ORG1, amount: 3000 }, NOW);
-    expect(n.refunds.find((r) => r.id === refund.id)!.amount).toBe(3000);
-    expect(() => approveRefund(s, { refundId: refund.id, organizerId: ORG1, amount: 999999 }, NOW)).toThrow(RuleError);
   });
 
   it("reject needs a reason, keeps the booking confirmed and the traveler's payment partially paid", () => {
     const { s, ana, refund } = requested();
-    expect(() => rejectRefund(s, { refundId: refund.id, organizerId: ORG1, reason: " " }, NOW)).toThrow();
-    const n = rejectRefund(s, { refundId: refund.id, organizerId: ORG1, reason: "Past the free-cancellation window" }, NOW);
+    expect(() => rejectRefund(s, { refundId: refund.id, actorId: ORG1, reason: " " }, NOW)).toThrow();
+    const n = rejectRefund(s, { refundId: refund.id, actorId: ORG1, reason: "Past the free-cancellation window" }, NOW);
     const b = n.bookings.find((x) => x.id === ana.id)!;
     expect(n.refunds.find((r) => r.id === refund.id)!.status).toBe("rejected");
     expect(b.status).toBe("confirmed");
     expect(b.paymentStatus).toBe("partially_paid");
   });
 
-  it("only the trip's organizer can answer, and not twice, and record only after approval", () => {
+  it("only the trip's organizer can answer, and not twice, and record only after both approvals", () => {
     const { s, refund } = requested();
-    expect(() => approveRefund(s, { refundId: refund.id, organizerId: "u_org2" }, NOW)).toThrow(/organizer/i);
-    expect(() => recordRefund(s, { refundId: refund.id, organizerId: ORG1 }, NOW)).toThrow(/approve/i);
-    const n = approveRefund(s, { refundId: refund.id, organizerId: ORG1 }, NOW);
-    expect(() => rejectRefund(n, { refundId: refund.id, organizerId: ORG1, reason: "no" }, NOW)).toThrow(/already/i);
-  });
-
-  it("each queue row carries what is left to refund: paid less other approved and recorded refunds", () => {
-    const { s, ana, refund } = requested();
-    const paid = bookingView(s, ana.id)!.paid;
-    expect(organizerRefunds(s, ORG1).open.find((r) => r.refund.id === refund.id)!.left).toBe(paid);
-    s.refunds.push({ id: "rf_old", bookingId: ana.id, amount: 1000, reason: "Earlier", origin: "organizer", status: "recorded", requestedAt: NOW.toISOString() });
-    s.refunds.push({ id: "rf_rej", bookingId: ana.id, amount: 500, reason: "Earlier", origin: "traveler", status: "rejected", requestedAt: NOW.toISOString() });
-    const row = organizerRefunds(s, ORG1).open.find((r) => r.refund.id === refund.id)!;
-    expect(row.paid).toBe(paid);
-    expect(row.left).toBe(paid - 1000);
-    // The cap the row shows is the one approveRefund enforces.
-    expect(() => approveRefund(s, { refundId: refund.id, organizerId: ORG1, amount: row.left + 1 }, NOW)).toThrow(RuleError);
-    expect(approveRefund(s, { refundId: refund.id, organizerId: ORG1, amount: row.left }, NOW).refunds.find((r) => r.id === refund.id)!.amount).toBe(row.left);
+    expect(() => approveRefund(s, { refundId: refund.id, actorId: "u_org2" }, NOW)).toThrow(/organizer/i);
+    expect(() => recordRefund(s, { refundId: refund.id, actorId: "u_admin", reference: "x" }, NOW)).toThrow(/approvals/i);
+    const n = approveRefund(s, { refundId: refund.id, actorId: ORG1 }, NOW);
+    expect(() => rejectRefund(n, { refundId: refund.id, actorId: ORG1, reason: "no" }, NOW)).toThrow(/not waiting/i);
   });
 
   it("shows open and closed refunds in the organizer queue", () => {
     const { s, refund } = requested();
     expect(organizerRefunds(s, ORG1).open.map((r) => r.refund.id)).toContain(refund.id);
-    const n = rejectRefund(s, { refundId: refund.id, organizerId: ORG1, reason: "No" }, NOW);
+    const n = rejectRefund(s, { refundId: refund.id, actorId: ORG1, reason: "No" }, NOW);
     expect(organizerRefunds(n, ORG1).closed.map((r) => r.refund.id)).toContain(refund.id);
   });
 });
@@ -103,7 +84,7 @@ describe("cancel a departure", () => {
     expect(bookings.every((b) => b.status === "cancelled")).toBe(true);
     const refunds = n.refunds.filter((r) => bookings.some((b) => b.id === r.bookingId));
     expect(refunds.length).toBe(2); // Ana (down paid) and Cara (paid in full)
-    expect(refunds.every((r) => r.status === "approved")).toBe(true);
+    expect(refunds.every((r) => r.status === "organizer_approved")).toBe(true);
     const ana = anaConfirmed(s);
     expect(refunds.find((r) => r.bookingId === ana.id)!.amount).toBe(ana.downPaymentPerSeat * ana.seats);
     expect(n.notifications.filter((x) => x.title === "Departure cancelled").length).toBe(2);
@@ -125,7 +106,7 @@ describe("cancel a departure", () => {
 });
 
 describe("overdue balance", () => {
-  it("lets the organizer cancel only after the grace, and money paid goes through the refund steps", () => {
+  it("lets the organizer cancel only after the grace, and the down payment is kept", () => {
     const s = fresh();
     const ana = anaConfirmed(s);
     const due = endOfDay(ana.balanceDueDate).getTime();
@@ -134,9 +115,8 @@ describe("overdue balance", () => {
     expect(() => cancelOverdueBooking(s, { bookingId: ana.id, organizerId: ORG1, reason: "Unpaid" }, duringGrace)).toThrow(/grace/i);
     const n = cancelOverdueBooking(s, { bookingId: ana.id, organizerId: ORG1, reason: "Unpaid" }, afterGrace);
     expect(n.bookings.find((b) => b.id === ana.id)!.status).toBe("cancelled");
-    const rf = n.refunds.find((r) => r.bookingId === ana.id)!;
-    expect(rf.status).toBe("requested");
-    expect(rf.amount).toBe(ana.downPaymentPerSeat * ana.seats);
+    expect(n.refunds.some((r) => r.bookingId === ana.id)).toBe(false);
+    expect(n.bookings.find((b) => b.id === ana.id)!.seatsKept).toBeUndefined();
   });
 });
 
@@ -156,7 +136,7 @@ describe("packages", () => {
     const withDates = structuredClone(d.state.packages.find((p) => p.id === id)!.content);
     withDates.startDate = "2027-03-10";
     withDates.endDate = "2027-03-13";
-    withDates.balanceDueDate = "2027-03-01";
+    withDates.balanceDueDate = "2027-02-01";
     const saved = savePackage(d.state, { packageId: id, organizerId: ORG1, content: withDates });
     const submitted = submitPackageForReview(saved, { packageId: id, organizerId: ORG1 }, NOW);
     expect(submitted.packages.find((p) => p.id === id)!.status).toBe("pending_review");
@@ -241,7 +221,7 @@ describe("cancelKind and refund origin (never parsed from text)", () => {
     const b = n.bookings.find((x) => x.id === ana.id)!;
     expect(b.cancelKind).toBe("overdue");
     expect(b.reason).toBe("Unpaid");
-    expect(n.refunds.find((r) => r.bookingId === ana.id)!.origin).toBe("organizer");
+    expect(n.refunds.some((r) => r.bookingId === ana.id)).toBe(false);
   });
 
   it("traveler refund request then record", () => {
@@ -250,8 +230,9 @@ describe("cancelKind and refund origin (never parsed from text)", () => {
     let n = requestRefund(s, { bookingId: ana.id, travelerId: "u_ana", reason: "Change of plans" }, NOW);
     const rf = n.refunds.find((r) => r.bookingId === ana.id)!;
     expect(rf.origin).toBe("traveler");
-    n = approveRefund(n, { refundId: rf.id, organizerId: ORG1 }, NOW);
-    n = recordRefund(n, { refundId: rf.id, organizerId: ORG1 }, NOW);
+    n = approveRefund(n, { refundId: rf.id, actorId: ORG1 }, NOW);
+    n = approveRefund(n, { refundId: rf.id, actorId: "u_admin" }, NOW);
+    n = recordRefund(n, { refundId: rf.id, actorId: "u_admin", reference: "GC-1" }, NOW);
     expect(n.bookings.find((b) => b.id === ana.id)!.cancelKind).toBe("refund");
   });
 });
@@ -261,7 +242,7 @@ describe("approved-refund display state", () => {
     const n = cancelDeparture(fresh(), { packageId: "pk_siargao", organizerId: ORG1, reason: "Typhoon" }, NOW);
     const ana = n.bookings.find((b) => b.travelerId === "u_ana" && b.packageId === "pk_siargao")!;
     expect(ana.paymentStatus).toBe("refund_requested"); // stored status unchanged
-    expect(bookingView(n, ana.id)!.openRefund).toBe("approved");
+    expect(bookingView(n, ana.id)!.openRefund).toBe("organizer_approved");
   });
 
   it("is null when no refund is open", () => {

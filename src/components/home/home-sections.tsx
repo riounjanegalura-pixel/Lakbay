@@ -7,7 +7,7 @@ import { MAX_COMPARE } from "@/components/compare/compare-store";
 /**
  * The comments every joiner has typed under a trip post, each answered by something
  * Lakbay does today. Keep every answer true to the rules: slots are held 24 hours while a
- * request is open; down payment + balance only (no installments); Lakbay never takes money.
+ * request is open; down payment + balance only (no installments); Lakbay holds every payment (recorded only).
  */
 const ASKS: { ask: string; answer: string }[] = [
   {
@@ -29,7 +29,7 @@ const ASKS: { ask: string; answer: string }[] = [
   {
     ask: "Na-receive niyo na po bayad ko?",
     answer:
-      "Your down payment and balance sit on one payment record you and the organizer both see. You pay them directly, upload the receipt, and they mark it verified.",
+      "Your down payment and balance sit on one payment record you and the organizer both see. You pay Lakbay, upload the receipt, and Lakbay marks it verified.",
   },
 ];
 
@@ -63,12 +63,13 @@ export function JoinerQuestions() {
 
 /**
  * Dark harbor band for organizers. Its button is the light style: the page's one orange
- * stays with the search. Hidden when a signed-in organizer or admin is looking at home.
+ * stays with the search. Signed-out visitors only: the page wraps it in `.public-only`, and
+ * once the store loads it renders nothing for anyone signed in.
  */
 export function OrganizerBand() {
   const db = useDb();
   const user = db ? currentUser(db) : null;
-  if (user && user.role !== "traveler") return null;
+  if (user) return null;
   return (
     <section aria-labelledby="org-title" className="bleed band-harbor mt-4 py-14 md:py-20 min-[120rem]:py-24">
       <div className="grid items-end gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">

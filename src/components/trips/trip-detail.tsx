@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { MAX_SEATS, nowOf, tripView, useDb, type TripView } from "@/lib/db/repo";
+import { MAX_SEATS, balanceDueFor, nowOf, tripView, useDb, type TripView } from "@/lib/db/repo";
 import { formatDate, formatDateRange, formatRefundWindow, formatTime } from "@/lib/format";
 import { SaveToggle } from "./save-trip";
 import { ButtonLink } from "@/components/ui/button";
@@ -189,7 +189,7 @@ function TicketHeader({ trip }: { trip: TripView }) {
             {hasDownPayment(c) ? (
               <>
                 In full, or <Money amount={c.downPaymentPerSeat} /> down and the balance by{" "}
-                <span className="font-mono tabular">{formatDate(c.balanceDueDate, { month: "short", day: "numeric" })}</span>
+                <span className="font-mono tabular">{formatDate(balanceDueFor(c), { month: "short", day: "numeric" })}</span>
               </>
             ) : (
               "In full once approved"
@@ -245,6 +245,13 @@ function PriceCard({
         </p>
         <SlotsChip trip={trip} className="whitespace-nowrap" />
       </div>
+      {c.childPricePerSeat !== undefined || c.infantPricePerSeat !== undefined ? (
+        <p className="text-sm text-ink-2">
+          Per adult.
+          {c.childPricePerSeat !== undefined ? <> Ages 3 to 11: <Money amount={c.childPricePerSeat} />.</> : null}
+          {c.infantPricePerSeat !== undefined ? <> Under 3: <Money amount={c.infantPricePerSeat} />.</> : null} Totals here are at the adult price until you enter birth dates.
+        </p>
+      ) : null}
       {canRequest || trip.isFull ? <MinimumStatus trip={trip} /> : null}
 
       {canRequest ? (
@@ -264,7 +271,7 @@ function PriceCard({
                 <Row term="Pay first (down payment)">
                   <Money amount={down} />
                 </Row>
-                <Row term={`Balance, due ${formatDate(c.balanceDueDate, { month: "short", day: "numeric" })}`}>
+                <Row term={`Balance, due ${formatDate(balanceDueFor(c), { month: "short", day: "numeric" })}`}>
                   <Money amount={total - down} />
                 </Row>
               </>

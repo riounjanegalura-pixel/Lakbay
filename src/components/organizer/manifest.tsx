@@ -4,7 +4,7 @@ import { manifest, organizerPackages, repo, toCsv, type ManifestRow } from "@/li
 import { formatDateRange, formatTime } from "@/lib/format";
 import { BackTo } from "@/components/bookings/booking-frame";
 import { Button } from "@/components/ui/button";
-import { StatusChip } from "@/components/ui/chip";
+import { Chip, StatusChip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Money } from "@/components/ui/surface";
 import { OrganizerScreen, PageHead, type OrgCtx } from "./kit";
@@ -92,7 +92,7 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
 
       {rows.length === 0 ? (
         <EmptyState icon="users" title="No confirmed joiners yet" as="h2">
-          <p>Joiners appear here once you verify their payment.</p>
+          <p>Joiners appear here once Lakbay verifies their payment.</p>
         </EmptyState>
       ) : (
         <div className="relative overflow-x-auto rounded-lg border border-line bg-card print:overflow-visible print:border-0" tabIndex={0} role="region" aria-label="Passenger table">
@@ -124,7 +124,13 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
                   </td>
                   <th scope="row" className="px-3 py-2 font-semibold [overflow-wrap:anywhere]">
                     {r.name}
-                    {r.walkIn ? <span className="block font-normal text-ink-3">Walk-in</span> : null}
+                    {r.samePerson ? (
+                      <span className="mt-1 block">
+                        <Chip tone="neutral" icon="user">
+                          Same person
+                        </Chip>
+                      </span>
+                    ) : null}
                     {r.name !== r.bookedBy ? <span className="block font-normal text-ink-3">with {r.bookedBy}</span> : null}
                   </th>
                   <td className="px-3 py-2 font-mono tabular">{r.age ?? "—"}</td>

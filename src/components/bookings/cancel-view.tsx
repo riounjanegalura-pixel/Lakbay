@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { RuleError, bookingTerms, currentUser, nowOf, bookingRefundEligibility, repo, seatReleaseRefusal, useDb, type BookingView } from "@/lib/db/repo";
+import { RuleError, bookingTerms, feePercent, isOpenRefund, refundAfterFee, currentUser, nowOf, bookingRefundEligibility, repo, seatReleaseRefusal, useDb, type BookingView } from "@/lib/db/repo";
 import { formatDate, formatDateTime, formatRefundWindow } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
@@ -11,6 +11,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { Money, Notice } from "@/components/ui/surface";
 import { BookingPageHead, FrameSkeleton, Gate, LedgerCard, ownedBooking } from "./booking-frame";
 import { REFUND_STATUS, RefundChip } from "./refund-chip";
+import { RefundSteps } from "./refund-steps";
 import { dateChangeOpen } from "./booking-progress";
 
 /**
@@ -38,7 +39,7 @@ export function CancelView({ id }: { id: string }) {
     );
 
   if (b.status === "confirmed" && v.paid > 0) {
-    const open = v.refunds.find((x) => x.status === "requested" || x.status === "approved");
+    const open = v.refunds.find(isOpenRefund);
     if (open) {
       const m = REFUND_STATUS[open.status];
       return (
@@ -52,6 +53,7 @@ export function CancelView({ id }: { id: string }) {
                 </h2>
                 <RefundChip status={open.status} />
               </div>
+              <RefundSteps refund={open} />
               <p className="text-ink-2">{m.detail}</p>
               <p className="text-sm text-ink-3">
                 Sent <span className="font-mono tabular">{formatDateTime(open.requestedAt)}</span>. Your reason: {open.reason}
@@ -93,7 +95,7 @@ export function CancelView({ id }: { id: string }) {
   const why = submitted
     ? {
         title: "Your receipt is being checked",
-        body: `You can't cancel while ${v.trip.organizer.brand} is checking your receipt. Wait for their answer, or message the organizer if you need to stop.`,
+        body: `You can't cancel while Lakbay is checking your receipt. Wait for their answer, or message the organizer if you need to stop.`,
       }
     : b.status === "completed"
       ? { title: "This trip is over", body: "A completed booking can't be cancelled." }
@@ -199,6 +201,8 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
   const ref = useRef<HTMLTextAreaElement>(null);
   const { busy, error, run } = useSubmit();
   const invalid = reason.trim().length === 0;
+  const percent = feePercent(b, v.trip.c);
+  const back = refundAfterFee(v.paid, percent);
   const showError = (touched || tried) && invalid;
 
   const submit = (e: FormEvent) => {
@@ -218,8 +222,7 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
       <form noValidate onSubmit={submit} className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10" aria-label="Refund request">
         <div className="space-y-5">
           <Notice tone="ok" icon="refund" title="You are eligible for a refund">
-            You have paid <Money amount={v.paid} />{deadline ? <>, and refunds on this package are open until {formatDate(deadline)}</> : null}. Send the request and {v.trip.organizer.brand} processes
-            the refund on their side, sends it to you directly and records it here. If you disagree, an admin can review it.
+            You have paid <Money amount={v.paid} />{deadline ? <>, and refunds on this package are open until {formatDate(deadline)}</> : null}. {v.trip.organizer.brand} approves it first, then Lakbay, and the money is sent with a reference number.
           </Notice>
           <section aria-labelledby="pol-h" className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
             <h2 id="pol-h" className="text-lg font-bold">
@@ -231,6 +234,18 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
                 <dt className="inline text-ink-3">Paid and verified: </dt>
                 <dd className="inline font-semibold">
                   <Money amount={v.paid} />
+                </dd>
+              </div>
+              <div>
+                <dt className="inline text-ink-3">Processing fee ({percent}%): </dt>
+                <dd className="inline font-semibold">
+                  <Money amount={v.paid - back} />
+                </dd>
+              </div>
+              <div>
+                <dt className="inline text-ink-3">You get back: </dt>
+                <dd className="inline font-semibold">
+                  <Money amount={back} />
                 </dd>
               </div>
               <div>

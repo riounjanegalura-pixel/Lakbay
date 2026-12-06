@@ -26,7 +26,7 @@ import { JourneyMeter, WaitingChip, dateChangeOpen, gaveUpSeat, organizerJourney
 import { BlockedButton, BornOn, DateAnswerChip, Facts, MoneyOutsideNote, OrganizerScreen, PackageChips, PageHead, ReasonDialog, SlotsMeter, ViabilityChip, manilaToday, useFlash, type OrgCtx } from "./kit";
 import { RefundStateChip } from "./refunds";
 import { DepartureGroupChat } from "./group-chat";
-import { AddWalkIn, SwapReview, WalkInActions } from "./walk-in";
+import { SwapReview } from "./swap-review";
 
 /* ── List ───────────────────────────────────────────────────────────────── */
 
@@ -104,7 +104,7 @@ function DepartureGroup({ title, rows, ctx, empty }: { title: string; rows: Pack
                         <span className="font-mono tabular font-semibold text-ink">{joiners.length}</span> {joiners.length === 1 ? "booking" : "bookings"},{" "}
                         <span className="font-mono tabular">{seats}</span> {seats === 1 ? "joiner" : "joiners"}
                       </span>
-                      {r.pkg.content.endDate >= manilaToday(ctx.now) ? <ViabilityChip status={minimumStatus(r.pkg, ctx.db.bookings)} /> : null}
+                      {r.pkg.content.endDate >= manilaToday(ctx.now) ? <ViabilityChip status={minimumStatus(r.pkg, ctx.db.bookings, ctx.db.payments)} /> : null}
                       {r.pendingRequests > 0 ? (
                         <Chip tone="accent" icon="inbox">
                           {r.pendingRequests} pending
@@ -187,7 +187,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
   const emptyPaid = closed.reduce((n, v) => n + (v.booking.seatsKept ? v.booking.seats : 0), 0);
   // Same rule the data layer enforces: a departure can be moved only before its start day.
   const movable = canReschedule(pkg, ctx.now);
-  const min = minimumStatus(pkg, ctx.db.bookings);
+  const min = minimumStatus(pkg, ctx.db.bookings, ctx.db.payments);
   const leftDays = daysUntil(c.startDate, ctx.now);
   // Same window the data layer warns in: within MIN_ALERT_DAYS of departure, minimum not reached.
   const short = live && !min.reached && leftDays >= 0 && leftDays <= MIN_ALERT_DAYS;
@@ -312,15 +312,6 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
               <Icon name="users" size={16} />
               Passenger list
             </ButtonLink>
-            {ended ? null : (
-              <AddWalkIn
-                packageId={pkg.id}
-                organizerId={ctx.user.id}
-                pricePerSeat={c.pricePerSeat}
-                slotsLeft={Math.max(0, c.totalSlots - row.taken)}
-                onAdded={(name) => flash.show(<>Added {name}&apos;s booking.</>)}
-              />
-            )}
             <ButtonLink href={`/organizer/announcements?pkg=${pkg.id}`} variant="secondary" size="sm">
               <Icon name="megaphone" size={16} />
               Post an announcement
@@ -382,7 +373,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
                   {rf ? (
                     <p className="mt-1 text-sm text-ink-2">
                       Refund <Money amount={rf.amount} className="font-semibold" />
-                      {rf.status === "approved" ? (
+                      {rf.status === "approved" && v.booking.release ? (
                         <>
                           {" "}
                           to send.{" "}
@@ -657,11 +648,6 @@ function JoinerCard({ joiner, organizerId, now, onCancelOverdue }: { joiner: Joi
           </Chip>
         ) : null}
         {dateChangeOpen(v, now) ? <DateAnswerChip /> : null}
-        {b.walkIn ? (
-          <Chip tone="neutral" icon="user">
-            Walk-in · {b.walkIn.phone}
-          </Chip>
-        ) : null}
       </div>
       <SwapReview v={v} organizerId={organizerId} />
       <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-line pt-3">
@@ -676,11 +662,10 @@ function JoinerCard({ joiner, organizerId, now, onCancelOverdue }: { joiner: Joi
           ["Remaining", <Money key="r" amount={v.remaining} className={v.overdue ? "text-danger" : undefined} />],
         ]}
       />
-      {b.walkIn ? <WalkInActions v={v} organizerId={organizerId} /> : null}
       {v.overdue && v.graceEndsAt ? (
         <div className="mt-4 rounded-md border border-danger/25 bg-danger-wash/60 p-3">
           <p className="text-sm text-ink">
-            <strong>Overdue.</strong> The balance was due {formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}. {b.walkIn ? "This joiner has no account, so contact them yourself." : "Both of you were notified."} Grace
+            <strong>Overdue.</strong> The balance was due {formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}. Both of you were notified. Grace
             period ends <span className="font-mono tabular font-semibold">{formatDateTime(v.graceEndsAt)}</span>.
           </p>
           {v.organizerMayCancelOverdue ? (
@@ -693,7 +678,7 @@ function JoinerCard({ joiner, organizerId, now, onCancelOverdue }: { joiner: Joi
               variant="danger"
               size="sm"
               className="mt-3"
-              reason={<>Available after the grace period ends, {formatDateTime(v.graceEndsAt)}. Lakbay never cancels it automatically.</>}
+              reason={<>Available after the grace period ends, {formatDateTime(v.graceEndsAt)}. A week before departure Lakbay cancels it by itself.</>}
             >
               <Icon name="ban" size={16} />
               Cancel for overdue balance

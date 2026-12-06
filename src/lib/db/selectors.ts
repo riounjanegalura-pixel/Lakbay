@@ -11,10 +11,12 @@ import {
   slotsLeft,
   verifiedPaid,
   canOrganizerCancelOverdue,
-  dateChangeRefundable,
+  isOpenRefund,
+  refundSender,
   canAnswerDateChange,
+  manilaDate,
 } from "./rules";
-import type { Booking, DateChange, DbState, Organizer, Package, Payment, Refund, RefundStatus, Review, User } from "./types";
+import type { Booking, DateChange, DbState, Organizer, Package, Payment, Refund, RefundStatus, Review, TravelFund, User } from "./types";
 
 export function currentUser(s: DbState): User | null {
   return s.users.find((u) => u.id === s.sessionUserId) ?? null;
@@ -35,7 +37,7 @@ export interface TripView {
   hasPendingEdit: boolean;
   /** Fewest joiners needed for the trip to go ahead, or null if there is none. */
   minSlots: number | null;
-  /** Joiners holding slots right now. */
+  /** Paid joiners, the ones that count toward the minimum. */
   joined: number;
   /** True when there is no minimum, or the minimum is met. */
   minReached: boolean;
@@ -53,7 +55,7 @@ export function tripView(s: DbState, packageId: string): TripView | null {
   const left = slotsLeft(pkg, s.bookings);
   const days = tripDays(c.startDate, c.endDate);
   const { rating, count } = organizerRating(s, pkg.organizerId);
-  const min = minimumStatus(pkg, s.bookings);
+  const min = minimumStatus(pkg, s.bookings, s.payments);
   return {
     pkg,
     c,
@@ -87,7 +89,7 @@ export function publishedTrips(s: DbState): TripView[] {
   return s.packages
     .filter((p) => p.status === "published" && p.content.startDate > today)
     .map((p) => tripView(s, p.id))
-    .filter((v): v is TripView => v !== null)
+    .filter((v): v is TripView => v !== null && !v.organizer.suspended)
     .sort((a, b) => a.c.startDate.localeCompare(b.c.startDate));
 }
 
@@ -107,7 +109,7 @@ export type NextActionKind =
 export interface NextAction {
   kind: NextActionKind;
   /** Who has to act: the traveler, the organizer, or nobody. */
-  waitingOn: "traveler" | "organizer" | "none";
+  waitingOn: "traveler" | "organizer" | "lakbay" | "none";
   label: string;
   detail: string;
   href?: string;
@@ -135,6 +137,8 @@ export interface BookingView {
   seatGivenUp: boolean;
   /** If the dates changed: cancelling now still refunds what was paid. */
   dateRefund: boolean;
+  /** The travel fund this booking's money went into, if the traveler chose one. */
+  travelFund: TravelFund | null;
   overdue: boolean;
   /** Organizer may cancel this overdue booking now (after the 3-day grace). */
   graceEndsAt: string | null;
@@ -158,23 +162,27 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
   const total = bookingTotal(booking);
   const paid = verifiedPaid(payments, booking.id);
   const overdue = isOverdue(booking, payments, now);
-  const hasOpenRefund = refunds.some((r) => r.status === "requested" || r.status === "approved");
+  const hasOpenRefund = refunds.some((r) => isOpenRefund(r));
   // Answerable only until the new start day, even before reconcile marks the change lapsed.
   const dateOpen = canAnswerDateChange(booking, now) && (booking.status === "pending" || booking.status === "awaiting_payment" || booking.status === "confirmed");
   const nextRequired = hasOpenRefund || dateOpen ? null : nextRequiredPayment(booking, payments);
   const reviewed = s.reviews.some((r) => r.bookingId === booking.id);
   // Cancelled by the traveler with money paid and no refund: given up outright, or after a date change.
   const seatGivenUp =
-    booking.status === "cancelled" && (booking.cancelKind === "traveler" || booking.cancelKind === "dates") && paid > 0 && refunds.every((r) => r.status === "rejected");
+    booking.status === "cancelled" && (booking.cancelKind === "traveler" || booking.cancelKind === "dates") &&
+    paid > 0 &&
+    refunds.every((r) => r.status === "rejected") &&
+    !s.travelFunds?.some((f) => f.sourceBookingId === booking.id);
 
-  const dateRefund = dateChangeRefundable(booking, trip.c, refunds, now);
+  // Declining new dates always brings back what was paid.
+  const dateRefund = true;
 
   const hasSubmitted = payments.some((p) => p.status === "submitted");
   const canTravelerCancel =
     (booking.status === "pending" || booking.status === "awaiting_payment") && !hasSubmitted && paid === 0;
 
   const base = `/bookings/${booking.id}`;
-  const openRefund = refunds.some((r) => r.status === "requested" || r.status === "approved");
+  const openRefund = refunds.some((r) => isOpenRefund(r));
 
   let nextAction: NextAction;
   if (dateOpen && !openRefund) {
@@ -186,11 +194,18 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
       href: base,
     };
   } else if (openRefund) {
+    const rf = refunds.find(isOpenRefund)!;
+    const sender = refundSender(booking) === "organizer" ? "The organizer" : "Lakbay";
     nextAction = {
       kind: "refund_pending",
-      waitingOn: "organizer",
-      label: "Refund request sent",
-      detail: "The organizer will approve or reject it. You will be notified.",
+      waitingOn: rf.status === "requested" || (rf.status === "approved" && booking.release) ? "organizer" : "lakbay",
+      label: rf.status === "requested" ? "Refund request sent" : rf.status === "approved" ? "Refund approved" : "Lakbay is checking your refund",
+      detail:
+        rf.status === "requested"
+          ? "The organizer will approve or reject it. You will be notified."
+          : rf.status === "organizer_approved"
+            ? "The organizer's step is done. Lakbay approves or rejects it next."
+            : `${sender} sends the money and records the reference number.`,
       href: `${base}/cancel`,
     };
   } else
@@ -208,9 +223,9 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
       if (hasSubmitted) {
         nextAction = {
           kind: "wait_verify",
-          waitingOn: "organizer",
+          waitingOn: "lakbay",
           label: "Receipt is being checked",
-          detail: "The organizer will verify your payment. Your slots stay held.",
+          detail: "Lakbay will verify your payment. Your slots stay held.",
         };
       } else if (booking.paymentStatus === "receipt_rejected") {
         nextAction = {
@@ -226,7 +241,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
           kind: "pay",
           waitingOn: "traveler",
           label: "Pay and upload your receipt",
-          detail: "Send the amount to the organizer, then upload the receipt.",
+          detail: "Send the amount to Lakbay, then upload the receipt.",
           href: `${base}/pay`,
           deadline: booking.holdExpiresAt ?? undefined,
         };
@@ -234,7 +249,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
       break;
     case "confirmed":
       if (hasSubmitted) {
-        nextAction = { kind: "wait_verify", waitingOn: "organizer", label: "Receipt is being checked", detail: "The organizer will verify your payment." };
+        nextAction = { kind: "wait_verify", waitingOn: "lakbay", label: "Receipt is being checked", detail: "Lakbay will verify your payment." };
       } else if (nextRequired?.kind === "balance") {
         nextAction = {
           kind: "pay_balance",
@@ -264,7 +279,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
     refunds,
     dateChange: booking.dateChange ?? null,
     holdDeadline: dateOpen ? null : booking.holdExpiresAt,
-    openRefund: refunds.find((r) => r.status === "requested" || r.status === "approved")?.status ?? null,
+    openRefund: refunds.find((r) => isOpenRefund(r))?.status ?? null,
     total,
     down: bookingDown(booking),
     balance: bookingBalance(booking),
@@ -272,6 +287,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
     remaining: seatGivenUp ? 0 : Math.max(0, total - paid),
     seatGivenUp,
     dateRefund,
+    travelFund: s.travelFunds?.find((f) => f.sourceBookingId === booking.id) ?? null,
     overdue,
     graceEndsAt: overdue ? graceEndsAt(booking).toISOString() : null,
     organizerMayCancelOverdue: canOrganizerCancelOverdue(booking, payments, now),
@@ -307,4 +323,45 @@ export function matchesTripSearch(t: { c: { name: string; destination: string; m
   const words = query.toLowerCase().split(/[\s,]+/).filter(Boolean);
   const text = [t.c.name, t.c.destination, t.c.meetingPoint, t.organizer.brand].join(" ").toLowerCase();
   return words.every((w) => text.includes(w));
+}
+
+/** The refund GCash number the traveler typed on their newest booking that has one. */
+export function lastRefundGcash(s: DbState, travelerId: string): string | undefined {
+  return s.bookings
+    .filter((b) => b.travelerId === travelerId && b.refundGcash)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .at(-1)?.refundGcash;
+}
+
+/** Days after one trip ends in which another's start still counts as too close. */
+export const CLOSE_TRIP_DAYS = 3;
+
+const isActive = (b: Booking) => b.status === "pending" || b.status === "awaiting_payment" || b.status === "confirmed";
+
+/** The same account's other live bookings on this booking's trip. */
+export function otherBookingsSameTrip(s: DbState, bookingId: string): Booking[] {
+  const mine = s.bookings.find((b) => b.id === bookingId);
+  if (!mine) return [];
+  return s.bookings.filter(
+    (b) => b.id !== mine.id && b.packageId === mine.packageId && b.travelerId === mine.travelerId && (isActive(b) || b.status === "completed"),
+  );
+}
+
+/** The traveler's other booked trips that overlap this one, or where one starts within 3 days of the other ending. */
+export function closeTrips(s: DbState, travelerId: string, packageId: string): TripView[] {
+  const target = s.packages.find((p) => p.id === packageId)?.content;
+  if (!target) return [];
+  const day = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86_400_000;
+  const ids = new Set(s.bookings.filter((b) => b.travelerId === travelerId && b.packageId !== packageId && isActive(b)).map((b) => b.packageId));
+  return [...ids].flatMap((id) => {
+    const t = tripView(s, id);
+    const close = t && day(t.c.startDate) - day(target.endDate) <= CLOSE_TRIP_DAYS && day(target.startDate) - day(t.c.endDate) <= CLOSE_TRIP_DAYS;
+    return close ? [t] : [];
+  });
+}
+
+/** The traveler's travel funds with this organizer that still have money and have not expired. */
+export function fundsFor(s: DbState, travelerId: string, organizerId: string, now: Date): TravelFund[] {
+  const today = manilaDate(now);
+  return (s.travelFunds ?? []).filter((f) => f.travelerId === travelerId && f.organizerId === organizerId && f.amount > 0 && today <= f.expiresOn);
 }

@@ -37,6 +37,59 @@ export function AdminListings() {
 
 const canApprove = (r: ListingRow) => r.kind === "edit" || r.organizer.verification === "verified";
 
+/** Every published trip that has not ended, with the one thing the admin can do to it: take it down. */
+function Published({ ctx }: { ctx: AdminCtx }) {
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
+  const flash = useFlash();
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(ctx.now);
+  const trips = ctx.db.packages.filter((p) => p.status === "published" && p.content.endDate >= today);
+  return (
+    <section aria-labelledby="pub-h" className="mt-10">
+      <h2 id="pub-h" className="mb-3 text-xl font-bold">
+        Published trips <span className="font-mono text-base font-semibold tabular text-ink-3">{trips.length}</span>
+      </h2>
+      {flash.node}
+      {trips.length === 0 ? (
+        <p className="text-ink-3">No published trips.</p>
+      ) : (
+        <ul className="divide-y divide-line rounded-lg border border-line bg-card shadow-paper">
+          {trips.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
+              <p className="min-w-0 [overflow-wrap:anywhere]">
+                <span className="font-semibold">{p.content.name}</span>
+                <span className="block font-mono text-sm tabular text-ink-3">{formatDateRange(p.content.startDate, p.content.endDate)}</span>
+              </p>
+              <Button variant="quiet" size="sm" onClick={() => setRemoving({ id: p.id, name: p.content.name })} aria-haspopup="dialog">
+                <Icon name="ban" size={16} />
+                Remove<span className="sr-only"> {p.content.name}</span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ReasonDialog
+        open={removing !== null}
+        onClose={() => setRemoving(null)}
+        title="Remove this trip"
+        description={removing?.name}
+        label="Reason"
+        hint="Required. The organizer and every joiner receive it."
+        missingMessage="Write the reason."
+        confirmLabel="Remove trip"
+        confirmIcon="ban"
+        onConfirm={(reason) => {
+          if (!removing) return;
+          repo.removeTrip({ adminId: ctx.user.id, packageId: removing.id, reason });
+          flash.show(<>Removed {removing.name}. Its bookings are cancelled with full refunds.</>);
+          setRemoving(null);
+        }}
+      >
+        <p>Every live booking is cancelled and everything paid is refunded. This can&apos;t be undone.</p>
+      </ReasonDialog>
+    </section>
+  );
+}
+
 function Listings({ ctx }: { ctx: AdminCtx }) {
   const rows = pendingListings(ctx.db);
   const flash = useFlash();
@@ -95,6 +148,7 @@ function Listings({ ctx }: { ctx: AdminCtx }) {
       )}
 
       <Rescheduled rows={rescheduledListings(ctx.db)} />
+      <Published ctx={ctx} />
 
       <ReasonDialog
         open={sendBack !== null}
@@ -342,6 +396,8 @@ function FullSummary({ c }: { c: PackageContent }) {
               ["Things to bring", c.thingsToBring?.length ? c.thingsToBring.join(", ") : "None listed"],
               ["Estimated extras", c.extraCostPerSeat ? <Money key="x" amount={c.extraCostPerSeat} /> : "Not set"],
               ["Price per joiner", <Money key="p" amount={c.pricePerSeat} />],
+              ["Child price (3 to 11)", c.childPricePerSeat !== undefined ? <Money key="cp" amount={c.childPricePerSeat} /> : "Adult price"],
+              ["Infant price (under 3)", c.infantPricePerSeat !== undefined ? <Money key="ip" amount={c.infantPricePerSeat} /> : "Adult price"],
               ["Total slots", <span key="s" className="font-mono tabular">{c.totalSlots}</span>],
               ["Minimum joiners", c.minSlots ? <span key="m" className="font-mono tabular">{c.minSlots}</span> : "No minimum"],
               ["Down payment", hasDown ? <Money key="dp" amount={c.downPaymentPerSeat} /> : "None, pay in full"],
@@ -408,11 +464,14 @@ export const FIELD_LABEL: Record<keyof PackageContent, string> = {
   inclusions: "Inclusions",
   exclusions: "Exclusions",
   pricePerSeat: "Price per joiner",
+  childPricePerSeat: "Child price",
+  infantPricePerSeat: "Infant price",
   totalSlots: "Total slots",
   minSlots: "Minimum joiners",
   downPaymentPerSeat: "Down payment per joiner",
   balanceDueDate: "Balance due",
   refundPolicy: "Refund policy",
+  processingFeePercent: "Processing fee",
   refundable: "Refundable",
   refundDaysBefore: "Refund window",
   photos: "Photos",
@@ -420,7 +479,7 @@ export const FIELD_LABEL: Record<keyof PackageContent, string> = {
 
 function Changes({ row }: { row: ListingRow }) {
   const { changes, activeBookings, pkg } = row;
-  const money = changes.some((c) => c.field === "pricePerSeat" || c.field === "downPaymentPerSeat");
+  const money = changes.some((c) => c.field === "pricePerSeat" || c.field === "downPaymentPerSeat" || c.field === "childPricePerSeat" || c.field === "infantPricePerSeat");
   const dates = changes.some((c) => c.field === "startDate" || c.field === "endDate");
   return (
     <>
@@ -495,14 +554,18 @@ export function ChangeRow({ ch }: { ch: FieldChange }) {
 function FieldValue({ field, value }: { field: keyof PackageContent; value: PackageContent[keyof PackageContent] }) {
   switch (field) {
     case "pricePerSeat":
+    case "childPricePerSeat":
+    case "infantPricePerSeat":
     case "downPaymentPerSeat":
-      return <span className="font-mono tabular">{formatPeso(value as number)}</span>;
+      return <span className="font-mono tabular">{value === undefined ? "Not set" : formatPeso(value as number)}</span>;
     case "totalSlots":
       return <span className="font-mono tabular">{value as number}</span>;
     case "refundable":
       return <span>{value === false ? "Non-refundable once paid" : "Refundable until a cut-off"}</span>;
     case "refundDaysBefore":
       return <span>{formatRefundWindow(value as number | null | undefined)}</span>;
+    case "processingFeePercent":
+      return <span className="font-mono tabular">{(value as number | undefined) ?? 10}%</span>;
     case "minSlots":
       return value ? <span className="font-mono tabular">{value as number}</span> : <span>No minimum</span>;
     case "startDate":

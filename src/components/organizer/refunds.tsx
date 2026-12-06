@@ -1,21 +1,21 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
-import { bookingTerms, organizerRefunds, repo, type RefundRow, type RefundStatus } from "@/lib/db/repo";
+import { useState, type ReactNode } from "react";
+import { bookingTerms, organizerRefunds, refundSender, repo, type RefundRow, type RefundStatus } from "@/lib/db/repo";
 import { formatDateTime, formatPeso } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Chip, type Tone } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
-import { Field, Input, Textarea } from "@/components/ui/field";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { Sheet } from "@/components/ui/sheet";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
+import { RefundSteps } from "@/components/bookings/refund-steps";
 import { Facts, MoneyOutsideNote, OrganizerScreen, PageHead, ReasonDialog, errorText, useFlash, type OrgCtx } from "./kit";
 
 /** The organizer's words for each refund state (the traveler side has its own). */
 export const ORG_REFUND: Record<RefundStatus, { label: string; tone: Tone; icon: IconName }> = {
   requested: { label: "To decide", tone: "accent", icon: "arrow-right" },
-  approved: { label: "Approved, send it", tone: "info", icon: "refund" },
+  organizer_approved: { label: "Waiting for Lakbay", tone: "info", icon: "clock" },
+  approved: { label: "Approved by both", tone: "info", icon: "refund" },
   rejected: { label: "Rejected", tone: "danger", icon: "x" },
   recorded: { label: "Refund sent", tone: "ok", icon: "check" },
 };
@@ -27,17 +27,17 @@ export function OrganizerRefunds() {
 function Refunds({ ctx }: { ctx: OrgCtx }) {
   const { open, closed } = organizerRefunds(ctx.db, ctx.user.id);
   const flash = useFlash();
-  const [approving, setApproving] = useState<RefundRow | null>(null);
+  const [sending, setSending] = useState<RefundRow | null>(null);
   const [rejecting, setRejecting] = useState<RefundRow | null>(null);
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
-  // Requests to decide come before approved ones waiting to be sent.
-  const ordered = [...open].sort((a, b) => (a.refund.status === b.refund.status ? 0 : a.refund.status === "requested" ? -1 : 1));
+  // Requests to decide come first.
+  const ordered = [...open].sort((a, b) => Number(a.refund.status !== "requested") - Number(b.refund.status !== "requested"));
 
-  const record = (r: RefundRow) => {
+  const approve = (r: RefundRow) => {
     setError(null);
     try {
-      repo.recordRefund({ refundId: r.refund.id, organizerId: ctx.user.id });
-      flash.show(<>Recorded {formatPeso(r.refund.amount)} sent to {r.view.booking.travelerNames[0]}. The booking is now cancelled and refunded.</>);
+      repo.approveRefund({ refundId: r.refund.id, actorId: ctx.user.id });
+      flash.show(<>Approved. Lakbay checks {r.view.booking.travelerNames[0]}&apos;s refund next.</>);
     } catch (e) {
       setError({ id: r.refund.id, text: errorText(e) });
     }
@@ -46,7 +46,7 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
   return (
     <>
       <PageHead title="Refunds">
-        Decide each request under the trip&apos;s refund policy. Lakbay never moves money: you send approved refunds yourself, then record them here.
+        You approve first, then Lakbay. You send the money only for bookings already paid out to you. No money moves in this prototype.
       </PageHead>
       {flash.node}
 
@@ -66,9 +66,9 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
                 row={r}
                 first={i === 0}
                 error={error?.id === r.refund.id ? error.text : null}
-                onApprove={() => setApproving(r)}
+                onApprove={() => approve(r)}
                 onReject={() => setRejecting(r)}
-                onRecord={() => record(r)}
+                onRecord={() => setSending(r)}
               />
             ))}
           </ol>
@@ -104,7 +104,7 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
                       Decided <span className="font-mono tabular">{formatDateTime(r.refund.decidedAt)}</span>
                     </>
                   ) : null}
-                  {r.refund.decisionNote ? <> · Your note: {r.refund.decisionNote}</> : null}
+                  {r.refund.decisionNote ? <> · {r.refund.rejectedBy === "admin" ? "Lakbay" : "Note"}: {r.refund.decisionNote}</> : null}
                 </p>
               </li>
             ))}
@@ -116,17 +116,26 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
         <MoneyOutsideNote />
       </div>
 
-      <ApproveSheet
-        row={approving}
-        onClose={() => setApproving(null)}
-        onApprove={(amount, note) => {
-          if (!approving) return;
-          const r = approving;
-          repo.approveRefund({ refundId: r.refund.id, organizerId: ctx.user.id, amount, note });
-          setApproving(null);
-          flash.show(<>Approved a {formatPeso(amount)} refund for {r.view.booking.travelerNames[0]}. Send it, then record it here.</>);
+      <ReasonDialog
+        open={sending !== null}
+        onClose={() => setSending(null)}
+        title="Record the refund as sent"
+        description={sending ? `${formatPeso(sending.refund.amount)} to ${sending.view.booking.travelerNames[0]}` : undefined}
+        label="Reference number"
+        hint="From the GCash or bank transfer you made."
+        missingMessage="Enter the reference number of the money you sent."
+        confirmLabel="Record refund sent"
+        confirmIcon="refund"
+        confirmVariant="primary"
+        onConfirm={(reference) => {
+          if (!sending) return;
+          repo.recordRefund({ refundId: sending.refund.id, actorId: ctx.user.id, reference });
+          flash.show(<>Recorded the refund to {sending.view.booking.travelerNames[0]}.</>);
+          setSending(null);
         }}
-      />
+      >
+        <p>Recording cancels the booking if it is still active.</p>
+      </ReasonDialog>
 
       <ReasonDialog
         open={rejecting !== null}
@@ -140,7 +149,7 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
         onConfirm={(reason) => {
           if (!rejecting) return;
           const r = rejecting;
-          repo.rejectRefund({ refundId: r.refund.id, organizerId: ctx.user.id, reason });
+          repo.rejectRefund({ refundId: r.refund.id, actorId: ctx.user.id, reason });
           setRejecting(null);
           flash.show(<>Rejected. {r.view.booking.travelerNames[0]}&apos;s booking stays confirmed, and they can see your reason.</>);
         }}
@@ -180,6 +189,7 @@ function RefundCard({
   const lead = b.travelerNames[0];
   const id = `rf-${rf.id}`;
   const requested = rf.status === "requested";
+  const mine = rf.status === "approved" && refundSender(b) === "organizer";
   const byTraveler = rf.origin === "traveler";
   return (
     <li aria-labelledby={id} className={cx("rounded-lg border bg-card p-4 shadow-paper sm:p-5", first ? "border-sun/40 shadow-lift" : "border-line")}>
@@ -192,20 +202,23 @@ function RefundCard({
         <RefundStateChip status={rf.status} />
       </div>
 
+      <RefundSteps refund={rf} className="mt-3" />
+
       <Facts
         className="mt-3"
         items={[
           ["Paid and verified", <Money key="p" amount={row.paid} />],
-          [requested ? "Asked for" : "Approved", <Money key="a" amount={rf.amount} />],
+          [requested ? "Asked for, after the fee" : "Refund", <Money key="a" amount={rf.amount} />],
           ["Booking status", b.status === "cancelled" ? "Cancelled" : "Confirmed"],
           ["Requested", <span key="r" className="font-mono text-sm tabular">{formatDateTime(rf.requestedAt)}</span>],
+          ...(b.refundGcash ? [["Refund GCash", <span key="g" className="font-mono tabular">{b.refundGcash}</span>] as [string, ReactNode]] : []),
         ]}
       />
 
       <blockquote className="mt-4 rounded-md border border-line bg-paper px-3.5 py-2.5">
         <p className="text-sm font-semibold text-ink-3">{byTraveler ? `${lead}'s reason` : "Reason"}</p>
         <p className="[overflow-wrap:anywhere]">{rf.reason}</p>
-        {rf.decisionNote && !requested ? <p className="mt-1 text-sm text-ink-2">Your note: {rf.decisionNote}</p> : null}
+        {rf.decisionNote && !requested ? <p className="mt-1 text-sm text-ink-2">Note: {rf.decisionNote}</p> : null}
       </blockquote>
 
       {requested ? (
@@ -216,18 +229,13 @@ function RefundCard({
           </summary>
           <p className="px-3.5 pb-3 text-ink-2">{bookingTerms(v.booking, v.trip.c).refundPolicy}</p>
         </details>
-      ) : (
+      ) : mine ? (
         <p className="mt-4 text-ink-2">
-          Send <Money amount={rf.amount} className="font-semibold text-ink" /> to {lead} by GCash or bank transfer
-          {traveler.phone ? (
-            <>
-              {" "}
-              (<span className="font-mono tabular">{traveler.phone}</span>)
-            </>
-          ) : null}
-          , then record it here. Recording cancels the booking and frees {b.seats === 1 ? "the slot" : `the ${b.seats} slots`}
-          {b.status === "cancelled" ? " (already cancelled)" : ""}.
+          Send <Money amount={rf.amount} className="font-semibold text-ink" /> to {lead} by GCash or bank transfer (
+          <span className="font-mono tabular">{b.refundGcash || traveler.phone}</span>), then record the reference number here.
         </p>
+      ) : (
+        <p className="mt-4 text-ink-2">{rf.status === "organizer_approved" ? "Waiting for Lakbay to approve." : "Lakbay still holds this money and sends it."}</p>
       )}
 
       {error ? (
@@ -245,113 +253,18 @@ function RefundCard({
               <Icon name="check" size={18} />
               Approve<span className="sr-only"> refund for {lead}</span>
             </Button>
-            <Button variant="quiet" className="flex-1 sm:flex-none" onClick={onReject} aria-haspopup="dialog">
+            {rf.mandatory ? null : <Button variant="quiet" className="flex-1 sm:flex-none" onClick={onReject} aria-haspopup="dialog">
               Reject<span className="sr-only"> refund for {lead}</span>
-            </Button>
+            </Button>}
           </>
-        ) : (
-          <Button variant={first ? "primary" : "secondary"} className="flex-1 sm:flex-none" onClick={onRecord}>
+        ) : mine ? (
+          <Button variant={first ? "primary" : "secondary"} className="flex-1 sm:flex-none" onClick={onRecord} aria-haspopup="dialog">
             <Icon name="refund" size={18} />
             Record refund sent<span className="sr-only"> to {lead}</span>
           </Button>
-        )}
+        ) : null}
       </div>
     </li>
-  );
-}
-
-function ApproveSheet({ row, onClose, onApprove }: { row: RefundRow | null; onClose: () => void; onApprove: (amount: number, note: string) => void }) {
-  return (
-    <Sheet
-      open={row !== null}
-      onClose={onClose}
-      title="Approve refund"
-      description={row ? `${row.view.booking.travelerNames[0]} · ${row.view.trip.c.name}` : undefined}
-      dismiss="closerequest"
-    >
-      {row ? <ApproveForm key={row.refund.id} row={row} onCancel={onClose} onApprove={onApprove} /> : null}
-    </Sheet>
-  );
-}
-
-function ApproveForm({ row, onCancel, onApprove }: { row: RefundRow; onCancel: () => void; onApprove: (amount: number, note: string) => void }) {
-  const [amount, setAmount] = useState(String(row.refund.amount));
-  const [note, setNote] = useState("");
-  const [touched, setTouched] = useState(false);
-  const [tried, setTried] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const ref = useRef<HTMLInputElement>(null);
-  const n = Number(amount.replace(/[,\s₱]/g, ""));
-  const invalid = !Number.isInteger(n) || n < 1 || n > row.left;
-  const show = (touched || tried) && invalid;
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    setTried(true);
-    if (invalid) {
-      ref.current?.focus();
-      return;
-    }
-    try {
-      onApprove(n, note.trim());
-    } catch (err) {
-      setError(errorText(err));
-    }
-  };
-
-  return (
-    <form noValidate onSubmit={submit} className="space-y-4">
-      <div className="rounded-md bg-paper-2 px-3.5 py-3 text-sm text-ink-2">
-        <p className="font-semibold text-ink">Refund policy</p>
-        <p className="mt-0.5">{bookingTerms(row.view.booking, row.view.trip.c).refundPolicy}</p>
-      </div>
-      <Field
-        label="Amount to refund (PHP)"
-        hint={
-          row.left < row.paid
-            ? `From ₱1 up to ${formatPeso(row.left)}, what is left of the ${formatPeso(row.paid)} paid after other refunds. Partial refunds follow the policy above.`
-            : `From ₱1 up to ${formatPeso(row.left)}, what was paid and verified. Partial refunds follow the policy above.`
-        }
-        error={show ? `Enter a whole amount from 1 to ${formatPeso(row.left)}.` : undefined}
-      >
-        {(ids) => (
-          <Input
-            {...ids}
-            ref={ref}
-            inputMode="numeric"
-            autoComplete="off"
-            enterKeyHint="done"
-            value={amount}
-            onChange={(e) => {
-              setAmount(e.target.value);
-              setError(null);
-            }}
-            onBlur={() => setTouched(true)}
-            className="font-mono tabular"
-          />
-        )}
-      </Field>
-      <Field label="Note to the joiner (optional)" hint="For example, how the policy applies.">
-        {(ids) => <Textarea {...ids} rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />}
-      </Field>
-      <MoneyOutsideNote>After approving, send the money yourself by GCash or bank transfer, then come back and record it.</MoneyOutsideNote>
-      {error ? (
-        <div role="alert">
-          <Notice tone="danger" icon="alert" title="Not approved">
-            {error}
-          </Notice>
-        </div>
-      ) : null}
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="secondary" onClick={onCancel}>
-          Go back
-        </Button>
-        <Button type="submit" variant="primary">
-          <Icon name="check" size={18} />
-          Approve {invalid ? "refund" : formatPeso(n)}
-        </Button>
-      </div>
-    </form>
   );
 }
 

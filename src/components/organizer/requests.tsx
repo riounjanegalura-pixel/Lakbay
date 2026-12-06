@@ -8,6 +8,7 @@ import { Countdown } from "@/components/ui/countdown";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
+import { Chip } from "@/components/ui/chip";
 import { BornOn, DateAnswerChip, Facts, OrganizerScreen, PageHead, ReasonDialog, errorText, useFlash, type OrgCtx } from "./kit";
 import { dateChangeOpen } from "@/components/bookings/booking-progress";
 
@@ -148,6 +149,13 @@ function RequestCard({
         <span className="block font-sans text-base font-medium text-ink-2">{v.trip.c.name}</span>
       </h2>
       <p className="mt-0.5 font-mono text-sm tabular text-ink-3">{formatDateRange(v.trip.c.startDate, v.trip.c.endDate)}</p>
+      {row.samePerson ? (
+        <p className="mt-2">
+          <Chip tone="neutral" icon="user">
+            Same person: also booked this trip
+          </Chip>
+        </p>
+      ) : null}
       {dateChangeOpen(v, now) ? (
         <p className="mt-2">
           <DateAnswerChip />
@@ -208,7 +216,7 @@ function RequestCard({
         </Button>
       </div>
       <p id={`${id}-help`} className="mt-2 text-sm text-ink-3">
-        Approving starts {lead}&apos;s 24-hour clock to pay you and upload a receipt.
+        Approving starts {lead}&apos;s 24-hour clock to pay Lakbay and upload a receipt.
       </p>
     </li>
   );

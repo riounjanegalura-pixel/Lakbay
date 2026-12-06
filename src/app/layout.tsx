@@ -23,7 +23,7 @@ const mono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: { default: "Lakbay", template: "%s · Lakbay" },
   description:
-    "Find, compare, book and track group trips in the Philippines. Pay the organizer directly and keep the receipt trail in one place.",
+    "Find, compare, book and track group trips in the Philippines. Pay through Lakbay and keep the receipt trail in one place.",
 };
 
 export const viewport: Viewport = {

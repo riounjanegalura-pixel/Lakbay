@@ -81,9 +81,9 @@ const TOKENS: { group: string; items: { name: string; value: string; use: string
 
 const JOURNEY_SAMPLES: { label: string; j: Journey }[] = [
   { label: "requesting", j: requestJourney("Tabing Dagat Trips") },
-  { label: "pending", j: { current: 1, waitingOn: "organizer", now: "Waiting on Bundok at Bayan to approve your request.", next: "Then you pay the organizer and upload the receipt." } },
-  { label: "your turn to pay", j: { current: 2, waitingOn: "you", now: "Your turn: send ₱3,300 and upload the receipt.", next: "Then Bundok at Bayan verifies it and you're confirmed." } },
-  { label: "receipt checking", j: { current: 3, waitingOn: "organizer", now: "Waiting on Bundok at Bayan to verify your receipt.", next: "Once it checks out, your booking is confirmed." } },
+  { label: "pending", j: { current: 1, waitingOn: "organizer", now: "Waiting on Bundok at Bayan to approve your request.", next: "Then you pay Lakbay and upload the receipt." } },
+  { label: "your turn to pay", j: { current: 2, waitingOn: "you", now: "Your turn: send ₱3,300 and upload the receipt.", next: "Then Lakbay verifies it and you're confirmed." } },
+  { label: "receipt checking", j: { current: 3, waitingOn: "lakbay", now: "Waiting on Lakbay to verify your receipt.", next: "Once it checks out, your booking is confirmed." } },
   { label: "confirmed", j: { current: 5, waitingOn: "none", now: "Confirmed and fully paid. Nothing to do until the trip." } },
   { label: "declined", j: { current: 1, ended: { at: 1, label: "Declined", tone: "danger" }, waitingOn: "none", now: "Tabing Dagat Trips declined this request. Nothing was charged." } },
   { label: "expired", j: { current: 2, ended: { at: 2, label: "Expired", tone: "neutral" }, waitingOn: "none", now: "No receipt arrived within 24 hours, so the slots were released." } },
@@ -379,7 +379,7 @@ export function Styleguide() {
             </Card>
             <div className="space-y-2">
               <Notice tone="info" title="Receipt is being checked">
-                The organizer will verify your payment.
+                Lakbay will verify your payment.
               </Notice>
               <Notice tone="warn" icon="clock" title="Hold ends soon">
                 Upload the receipt before the hold ends.
@@ -672,7 +672,7 @@ export function Styleguide() {
               </Card>
               <h3 className="font-semibold">Blocked with a reason</h3>
               <BlockedButton reason="Verify your account before submitting. You can keep saving drafts.">Submit for review</BlockedButton>
-              <BlockedButton variant="danger" size="sm" reason="Available after the grace period ends. Lakbay never cancels it automatically.">
+              <BlockedButton variant="danger" size="sm" reason="Available after the grace period ends. A week before departure Lakbay cancels it by itself.">
                 Cancel for overdue balance
               </BlockedButton>
               <h3 className="font-semibold">Reason sheet</h3>

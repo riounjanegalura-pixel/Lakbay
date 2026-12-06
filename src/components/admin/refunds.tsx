@@ -1,0 +1,176 @@
+"use client";
+
+import { useState } from "react";
+import { adminRefunds, refundSender, repo, type RefundRow } from "@/lib/db/repo";
+import { formatDateTime, formatPeso } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { cx } from "@/components/ui/cx";
+import { Icon } from "@/components/ui/icon";
+import { EmptyState, Money, Notice } from "@/components/ui/surface";
+import { RefundSteps } from "@/components/bookings/refund-steps";
+import { Facts, PageHead, ReasonDialog, errorText, useFlash } from "@/components/organizer/kit";
+import { AdminScreen, type AdminCtx } from "./admin-screen";
+
+/** Lakbay's side of refunds: the second approval, and sending the money while Lakbay still holds it. */
+export function AdminRefunds() {
+  return <AdminScreen title="Refunds">{(ctx) => <Refunds ctx={ctx} />}</AdminScreen>;
+}
+
+function Refunds({ ctx }: { ctx: AdminCtx }) {
+  const { open, closed } = adminRefunds(ctx.db);
+  const flash = useFlash();
+  const [rejecting, setRejecting] = useState<RefundRow | null>(null);
+  const [sending, setSending] = useState<RefundRow | null>(null);
+  const [error, setError] = useState<{ id: string; text: string } | null>(null);
+
+  const approve = (r: RefundRow) => {
+    setError(null);
+    try {
+      repo.approveRefund({ refundId: r.refund.id, actorId: ctx.user.id });
+      flash.show(<>Approved {formatPeso(r.refund.amount)} for {r.view.booking.travelerNames[0]}.</>);
+    } catch (e) {
+      setError({ id: r.refund.id, text: errorText(e) });
+    }
+  };
+
+  return (
+    <>
+      <PageHead title="Refunds">
+        Approve what organizers passed on. While Lakbay holds the money you send it and record the reference; after release the organizer does. No money moves in
+        this prototype.
+      </PageHead>
+      {flash.node}
+
+      <section aria-labelledby="ar-h">
+        <h2 id="ar-h" className="mb-3 text-xl font-bold">
+          Open <span className="font-mono text-base font-semibold tabular text-ink-3">{open.length}</span>
+        </h2>
+        {open.length === 0 ? (
+          <EmptyState icon="refund" title="No refunds waiting" as="h3">
+            <p>Refunds appear here once the organizer approves them.</p>
+          </EmptyState>
+        ) : (
+          <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
+            {open.map((r, i) => {
+              const { refund: rf, view: v } = r;
+              const b = v.booking;
+              const lead = b.travelerNames[0];
+              const mine = rf.status === "approved" && refundSender(b) === "admin";
+              return (
+                <li key={rf.id} aria-labelledby={`ar-${rf.id}`} className={cx("rounded-lg border bg-card p-4 shadow-paper sm:p-5", i === 0 ? "border-sun/40 shadow-lift" : "border-line")}>
+                  <h3 id={`ar-${rf.id}`} className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">
+                    {lead}
+                    <span className="block font-sans text-base font-medium text-ink-2">
+                      {v.trip.c.name} with {v.trip.organizer.brand}
+                    </span>
+                  </h3>
+                  <RefundSteps refund={rf} className="mt-3" />
+                  <Facts
+                    className="mt-3"
+                    items={[
+                      ["Paid and verified", <Money key="p" amount={r.paid} />],
+                      ["Refund", <Money key="a" amount={rf.amount} />],
+                      ["Refund GCash", <span key="g" className="font-mono tabular">{b.refundGcash ?? r.traveler.phone}</span>],
+                      ["Requested", <span key="r" className="font-mono text-sm tabular">{formatDateTime(rf.requestedAt)}</span>],
+                    ]}
+                  />
+                  <p className="mt-3 text-ink-2 [overflow-wrap:anywhere]">
+                    <span className="font-semibold text-ink">Reason:</span> {rf.reason}
+                  </p>
+                  {error?.id === rf.id ? (
+                    <div role="alert" className="mt-3">
+                      <Notice tone="danger" icon="alert" title="Not saved">
+                        {error.text}
+                      </Notice>
+                    </div>
+                  ) : null}
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {rf.status === "organizer_approved" ? (
+                      <>
+                        <Button variant={i === 0 ? "primary" : "secondary"} onClick={() => approve(r)}>
+                          <Icon name="check" size={18} />
+                          Approve<span className="sr-only"> refund for {lead}</span>
+                        </Button>
+                        {rf.mandatory ? null : <Button variant="quiet" onClick={() => setRejecting(r)} aria-haspopup="dialog">
+                          Reject<span className="sr-only"> refund for {lead}</span>
+                        </Button>}
+                      </>
+                    ) : mine ? (
+                      <Button variant={i === 0 ? "primary" : "secondary"} onClick={() => setSending(r)} aria-haspopup="dialog">
+                        <Icon name="refund" size={18} />
+                        Record refund sent<span className="sr-only"> to {lead}</span>
+                      </Button>
+                    ) : (
+                      <p className="text-sm text-ink-2">
+                        {v.trip.organizer.brand} was already paid out and sends this one. If they don&apos;t, suspend them under Organizers.
+                      </p>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
+
+      {closed.length > 0 ? (
+        <section aria-labelledby="ac-h" className="mt-10">
+          <h2 id="ac-h" className="mb-3 text-xl font-bold">
+            Closed <span className="font-mono text-base font-semibold tabular text-ink-3">{closed.length}</span>
+          </h2>
+          <ul className="divide-y divide-line rounded-lg border border-line bg-card">
+            {closed.map(({ refund: rf, view: v }) => (
+              <li key={rf.id} className="px-4 py-3 sm:px-5 [overflow-wrap:anywhere]">
+                <span className="font-semibold">{v.booking.travelerNames[0]}</span> <span className="text-ink-2">· {v.trip.c.name}</span>
+                <span className="block text-sm text-ink-3">
+                  <Money amount={rf.amount} />{" "}
+                  {rf.status === "recorded" ? `sent, reference ${rf.reference ?? "not given"}` : `rejected: ${rf.decisionNote ?? ""}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <ReasonDialog
+        open={rejecting !== null}
+        onClose={() => setRejecting(null)}
+        title="Reject this refund"
+        description={rejecting ? `${rejecting.view.booking.travelerNames[0]} · ${rejecting.view.trip.c.name}` : undefined}
+        label="Why is the refund rejected?"
+        hint="Required. The traveler sees it."
+        missingMessage="Tell the traveler why the refund is rejected."
+        confirmLabel="Reject refund"
+        onConfirm={(reason) => {
+          if (!rejecting) return;
+          repo.rejectRefund({ refundId: rejecting.refund.id, actorId: ctx.user.id, reason });
+          flash.show(<>Rejected. {rejecting.view.booking.travelerNames[0]} can see your reason.</>);
+          setRejecting(null);
+        }}
+      >
+        <p>Nothing is refunded.</p>
+      </ReasonDialog>
+
+      <ReasonDialog
+        open={sending !== null}
+        onClose={() => setSending(null)}
+        title="Record the refund as sent"
+        description={sending ? `${formatPeso(sending.refund.amount)} to ${sending.view.booking.travelerNames[0]}` : undefined}
+        label="Reference number"
+        hint="From the GCash or bank transfer you made."
+        missingMessage="Enter the reference number of the money you sent."
+        confirmLabel="Record refund sent"
+        confirmIcon="refund"
+        confirmVariant="primary"
+        onConfirm={(reference) => {
+          if (!sending) return;
+          repo.recordRefund({ refundId: sending.refund.id, actorId: ctx.user.id, reference });
+          flash.show(<>Recorded the refund to {sending.view.booking.travelerNames[0]}.</>);
+          setSending(null);
+        }}
+      >
+        <p>Recording cancels the booking if it is still active.</p>
+      </ReasonDialog>
+    </>
+  );
+}

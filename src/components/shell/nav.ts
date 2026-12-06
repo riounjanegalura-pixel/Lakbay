@@ -22,6 +22,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/bookings", label: "Bookings", icon: "ticket", primary: true, group: "Find and book" },
     { href: "/messages", label: "Messages", icon: "chat", primary: true, group: "Inbox" },
     { href: "/notifications", label: "Notifications", icon: "bell", primary: true, group: "Inbox" },
+    { href: "/wallet", label: "Travel fund", icon: "refund", group: "Account", accountMenu: true },
     { href: "/profile", label: "Profile", icon: "user", primary: true, group: "Account", accountMenu: true },
   ],
   organizer: [
@@ -41,10 +42,13 @@ export const NAV: Record<Role, NavItem[]> = {
   ],
   admin: [
     { href: "/admin", label: "Overview", icon: "grid", primary: true, exact: true, group: "Daily work" },
+    { href: "/admin/receipts", label: "Receipts", icon: "receipt", primary: true, group: "Daily work" },
+    { href: "/admin/refunds", label: "Refunds", icon: "refund", group: "Daily work" },
+    { href: "/admin/payouts", label: "Payouts", icon: "wallet", group: "Daily work" },
     { href: "/admin/organizers", label: "Organizers", icon: "shield", primary: true, group: "Review" },
     { href: "/admin/listings", label: "Listings", icon: "list", primary: true, group: "Review" },
     { href: "/admin/reports", label: "Reports", icon: "flag", primary: true, group: "Review" },
-    { href: "/admin/users", label: "Users", icon: "users", primary: true, group: "People" },
+    { href: "/admin/users", label: "Users", icon: "users", group: "People" },
   ],
 };
 

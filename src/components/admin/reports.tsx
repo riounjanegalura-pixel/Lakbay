@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { bookingView, reportEvidence, reportsForAdmin, repo, type DbState, type ReportRow } from "@/lib/db/repo";
+import { bookingView, reportEvidence, reportsForAdmin, repo, type DbState, type ReportOutcome, type ReportRow } from "@/lib/db/repo";
+import { Field, Select } from "@/components/ui/field";
 import { formatDateRange, formatDateTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Chip, StatusChip } from "@/components/ui/chip";
@@ -29,6 +30,7 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
   const resolvedSorted = [...resolved].sort((a, b) => b.report.createdAt.localeCompare(a.report.createdAt));
   const flash = useFlash();
   const [resolving, setResolving] = useState<ReportRow | null>(null);
+  const [outcome, setOutcome] = useState<ReportOutcome>("note");
 
   return (
     <>
@@ -49,7 +51,10 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
         ) : (
           <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
             {openSorted.map((r, i) => (
-              <ReportCard key={r.report.id} db={ctx.db} row={r} first={i === 0} onResolve={() => setResolving(r)} />
+              <ReportCard key={r.report.id} db={ctx.db} row={r} first={i === 0} onResolve={() => {
+                setOutcome("note");
+                setResolving(r);
+              }} />
             ))}
           </ol>
         )}
@@ -118,11 +123,27 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
         onConfirm={(resolution) => {
           if (!resolving) return;
           const r = resolving;
-          repo.resolveReport({ adminId: ctx.user.id, reportId: r.report.id, resolution });
+          repo.resolveReport({ adminId: ctx.user.id, reportId: r.report.id, resolution, outcome });
           setResolving(null);
           flash.show(<>Resolved {r.reporter.name}&apos;s report. They were notified with your note.</>);
         }}
       >
+        {resolving ? (
+          <Field label="Outcome" hint="A refund, warning or suspension is for a report the traveler wins.">
+            {(ids) => (
+              <Select {...ids} value={outcome} onChange={(e) => setOutcome(e.target.value as ReportOutcome)}>
+                <option value="note">Note only</option>
+                {resolving.reporter.role === "traveler" ? (
+                  <>
+                    {resolving.bookingRef && !ctx.db.travelFunds?.some((f) => f.sourceBookingId === resolving.bookingRef) ? <option value="refund">Refund what was paid</option> : null}
+                    <option value="warn">Warn the organizer</option>
+                    <option value="suspend">Suspend the organizer</option>
+                  </>
+                ) : null}
+              </Select>
+            )}
+          </Field>
+        ) : null}
         {resolving ? (
           <blockquote className="rounded-md border border-line bg-paper px-3 py-2 text-ink [overflow-wrap:anywhere]">{resolving.report.reason}</blockquote>
         ) : null}

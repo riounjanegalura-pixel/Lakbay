@@ -6,7 +6,9 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternal
 import {
   adminOverview,
   currentUser,
-  organizerReceipts,
+  adminReceipts,
+  adminRefunds,
+  organizerRefundTurns,
   disputesAwaitingReply,
   organizerRefunds,
   organizerProfile,
@@ -54,14 +56,15 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
     unread["/notifications"] = db.notifications.filter((n) => n.userId === user.id && !n.read).length;
     if (role === "organizer" && user.role === "organizer") {
       unread["/organizer/requests"] = organizerRequests(db, user.id).length;
-      unread["/organizer/receipts"] = organizerReceipts(db, user.id).length;
-      unread["/organizer/refunds"] = organizerRefunds(db, user.id).open.length;
+      unread["/organizer/refunds"] = organizerRefundTurns(organizerRefunds(db, user.id).open).length;
       unread["/organizer/disputes"] = disputesAwaitingReply(db, user.id);
       unread["/organizer/messages"] = threadsAwaitingReply(organizerThreads(db, user.id), user.id);
     }
     if (role === "admin" && user.role === "admin") {
       const ov = adminOverview(db);
+      unread["/admin/receipts"] = adminReceipts(db).length;
       unread["/admin/organizers"] = ov.organizersPending;
+      unread["/admin/refunds"] = adminRefunds(db).open.filter((r) => r.refund.status === "organizer_approved" || !r.view.booking.release).length;
       unread["/admin/listings"] = ov.listingsPending;
       unread["/admin/reports"] = ov.reportsOpen;
     }
@@ -215,8 +218,8 @@ function FooterNotes({ children }: { children?: ReactNode }) {
     <footer className="app-footer page-col mt-14 border-t border-line pt-4 text-sm text-ink-3">
       <p>{ILLUSTRATIVE_NOTE}</p>
       <p className="mt-1">
-        Lakbay never handles money. You pay the organizer directly by GCash or bank transfer, then upload the
-        receipt here.
+        Lakbay holds your payment and releases it to the organizer later. This prototype only records it: no real money
+        moves.
       </p>
       {children}
     </footer>

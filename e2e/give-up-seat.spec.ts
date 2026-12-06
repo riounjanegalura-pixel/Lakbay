@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { approveRequest, EMAILS, requestSeat, signInAs, slotsLeft, uploadReceipt } from "./helpers";
+import { approveRequest, EMAILS, requestSeat, signInAs, slotsLeft, uploadReceipt, verifyReceipt } from "./helpers";
 
 test("a paid traveler on a non-refundable package gives up the seat", async ({ page }) => {
   // Batanes is the seeded non-refundable package (Liza).
@@ -12,9 +12,7 @@ test("a paid traveler on a non-refundable package gives up the seat", async ({ p
   await page.goto(bookingUrl + "/pay");
   await uploadReceipt(page);
 
-  await signInAs(page, EMAILS.liza);
-  await page.goto("/organizer/receipts");
-  await page.getByRole("listitem").filter({ hasText: "Ben Lim" }).getByRole("button", { name: /^Verify/ }).click();
+  await verifyReceipt(page);
 
   await signInAs(page, EMAILS.ben);
   await page.goto(bookingUrl);

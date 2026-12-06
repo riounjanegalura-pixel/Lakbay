@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { EMAILS, requestSeat, signInAs, uploadReceipt } from "./helpers";
+import { EMAILS, requestSeat, signInAs, uploadReceipt, verifyReceipt } from "./helpers";
 
 test("request, approve, pay with a receipt, verify, confirmed", async ({ page }) => {
   await signInAs(page, EMAILS.ben);
@@ -17,12 +17,7 @@ test("request, approve, pay with a receipt, verify, confirmed", async ({ page })
   await expect(page.getByRole("heading", { name: /pay and upload your receipt/i })).toBeVisible();
   await uploadReceipt(page);
 
-  await signInAs(page, EMAILS.liza);
-  await page.goto("/organizer/receipts");
-  const receipt = page.getByRole("listitem").filter({ hasText: "Ben Lim" });
-  await expect(receipt).toBeVisible();
-  await receipt.getByRole("button", { name: /^Verify/ }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "Ben Lim" })).toHaveCount(0);
+  await verifyReceipt(page);
 
   await signInAs(page, EMAILS.ben);
   await page.goto(bookingUrl);

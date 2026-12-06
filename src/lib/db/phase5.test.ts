@@ -20,7 +20,7 @@ import {
   dmChannel,
   groupChannel,
 } from "./actions";
-import { endOfDay } from "./rules";
+import { bookingBalance, endOfDay } from "./rules";
 import { createSeed } from "./seed";
 import { bookingView, publishedTrips } from "./selectors";
 import {
@@ -43,7 +43,7 @@ const fresh = () => createSeed(NOW);
 const ADMIN = "u_admin";
 
 function validContent(base: PackageContent): PackageContent {
-  return { ...structuredClone(base), name: "Batangas dive weekend", startDate: "2027-02-12", endDate: "2027-02-14", balanceDueDate: "2027-02-05" };
+  return { ...structuredClone(base), name: "Batangas dive weekend", startDate: "2027-02-12", endDate: "2027-02-14", balanceDueDate: "2027-01-10" };
 }
 
 describe("accounts", () => {
@@ -162,6 +162,8 @@ describe("reviews", () => {
   function completed() {
     const s0 = fresh();
     const ana = s0.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
+    // Only a fully paid booking completes: pay the rest first.
+    s0.payments.push({ ...s0.payments.find((p) => p.bookingId === ana.id && p.status === "verified")!, id: "pay_rest", amount: bookingBalance(ana) });
     const pkg = s0.packages.find((p) => p.id === ana.packageId)!;
     const s = reconcile(s0, new Date(endOfDay(pkg.content.endDate).getTime() + 60_000));
     return { s, ana };

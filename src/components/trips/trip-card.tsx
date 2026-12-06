@@ -7,7 +7,10 @@ import { Chip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
 import { CompareToggle } from "@/components/compare/compare-picker";
 import { SaveToggle } from "./save-trip";
-import { DownPaymentLine, MinimumChip, RatingLine, SlotsChip, splitDestination } from "./trip-meta";
+import { MinimumChip, RatingLine, SlotsChip, hasDownPayment, splitDestination } from "./trip-meta";
+
+/** Inclusions listed on home's featured ticket (from 640px); the rest are on the trip page. */
+const FEATURE_INCLUSIONS = 4;
 
 /**
  * The trip as a printed ticket: destination stub on top, perforation, then the
@@ -24,7 +27,10 @@ export function TripCard({
   headingLevel?: "h2" | "h3";
   /** Off for illustrative cards that are not real trips (styleguide worst case). */
   compareToggle?: boolean;
-  /** Home's featured ticket: the stub grows to fill the card and the place name is set large. */
+  /**
+   * Home's featured ticket: the place name set large, the stub only as tall as its words (with the
+   * slots stamp in it), and price, down payment and cost per day as three facts in a row.
+   */
   feature?: boolean;
   /** "stamp": the rubber-stamp slots-left mark (home), instead of the status chip. */
   slots?: "chip" | "stamp";
@@ -36,11 +42,11 @@ export function TripCard({
     <article className="ticket card-click flex min-w-0 flex-col" data-full={trip.isFull}>
       <div
         className={cx(
-          "ticket-stub flex items-start justify-between gap-3 px-4 pb-4 pt-3.5",
-          feature && "min-h-36 flex-1 sm:px-6 sm:pt-6 sm:pb-7",
+          "ticket-stub flex justify-between gap-3 px-4",
+          feature ? "items-end pb-5 pt-4 sm:px-6 sm:pt-6" : "items-start pb-4 pt-3.5",
         )}
       >
-        <div className={cx("min-w-0", feature && "self-end")}>
+        <div className="min-w-0">
           <p
             className={cx(
               "font-display font-bold leading-[1.05] tracking-[-0.02em] [overflow-wrap:anywhere]",
@@ -51,18 +57,21 @@ export function TripCard({
           </p>
           {region ? <p className="mt-1 text-sm font-medium opacity-85">{region}</p> : null}
         </div>
-        <p className="flex-none text-right font-mono text-sm leading-tight tabular">
-          <span className="block font-semibold uppercase">{formatDate(c.startDate, { month: "short", day: "numeric" })}</span>
-          <span className="block">
-            {trip.days} {trip.days === 1 ? "day" : "days"}
-          </span>
-        </p>
+        <div className={cx("flex flex-none flex-col items-end", feature && "gap-3")}>
+          <p className="text-right font-mono text-sm leading-tight tabular">
+            <span className="block font-semibold uppercase">{formatDate(c.startDate, { month: "short", day: "numeric" })}</span>
+            <span className="block">
+              {trip.days} {trip.days === 1 ? "day" : "days"}
+            </span>
+          </p>
+          {feature && slots === "stamp" ? <SlotsStamp trip={trip} /> : null}
+        </div>
       </div>
       <div className="perforation" aria-hidden="true" />
       {/* Compact by default (about two tickets per phone screen): the stub already gives the start
           date and length, so the full date range and the per-day line stay on the featured ticket
           and the trip page. */}
-      <div className={cx("flex flex-col px-4 pb-3 pt-3", feature ? "gap-2 pb-4 pt-4 sm:px-6" : "flex-1 gap-1.5")}>
+      <div className={cx("flex flex-1 flex-col px-4 pb-3 pt-3", feature ? "gap-2 pb-4 pt-4 sm:px-6" : "gap-1.5")}>
         <H className={cx("font-semibold leading-snug", feature ? "text-xl" : "text-base")}>
           <Link href={`/trips/${trip.pkg.id}`} className="card-link no-underline">
             {c.name}
@@ -89,28 +98,69 @@ export function TripCard({
           </span>
           <RatingLine rating={trip.rating} reviewCount={trip.reviewCount} />
         </p>
-        <div
-          className={cx(
-            "mt-auto flex flex-wrap justify-between gap-x-3 gap-y-2 border-t border-line",
-            feature ? "items-end pt-3" : "items-center pt-2.5",
-          )}
-        >
-          <div className="min-w-0">
-            <p className="leading-tight">
-              <Money amount={c.pricePerSeat} className="text-xl font-semibold" />{" "}
-              <span className="text-sm text-ink-2">per joiner</span>
-            </p>
-            {feature ? (
-              <p className="mt-0.5 text-sm text-ink-3">
-                <Money amount={trip.pricePerDay} /> a day · <DownPaymentLine c={c} />
-              </p>
+        {feature ? (
+          <>
+            {c.inclusions.length > 0 ? (
+              <div className="mt-2 hidden sm:block">
+                <p className="text-sm font-semibold text-ink-2">Included</p>
+                <ul className="mt-1 grid gap-x-6 gap-y-1 text-sm text-ink-2 sm:grid-cols-2">
+                  {c.inclusions.slice(0, FEATURE_INCLUSIONS).map((x) => (
+                    <li key={x} className="flex min-w-0 items-start gap-1.5">
+                      <Icon name="check" size={16} className="mt-0.5 flex-none text-ok" />
+                      <span className="min-w-0">{x}</span>
+                    </li>
+                  ))}
+                </ul>
+                {c.inclusions.length > FEATURE_INCLUSIONS ? (
+                  <p className="mt-1 text-sm text-ink-3">and {c.inclusions.length - FEATURE_INCLUSIONS} more on the trip page</p>
+                ) : null}
+              </div>
             ) : null}
+            <dl className="mt-auto grid grid-cols-3 gap-3 border-y border-line py-3">
+              <div className="min-w-0">
+                <dt className="text-sm text-ink-3">Per joiner</dt>
+                <dd>
+                  <Money amount={c.pricePerSeat} className="text-xl font-semibold sm:text-2xl" />
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-sm text-ink-3">Down payment</dt>
+                <dd>
+                  {hasDownPayment(c) ? (
+                    <Money amount={c.downPaymentPerSeat} className="text-xl font-semibold sm:text-2xl" />
+                  ) : (
+                    <span className="text-base font-semibold">Pay in full</span>
+                  )}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-sm text-ink-3">A day</dt>
+                <dd>
+                  <Money amount={trip.pricePerDay} className="text-xl font-semibold sm:text-2xl" />
+                </dd>
+              </div>
+            </dl>
+            {slots !== "stamp" || (trip.minSlots !== null && !trip.minReached) ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {slots === "stamp" ? null : <SlotsChip trip={trip} />}
+                <MinimumChip trip={trip} />
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line pt-2.5">
+            <div className="min-w-0">
+              <p className="leading-tight">
+                <Money amount={c.pricePerSeat} className="text-xl font-semibold" />{" "}
+                <span className="text-sm text-ink-2">per joiner</span>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              {slots === "stamp" ? <SlotsStamp trip={trip} /> : <SlotsChip trip={trip} />}
+              <MinimumChip trip={trip} />
+            </div>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            {slots === "stamp" ? <SlotsStamp trip={trip} /> : <SlotsChip trip={trip} />}
-            <MinimumChip trip={trip} />
-          </div>
-        </div>
+        )}
         {compareToggle ? (
           <div className="-mx-1.5 -mb-1.5 flex flex-wrap items-center justify-between gap-1">
             <CompareToggle id={trip.pkg.id} name={splitDestination(c.destination).place} />
