@@ -1,6 +1,7 @@
 import { HeroMap } from "./hero-map";
 import { HeroMapPoster } from "./hero-map-poster";
 import { HomeSearch } from "./home-search";
+import { Parallax } from "./scroll-motion";
 
 /**
  * Self-contained hero: the big promise, one honest subline, then the search ticket across the
@@ -23,18 +24,19 @@ export function HomeHero() {
           </h1>
           {/* One sentence on phones so the search ticket starts on the first screen (360x740). */}
           <p className="mt-4 max-w-[52ch] text-lg text-ink-2 md:mt-5 min-[90rem]:text-xl">
-            Group trips from local organizers, in one place. Compare, request a slot, and track what you&apos;ve paid.
+            Group trips from local organizers, all in one place. Compare them and request a slot.
           </p>
           <p className="mt-2 max-w-[52ch] text-sm text-ink-3 md:mt-3 md:text-base">
-            <strong className="font-semibold text-ink">Lakbay holds your payment.</strong> The organizer gets it
-            later.
+            <strong className="font-semibold text-ink">You pay Lakbay.</strong> We pay the organizer after the
+            full-payment date and your refund window have both passed.
           </p>
         </div>
-        <div className="hidden lg:block">
+        {/* Parallax: as the hero scrolls away the map rises a little faster than the words, away from the search ticket (desktop only, off for reduced motion). */}
+        <Parallax distance={-56} className="hidden lg:block">
           <HeroMap>
             <HeroMapPoster />
           </HeroMap>
-        </div>
+        </Parallax>
       </div>
       <HomeSearch />
     </section>

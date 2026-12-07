@@ -34,7 +34,7 @@ export function Chip({
         className,
       )}
     >
-      {icon ? <Icon name={icon} size={15} /> : null}
+      {icon ? <Icon name={icon} size={15} style={{ width: "1.05em", height: "1.05em" }} /> : null}
       <span className="min-w-0">{children}</span>
     </span>
   );

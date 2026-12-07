@@ -6,42 +6,51 @@ import { ButtonLink } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { splitDestination } from "@/components/trips/trip-meta";
-import { MAX_COMPARE, compare, useCompare } from "./compare-store";
+import { useEffect } from "react";
+import { MAX_COMPARE, compare, compareMode, useCompare, useCompareMode } from "./compare-store";
 
 export function compareHref(ids: string[]) {
   return `/compare?ids=${ids.map(encodeURIComponent).join(",")}`;
 }
 
+/** The toolbar button that turns Compare mode on and off. Leaving the page turns it off. */
+export function CompareModeButton({ className }: { className?: string }) {
+  const on = useCompareMode();
+  useEffect(() => () => compareMode.set(false), []);
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={() => compareMode.set(!on)}
+      className={cx("btn btn-sm gap-1.5", on ? "btn-secondary border-harbor bg-harbor-wash text-harbor-ink" : "btn-secondary", className)}
+    >
+      <Icon name="scale" size={18} />
+      Compare
+    </button>
+  );
+}
+
 /**
- * A toggle on each trip: pressed = in the comparison. Never disabled at the
- * limit: a fourth press is refused with a reason in the tray, which a disabled
- * control could not give.
+ * The small checkbox at the top right of a trip card while Compare mode is on. Its tap area is
+ * 44px; the rest of the card still opens the trip. At the limit a further tap is refused in the
+ * tray, which says why.
  */
-export function CompareToggle({ id, name, className }: { id: string; name: string; className?: string }) {
+export function CompareCorner({ id, name }: { id: string; name: string }) {
+  const mode = useCompareMode();
   const { ids } = useCompare();
+  if (!mode) return null;
   const on = ids.includes(id);
   return (
     <button
       type="button"
       aria-pressed={on}
       onClick={() => compare.toggle(id, name)}
-      className={cx(
-        "btn btn-sm gap-1.5 px-2.5",
-        on ? "btn-secondary border-harbor bg-harbor-wash text-harbor-ink" : "btn-quiet",
-        className,
-      )}
+      className="compare-corner"
     >
-      <span
-        aria-hidden="true"
-        className={cx(
-          "grid size-[1.125rem] place-items-center rounded-[4px] border-[1.5px]",
-          on ? "border-harbor bg-harbor text-card" : "border-line-3 bg-card",
-        )}
-      >
+      <span aria-hidden="true" className="compare-corner-box">
         {on ? <Icon name="check" size={14} /> : null}
       </span>
-      Compare
-      <span className="sr-only"> {name}</span>
+      <span className="sr-only">Compare {name}</span>
     </button>
   );
 }
@@ -54,6 +63,7 @@ export function CompareToggle({ id, name, className }: { id: string; name: strin
 export function CompareTray({ className }: { className?: string }) {
   const db = useDb();
   const { ids, notice } = useCompare();
+  const mode = useCompareMode();
   const picks = db
     ? ids
         .map((id) => tripView(db, id))
@@ -65,7 +75,7 @@ export function CompareTray({ className }: { className?: string }) {
       {notice}
     </p>
   );
-  if (picks.length === 0) return live;
+  if (!mode || picks.length === 0) return live;
   const ready = picks.length >= 2;
   const refused = notice.startsWith("You can compare up to");
 
@@ -133,29 +143,5 @@ export function CompareTray({ className }: { className?: string }) {
       </div>
     </section>
     </>
-  );
-}
-
-/** Trip detail: the toggle plus a direct way into the comparison once two are picked. */
-export function CompareInline({ id, name }: { id: string; name: string }) {
-  const { ids, notice } = useCompare();
-  const db = useDb();
-  const valid = db ? ids.filter((x) => tripView(db, x)?.pkg.status === "published") : [];
-  const refused = notice.startsWith("You can compare up to");
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <CompareToggle id={id} name={name} />
-      {valid.length >= 2 ? (
-        <Link href={compareHref(valid)} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-harbor underline-offset-4 hover:underline">
-          Compare {valid.length} trips
-          <Icon name="arrow-right" size={16} />
-        </Link>
-      ) : (
-        <span className="text-sm text-ink-3">Pick 2 or 3 trips to compare them side by side.</span>
-      )}
-      <p role="status" className={cx("text-sm", refused ? "basis-full font-semibold text-danger" : "sr-only")}>
-        {refused ? notice : ""}
-      </p>
-    </div>
   );
 }

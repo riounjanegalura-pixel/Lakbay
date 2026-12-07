@@ -112,8 +112,13 @@ export default function HelpPage() {
           <p>
             <strong>Already paid?</strong> Ask for a refund from the booking page. The organizer approves or rejects it with a reason, following the
             refund terms you booked under. If the organizer changes the trip&apos;s refund policy later, your booking keeps the terms it was made
-            under. A refund window counts back from the trip&apos;s start date (after a date change, from the original one). If approved, the organizer sends the money back to you
-            directly and records it in Lakbay.
+            under. A refund window counts back from the trip&apos;s start date (after a date change, from the original one). After the organizer approves, Lakbay approves it too. Lakbay
+            holds your payment until it pays the organizer, so while it still holds the money, Lakbay sends the refund. Once the organizer has been paid, the organizer sends it
+            and records the reference number in Lakbay.
+          </p>
+          <p>
+            <strong>Trip moved because too few joined?</strong> You can take a full refund or a travel fund. A travel fund works only with the same organizer, for one year. After
+            that it expires and can&apos;t be used or refunded. You can see your funds under Travel fund in your account menu.
           </p>
           <p>
             <strong>Paid, but no refund is possible?</strong> If your booking is non-refundable or its refund window has closed, you can still use{" "}

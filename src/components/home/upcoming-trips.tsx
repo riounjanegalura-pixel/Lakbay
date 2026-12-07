@@ -6,6 +6,7 @@ import { bookedPackageIds } from "@/components/bookings/booking-order";
 import { ButtonLink } from "@/components/ui/button";
 import { Loading } from "@/components/ui/surface";
 import { TripCard, TripCardSkeleton } from "@/components/trips/trip-card";
+import { useReveal } from "./scroll-motion";
 
 /** Three open trips, soonest first: one featured ticket and two beside it (.trip-feature). */
 const SHOWN = 3;
@@ -24,6 +25,8 @@ export function UpcomingTrips() {
   const fresh = open.filter((t) => !booked.has(t.pkg.id));
   const shown = fresh.slice(0, SHOWN);
   const hidesBooked = fresh.length < open.length;
+  // The cards settle in one after another as the strip scrolls into view.
+  const reveal = useReveal<HTMLUListElement>("kids");
 
   return (
     <section aria-labelledby="soon" className="py-14 md:py-20">
@@ -58,7 +61,7 @@ export function UpcomingTrips() {
             <Link href="/trips" className="font-semibold text-harbor">See every trip</Link>, including full ones.
           </p>
         ) : (
-          <ul className="trip-feature">
+          <ul {...reveal} className="trip-feature">
             {shown.map((t, i) => (
               <li key={t.pkg.id} className="flex [&>article]:w-full">
                 <TripCard trip={t} headingLevel="h3" feature={i === 0} slots="stamp" />

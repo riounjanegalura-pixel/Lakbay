@@ -11,9 +11,9 @@ import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { Stepper } from "@/components/ui/stepper";
 import { Card, EmptyState, Loading, Money, Notice, Skeleton } from "@/components/ui/surface";
-import { CompareInline } from "@/components/compare/compare-picker";
 import { ReportAction } from "@/components/reports/report-dialog";
 import { AskQuestion } from "./ask-question";
+import { TripGallery } from "./trip-gallery";
 import { MinimumStatus, RatingLine, SlotsChip, hasDownPayment, splitDestination } from "./trip-meta";
 
 const DAY = 86_400_000;
@@ -87,7 +87,6 @@ export function TripDetail({ id }: { id: string }) {
         {!cancelled && !departed ? (
           <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
             <SaveToggle id={trip.pkg.id} name={splitDestination(trip.c.destination).place} />
-            <CompareInline id={trip.pkg.id} name={splitDestination(trip.c.destination).place} />
           </div>
         ) : null}
         {cancelled ? (
@@ -164,6 +163,7 @@ function TicketHeader({ trip }: { trip: TripView }) {
       <div className="perforation" aria-hidden="true" />
       <div className="px-5 pb-5 pt-5 sm:px-6">
         <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{c.name}</h1>
+        <TripGallery photos={c.photos} name={c.name} />
         <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-2">
           <span>
             by{" "}

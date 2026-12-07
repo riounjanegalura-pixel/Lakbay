@@ -20,7 +20,7 @@ export function SlotsChip({ trip, className }: { trip: Pick<TripView, "isFull" |
     );
   const few = trip.slotsLeft <= 3;
   return (
-    <Chip tone={few ? "warn" : "info"} icon={few ? "hourglass" : "users"} className={className}>
+    <Chip tone={few ? "warn" : "info"} icon={few ? "hourglass" : undefined} className={className}>
       {few ? "Only " : ""}
       {trip.slotsLeft} of {trip.c.totalSlots} slots left
     </Chip>
@@ -83,7 +83,7 @@ export function RatingLine({
   if (rating === null) return <span className={cx("text-ink-3", className)}>No reviews yet</span>;
   return (
     <span className={cx("inline-flex items-center gap-1", className)}>
-      <Icon name="star" size={15} className="text-harbor" />
+      <Icon name="star" size={15} className="text-harbor" style={{ width: "1em", height: "1em" }} />
       <span className="font-mono tabular font-semibold">{rating.toFixed(1)}</span>
       <span className="text-ink-3">
         ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})

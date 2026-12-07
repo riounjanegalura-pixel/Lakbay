@@ -88,14 +88,17 @@ export interface MoneySummary {
   toRefund: number;
   /** Refunds still waiting for the organizer's answer. */
   refundsToDecide: number;
+  /** What Lakbay already sent to the organizer, after its cut. */
+  released: number;
 }
 
 export function moneySummary(s: DbState, organizerId: string): MoneySummary {
   const mine = new Set(s.packages.filter((p) => p.organizerId === organizerId).map((p) => p.id));
-  const total: MoneySummary = { collected: 0, toCollect: 0, toRefund: 0, refundsToDecide: 0 };
+  const total: MoneySummary = { collected: 0, toCollect: 0, toRefund: 0, refundsToDecide: 0, released: 0 };
   for (const b of s.bookings.filter((x) => mine.has(x.packageId))) {
     // Travel fund money was already counted on the booking it came from.
     total.collected += verifiedPaid(s.payments.filter((p) => p.method !== "fund"), b.id);
+    if (b.release) total.released += b.release.amount;
     if (b.status === "confirmed") total.toCollect += bookingView(s, b.id)?.remaining ?? 0;
     for (const r of s.refunds.filter((x) => x.bookingId === b.id)) {
       if (r.status === "recorded") total.collected -= r.amount;

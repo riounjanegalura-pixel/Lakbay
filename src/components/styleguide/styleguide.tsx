@@ -18,7 +18,7 @@ import { Wordmark } from "@/components/shell/wordmark";
 import { TripCard, TripCardSkeleton } from "@/components/trips/trip-card";
 import { BookingProgress, JourneyMeter, requestJourney, type Journey } from "@/components/bookings/booking-progress";
 import { ReceiptUpload } from "@/components/bookings/receipt-upload";
-import { CompareToggle, CompareTray } from "@/components/compare/compare-picker";
+import { CompareModeButton, CompareTray } from "@/components/compare/compare-picker";
 import { CopyButton } from "@/components/ui/copy-button";
 import { BlockedButton, MoneyOutsideNote, PACKAGE_STATUS, PackageChips, ReasonDialog, SlotsMeter, VERIFICATION, VerificationChip } from "@/components/organizer/kit";
 import { ORG_REFUND, RefundStateChip } from "@/components/organizer/refunds";
@@ -484,13 +484,13 @@ export function Styleguide() {
         <Section
           id="compare"
           title="Compare"
-          intro="Toggle on each trip card, a sticky tray from the first pick (Compare is orange from two), and /compare: attribute rows with trips side by side. Under 30rem with three trips, a pair picker keeps two side by side, so a phone never swipes."
+          intro="A Compare mode button in the toolbar, a checkbox on each card while it is on, a sticky tray from the first pick (Compare is orange from two), and /compare: attribute rows with trips side by side. Under 30rem with three trips, a pair picker keeps two side by side, so a phone never swipes."
         >
           {real ? (
             <div className="space-y-5">
-              <StateRow label="toggle">
-                <CompareToggle id={real.pkg.id} name="Styleguide sample" />
-                <span className="text-sm text-ink-3">Press to add or remove. A fourth pick is refused in the tray.</span>
+              <StateRow label="mode button">
+                <CompareModeButton />
+                <span className="text-sm text-ink-3">Turns the card checkboxes and the tray on. Off clears the picks.</span>
               </StateRow>
               <div>
                 <p className="mb-1 font-mono text-sm text-ink-3">tray (live: reflects this tab&apos;s picks)</p>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { currentUser, repo, savedTrips, useDb } from "@/lib/db/repo";
 import { formatDateRange } from "@/lib/format";
 import { SignInGate } from "@/components/account/session";
-import { CompareTray } from "@/components/compare/compare-picker";
+import { CompareModeButton, CompareTray } from "@/components/compare/compare-picker";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState, Loading, Skeleton } from "@/components/ui/surface";
 import { TripTabs } from "./save-trip";
@@ -41,9 +41,10 @@ export function SavedView() {
     <>
       <header className="mb-4">
         <h1 className="text-3xl font-bold md:text-4xl">Saved trips</h1>
-        <p className="mt-1 text-ink-2">Shortlist trips, then tap Compare on two or three to see them side by side.</p>
+        <p className="mt-1 text-ink-2">Shortlist trips, then turn on Compare to pick two or three and see them side by side.</p>
       </header>
       <TripTabs active="saved" className="mb-5" />
+      {open.length > 1 ? <div className="mb-4 flex justify-end"><CompareModeButton /></div> : null}
 
       {open.length === 0 && gone.length === 0 ? (
         <EmptyState icon="compass" title="No saved trips yet" action={<ButtonLink href="/trips" variant="primary">Browse trips</ButtonLink>}>

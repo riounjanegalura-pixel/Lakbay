@@ -63,7 +63,7 @@ export function Tabs({
       <div
         role="tablist"
         aria-label={label}
-        className="flex overflow-x-auto border-b border-line [scrollbar-width:none]"
+        className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain border-b border-line [scrollbar-width:none]"
       >
         {items.map((t, i) => {
           const on = t.id === selected;
@@ -78,7 +78,7 @@ export function Tabs({
               id={`${base}-tab-${t.id}`}
               aria-selected={on}
               tabIndex={on ? 0 : -1}
-              className={cx("tab", fill && "min-w-0 flex-1 px-1 sm:flex-none sm:px-3.5")}
+              className={cx("tab snap-start", fill && "min-w-0 flex-1 px-1 sm:flex-none sm:px-3.5")}
               onClick={() => select(i)}
               onKeyDown={(e) => onKeyDown(e, i)}
             >

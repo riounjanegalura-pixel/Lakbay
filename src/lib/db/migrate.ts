@@ -1,3 +1,4 @@
+import { kindFor, sampleCover } from "@/lib/photos";
 import { refundTermsOf } from "./rules";
 import { DB_VERSION, createSeed } from "./seed";
 import type { Booking, DbState, Package, PackageContent } from "./types";
@@ -135,11 +136,23 @@ function fromV3(s: DbState): DbState {
   };
 }
 
+/** Version 4 trips had no photos. The sample trips get a generated cover; trips an organizer made stay as they are. */
+const SAMPLE_TRIPS = new Set(["pk_siargao", "pk_elnido", "pk_batanes", "pk_sagada", "pk_moalboal", "pk_pulag", "pk_camiguin", "pk_coron", "pk_bohol_review", "pk_draft"]);
+function fromV4(s: DbState): DbState {
+  const cover = <T extends { photos: string[]; destination: string }>(c: T): T => (c.photos.length === 0 ? { ...c, photos: [sampleCover(kindFor(c.destination))] } : c);
+  return {
+    ...s,
+    version: DB_VERSION,
+    packages: s.packages.map((p) => (SAMPLE_TRIPS.has(p.id) ? { ...p, content: cover(p.content), pendingEdit: p.pendingEdit ? cover(p.pendingEdit) : p.pendingEdit } : p)),
+  };
+}
+
 export function migrate(raw: unknown): DbState | null {
   if (!isObject(raw) || !wellFormed(raw)) return null;
   if (raw.version === DB_VERSION) return raw as unknown as DbState;
-  if (raw.version === 2) return fromV3(fromV2(raw as unknown as DbState));
-  if (raw.version === 3) return fromV3(raw as unknown as DbState);
+  if (raw.version === 2) return fromV4(fromV3(fromV2(raw as unknown as DbState)));
+  if (raw.version === 3) return fromV4(fromV3(raw as unknown as DbState));
+  if (raw.version === 4) return fromV4(raw as unknown as DbState);
   return null;
 }
 

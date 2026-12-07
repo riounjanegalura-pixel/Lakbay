@@ -119,6 +119,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
   const money = moneySummary(db, user.id);
   const totals = [
     { label: "Collected", amount: money.collected, href: "/organizer/receipts", note: "Payments Lakbay verified, less refunds sent" },
+    { label: "Released", amount: money.released, href: "/organizer/departures", note: "Net payouts sent after 10% platform fee" },
     { label: "Still to collect", amount: money.toCollect, href: "/organizer/departures", note: "Balances of confirmed joiners" },
     {
       label: "Refunds to send",
@@ -150,7 +151,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
         <h2 id="money-h" className="mb-3 text-xl font-bold">
           Money
         </h2>
-        <ul className="grid gap-3 sm:grid-cols-3">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {totals.map((t) => (
             <li key={t.label} className="min-w-0">
               <Link href={t.href} className="card-click flex h-full flex-col gap-1 rounded-lg border border-line bg-card p-4 no-underline shadow-paper">

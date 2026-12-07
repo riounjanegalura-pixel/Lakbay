@@ -490,9 +490,92 @@ html:has(.submit-bar) {
     border-start-start-radius: calc(var(--radius-lg) - 1px);
     border-start-end-radius: calc(var(--radius-lg) - 1px);
   }
+  /* A cover photo fills the stub. The wash keeps white text readable on any picture. */
+  .ticket-stub-photo {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-block-size: 10rem;
+    background: var(--color-ink);
+    color: #fff;
+  }
+  .ticket-stub-photo::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(to bottom, rgb(18 32 40 / 0.5), rgb(18 32 40 / 0.72));
+  }
+  .ticket-photo {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ticket-photo {
+      animation: photo-in 200ms var(--ease-out) both;
+      transition: transform 200ms var(--ease-out);
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ticket:hover .ticket-photo {
+      transform: scale(1.03);
+    }
+  }
   .ticket[data-full="true"] .ticket-stub {
     background: var(--color-paper-2);
     color: var(--color-ink-2);
+  }
+  .ticket[data-full="true"] .ticket-stub-photo {
+    background: var(--color-ink);
+    color: #fff;
+  }
+  /* Compare mode: a small checkbox at the top right of the card, with a 44px tap area. */
+  .ticket.card-click .compare-corner {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+  .compare-corner-box {
+    display: grid;
+    place-items: center;
+    inline-size: 1.375rem;
+    block-size: 1.375rem;
+    border-radius: 6px;
+    border: 1.5px solid rgb(255 255 255 / 0.85);
+    background: rgb(255 255 255 / 0.28);
+    color: #fff;
+    backdrop-filter: blur(2px);
+  }
+  .ticket.card-click .compare-corner:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -4px;
+    border-radius: var(--radius-md);
+  }
+  .compare-corner[aria-pressed="true"] .compare-corner-box {
+    background: var(--color-harbor);
+    border-color: #fff;
+  }
+  .ticket:has(.compare-corner[aria-pressed="true"]) {
+    outline: 2px solid var(--color-harbor);
+    outline-offset: -2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .compare-corner {
+      animation: compare-in 150ms var(--ease-out) both;
+    }
   }
   .perforation {
     position: relative;
@@ -586,10 +669,10 @@ html:has(.submit-bar) {
     opacity: 1;
     transform: translateY(0);
     transition:
-      transform 320ms var(--ease-drawer),
+      transform 280ms var(--ease-drawer),
       opacity 200ms ease,
-      overlay 320ms,
-      display 320ms;
+      overlay 280ms,
+      display 280ms;
     transition-behavior: allow-discrete;
   }
   .sheet:not([open]) {
@@ -631,12 +714,12 @@ html:has(.submit-bar) {
       transition-behavior: allow-discrete;
     }
     .sheet:not([open]) {
-      transform: scale(0.97);
+      transform: scale(0.95);
       opacity: 0;
     }
     @starting-style {
       .sheet[open] {
-        transform: scale(0.97);
+        transform: scale(0.95);
         opacity: 0;
       }
     }
@@ -1070,11 +1153,11 @@ html:has(.submit-bar) {
   }
   /* Crossfade: the scene's first frame is the poster's exact pose, so this reads as one image. */
   .hero-map-poster {
-    transition: opacity 400ms var(--ease-out);
+    transition: opacity 280ms var(--ease-out);
   }
   .hero-map-scene {
     opacity: 0;
-    transition: opacity 400ms var(--ease-out);
+    transition: opacity 280ms var(--ease-out);
   }
   .hero-map[data-scene="live"] .hero-map-scene {
     opacity: 1;
@@ -1144,7 +1227,419 @@ html:has(.submit-bar) {
       }
     }
   }
+
+  /*
+   * The route strip above "How booking works" (route-ticket.tsx): five stops on a line and a
+   * ticket at stop 1. Its height is fixed here, so the 3D scene arriving over it never shifts
+   * layout. The scene reads every position from these boxes (stops, ticket), so the poster is its
+   * first frame and the 280ms crossfade is invisible. Stops and words stay HTML on top.
+   */
+  .route-ticket {
+    --pad: 2.25rem;
+    --r: 0.75rem;
+    --route-y: calc(100% - 2.75rem);
+    --tw: 4.5rem;
+    --th: 2.5rem;
+    position: relative;
+    block-size: 8.5rem;
+    margin-block-start: 1.5rem;
+    overflow: clip;
+    contain: layout paint;
+    pointer-events: none;
+    touch-action: pan-y;
+  }
+  @media (min-width: 40rem) {
+    .route-ticket {
+      --pad: 3rem;
+      --tw: 6rem;
+      --th: 3.375rem;
+      block-size: 10rem;
+    }
+  }
+  .rt-poster,
+  .rt-scene {
+    position: absolute;
+    inset: 0;
+  }
+  .rt-poster {
+    transition: opacity 280ms var(--ease-out);
+  }
+  .rt-scene {
+    z-index: 1;
+    opacity: 0;
+    transition: opacity 280ms var(--ease-out);
+  }
+  .route-ticket[data-scene="live"] .rt-scene {
+    opacity: 1;
+  }
+  .route-ticket[data-scene="live"] .rt-poster {
+    opacity: 0;
+  }
+  .rt-line {
+    position: absolute;
+    inset-inline: var(--pad);
+    inset-block-start: calc(var(--route-y) - 1px);
+    block-size: 2px;
+    background: var(--color-line-2);
+  }
+  .rt-ticket {
+    position: absolute;
+    inline-size: var(--tw);
+    block-size: var(--th);
+    inset-inline-start: var(--pad);
+    inset-block-start: calc(var(--route-y) - var(--r) - 0.625rem - var(--th));
+    translate: -50% 0;
+    overflow: hidden;
+    border: 1px solid var(--color-line-2);
+    border-radius: 5px;
+    background: var(--color-card);
+    box-shadow: 2px 2px 0 oklch(0.24 0.025 230 / 0.1);
+  }
+  .rt-stub {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: calc(var(--tw) * 0.34 - 1px);
+    background: var(--color-harbor-wash);
+  }
+  .rt-stub::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: -0.5px;
+    inline-size: 1px;
+    background: repeating-linear-gradient(to bottom, transparent 0 3px, var(--color-line-2) 3px 6px);
+  }
+  .rt-bar {
+    position: absolute;
+    block-size: 3px;
+    background: var(--color-line-2);
+  }
+  .rt-bar-title {
+    inset-inline-start: calc(var(--tw) * 0.08 - 1px);
+    inset-block-start: calc(var(--th) * 0.3 - 1px);
+    inline-size: calc(var(--tw) * 0.2);
+    block-size: 4px;
+    background: var(--color-harbor);
+  }
+  .rt-bar-date {
+    inset-inline-start: calc(var(--tw) * 0.08 - 1px);
+    inset-block-start: calc(var(--th) * 0.54 - 1px);
+    inline-size: calc(var(--tw) * 0.14);
+    background: var(--color-line-3);
+  }
+  .rt-bar-a,
+  .rt-bar-b,
+  .rt-bar-c {
+    inset-inline-start: calc(var(--tw) * 0.42 - 1px);
+  }
+  .rt-bar-a {
+    inset-block-start: calc(var(--th) * 0.26 - 1px);
+    inline-size: calc(var(--tw) * 0.36);
+  }
+  .rt-bar-b {
+    inset-block-start: calc(var(--th) * 0.46 - 1px);
+    inline-size: calc(var(--tw) * 0.28);
+  }
+  .rt-bar-c {
+    inset-block-start: calc(var(--th) * 0.66 - 1px);
+    inline-size: calc(var(--tw) * 0.32);
+  }
+  .rt-stop {
+    position: absolute;
+    z-index: 2;
+    inset-block-start: var(--route-y);
+    inset-inline-start: calc(var(--pad) + var(--i) * (100% - 2 * var(--pad)) / 4);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    translate: -50% calc(-1 * var(--r));
+  }
+  .rt-dot {
+    display: grid;
+    place-items: center;
+    inline-size: calc(2 * var(--r));
+    block-size: calc(2 * var(--r));
+    border: 1.5px solid var(--color-line-3);
+    border-radius: 50%;
+    background: var(--color-card);
+    color: var(--color-ink-3);
+    font: 600 0.75rem/1 var(--font-mono);
+    transition:
+      background-color 180ms var(--ease-out),
+      border-color 180ms var(--ease-out),
+      color 180ms var(--ease-out);
+  }
+  .rt-word {
+    font-size: var(--text-xs);
+    line-height: 1.2;
+    white-space: nowrap;
+    color: var(--color-ink-3);
+  }
+  .rt-stop[data-reached] .rt-dot {
+    border-color: var(--color-harbor);
+    background: var(--color-harbor);
+    color: var(--color-card);
+  }
+  .rt-stop[data-reached] .rt-word {
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rt-poster,
+    .rt-scene,
+    .rt-dot {
+      transition: none;
+    }
+  }
 }
+/*
+ * Landing scroll motion (components/home/scroll-motion.tsx, questions-carousel.tsx,
+ * booking-journey.tsx). Motion's hooks only flip attributes or write transforms; the looks are here.
+ */
+@layer components {
+  /* Reading progress under the sticky DEMO strip (2.75rem). scaleX comes from Motion. */
+  .scroll-progress {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-start: 2.75rem;
+    z-index: 30;
+    block-size: 3px;
+    background: var(--color-harbor);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    pointer-events: none;
+  }
+
+  /*
+   * Reveal once on first scroll into view (useReveal): from scale 0.95 and opacity 0, ease-out;
+   * "kids" staggers the children 70ms apart. Reduced motion keeps a short fade, no movement.
+   */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-reveal="self"],
+    [data-reveal="kids"] > * {
+      transition:
+        opacity 280ms var(--ease-out),
+        scale 280ms var(--ease-out);
+    }
+    [data-reveal="self"]:not([data-shown]),
+    [data-reveal="kids"]:not([data-shown]) > * {
+      opacity: 0;
+      scale: 0.95;
+    }
+    [data-reveal="kids"] > :nth-child(2) {
+      transition-delay: 70ms;
+    }
+    [data-reveal="kids"] > :nth-child(3) {
+      transition-delay: 140ms;
+    }
+    [data-reveal="kids"] > :nth-child(4) {
+      transition-delay: 210ms;
+    }
+    [data-reveal="kids"] > :nth-child(n + 5) {
+      transition-delay: 280ms;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-reveal="self"],
+    [data-reveal="kids"] > * {
+      transition: opacity 200ms linear;
+    }
+    [data-reveal="self"]:not([data-shown]),
+    [data-reveal="kids"]:not([data-shown]) > * {
+      opacity: 0;
+    }
+  }
+
+  /*
+   * The joiner's questions as a carousel: native horizontal scroll with mandatory snap, so a
+   * swipe lands on a card. The track scrolls inside the column, never the page. About one and a
+   * bit cards on a phone (the next one peeks), three from 1024px.
+   */
+  .qcar-track {
+    display: flex;
+    gap: 1rem;
+    margin: 0;
+    padding: 0.25rem 0 0.5rem;
+    list-style: none;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    border-radius: var(--radius-lg);
+  }
+  .qcar-track::-webkit-scrollbar {
+    display: none;
+  }
+  .qcar-track:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 4px;
+  }
+  .qcar-card {
+    display: flex;
+    flex: 0 0 min(85%, 22rem);
+    flex-direction: column;
+    scroll-snap-align: start;
+    padding: 1.25rem 1.25rem 1.5rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-paper);
+    box-shadow: var(--shadow-paper);
+  }
+  @media (min-width: 64rem) {
+    .qcar-card {
+      flex-basis: calc((100% - 2rem) / 3);
+    }
+  }
+  /* A comment bubble, tail at the bottom left, like the ones under a trip post. */
+  .qcar-ask {
+    align-self: flex-start;
+    padding: 0.625rem 0.875rem;
+    border-radius: 1rem 1rem 1rem 0.25rem;
+    background: var(--color-harbor-wash);
+    color: var(--color-ink);
+  }
+  .qcar-dots {
+    display: flex;
+    gap: 0.375rem;
+  }
+  .qcar-dots > span {
+    inline-size: 0.375rem;
+    block-size: 0.375rem;
+    border-radius: 999px;
+    background: var(--color-line-2);
+    transition:
+      inline-size 220ms var(--ease-out),
+      background-color 220ms var(--ease-out);
+  }
+  .qcar-dots > span[data-on] {
+    inline-size: 1.25rem;
+    background: var(--color-harbor);
+  }
+  .qcar-btn {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    padding: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .qcar-dots > span {
+      transition: none;
+    }
+  }
+
+  /* The trip page gallery: one photo per slide, snapping. */
+  .gcar-track {
+    display: flex;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    border-radius: var(--radius-md);
+  }
+  .gcar-track::-webkit-scrollbar {
+    display: none;
+  }
+  .gcar-track:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 4px;
+  }
+  .gcar-slide {
+    flex: 0 0 100%;
+    scroll-snap-align: start;
+    aspect-ratio: 3 / 2;
+    max-block-size: 26rem;
+    background: var(--color-paper-2);
+  }
+  .gcar-slide img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  /* "of 5" only reads right when one step shows at a time (pinned). */
+  .journey-of {
+    display: none;
+  }
+}
+
+/*
+ * The pinned booking journey (booking-journey.tsx). Signed out, motion welcome, a capable device
+ * (no html[data-motion="lite"]), a screen tall enough to hold the stage, and the scene not ruled
+ * out ([data-journey="static"]): a 400svh track with a sticky stage, where the five steps share one
+ * place and the current one ([data-active]) shows. The component reads "pinned" back from the
+ * stage's position. Unlayered, so it wins over the list's grid utilities.
+ */
+@media (prefers-reduced-motion: no-preference) and (min-height: 36rem) {
+  html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .journey-track {
+    block-size: 400svh;
+  }
+  html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .journey-stage {
+    position: sticky;
+    inset-block-start: 2.75rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-block-size: calc(100svh - 2.75rem);
+    padding-block: 1.5rem;
+  }
+  /* --pad is at least half the ticket, so it never clips at stop 1 or stop 5. */
+  html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .route-ticket {
+    --pad: 3rem;
+    --tw: 5.5rem;
+    --th: 3.125rem;
+    block-size: 9.5rem;
+  }
+  html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .journey-steps {
+    grid-template-columns: minmax(0, 1fr);
+    max-inline-size: 42rem;
+  }
+  html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .route-step {
+    grid-area: 1 / 1;
+    opacity: 0;
+    translate: 0 0.5rem;
+    filter: blur(2px);
+    animation: none;
+    transition:
+      opacity 240ms var(--ease-out),
+      translate 240ms var(--ease-out),
+      filter 240ms var(--ease-out);
+  }
+  html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .route-step::before {
+    animation: none;
+  }
+  html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .route-step[data-active] {
+    opacity: 1;
+    translate: 0 0;
+    filter: none;
+  }
+  html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .route-step h3 {
+    font-size: var(--text-2xl);
+    line-height: 1.15;
+  }
+  html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .journey-of {
+    display: inline;
+  }
+  @media (min-width: 40rem) {
+    html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .route-ticket {
+      --pad: 4.5rem;
+      --tw: 8rem;
+      --th: 4.5rem;
+      block-size: 12.5rem;
+    }
+    html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .route-step h3 {
+      font-size: var(--text-3xl);
+    }
+    html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .route-step > p:last-child {
+      font-size: var(--text-lg);
+    }
+  }
+}
+
 /*
  * Page widths. The shell column (`.page-col`, content and footer) is 72rem
  * and grows on wide screens so lists and grids use the room: 84rem from a
@@ -1250,6 +1745,17 @@ html:has(.submit-bar) {
   }
   to {
     background-position: -100% 0;
+  }
+}
+@keyframes compare-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes photo-in {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
   }
 }
 @keyframes spin {

@@ -17,6 +17,7 @@ import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
 import { useNow } from "@/components/ui/use-now";
+import { TOUR } from "./tour";
 
 const HOME: Record<Role, string> = { traveler: "/trips", organizer: "/organizer", admin: "/admin" };
 const ROLE: Record<Role, string> = { traveler: "Traveler", organizer: "Organizer", admin: "Admin" };
@@ -35,6 +36,7 @@ export function DemoControls() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [tour, setTour] = useState(false);
   const user = db ? currentUser(db) : null;
   const shifted = db ? db.demoOffsetMs > 0 : false;
 
@@ -68,6 +70,15 @@ export function DemoControls() {
         </p>
         <button
           type="button"
+          onClick={() => setTour(true)}
+          aria-haspopup="dialog"
+          disabled={!db}
+          className="ml-auto inline-flex min-h-11 flex-none items-center gap-1.5 rounded-md px-2 font-semibold text-card underline-offset-4 hover:underline focus-visible:outline-card disabled:opacity-60"
+        >
+          QA tour
+        </button>
+        <button
+          type="button"
           onClick={() => setOpen(true)}
           aria-haspopup="dialog"
           disabled={!db}
@@ -77,6 +88,66 @@ export function DemoControls() {
           Demo controls
         </button>
       </div>
+
+      <Sheet open={tour} onClose={() => setTour(false)} title="QA tour" description="Every screen, modal and notification. Each stop signs in as the right person and opens the page.">
+        {db ? (
+          <div className="space-y-6 text-ink">
+            <section aria-labelledby="tour-make">
+              <h3 id="tour-make" className="mb-2 text-base font-semibold">
+                Make something happen
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => repo.demoNotify()} disabled={!user}>
+                  Send a test notification
+                </Button>
+                <Button size="sm" onClick={() => repo.demoFund()} disabled={user?.role !== "traveler"}>
+                  Make a travel fund (traveler)
+                </Button>
+                <Button size="sm" onClick={() => repo.advanceDemoClock(7 * DAY)}>
+                  Clock +7 days
+                </Button>
+                <Button size="sm" onClick={() => repo.advanceDemoClock(30 * DAY)}>
+                  Clock +30 days
+                </Button>
+                <Button size="sm" variant="quiet" onClick={() => repo.resetDemoClock()} disabled={!shifted}>
+                  Back to real time
+                </Button>
+              </div>
+              <p className="mt-2 text-sm text-ink-2">Moving the clock shows holds expiring, balances going overdue, and the unpaid-balance cancellation a week before a trip.</p>
+            </section>
+            {TOUR.map((g) => (
+              <section key={g.title} aria-label={g.title}>
+                <h3 className="mb-2 text-base font-semibold">{g.title}</h3>
+                <ul className="grid gap-1.5">
+                  {g.stops.map((s) => {
+                    const href = s.href(db);
+                    return (
+                      <li key={s.id}>
+                        <button
+                          type="button"
+                          disabled={!href}
+                          onClick={() => {
+                            if (!href) return;
+                            const who = s.as(db);
+                            if (who === null) repo.signOut();
+                            else if (who) repo.switchUser(who);
+                            setTour(false);
+                            router.push(href);
+                          }}
+                          className="w-full rounded-md border border-line-2 bg-card px-3 py-2 text-left disabled:opacity-50"
+                        >
+                          <span className="block font-semibold">{s.label}</span>
+                          <span className="block text-sm text-ink-3">{href ? s.tryIt : "No booking in this state in the data. Reset the sample data."}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
+        ) : null}
+      </Sheet>
 
       <Sheet
         open={open}

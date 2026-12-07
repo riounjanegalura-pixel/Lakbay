@@ -9,7 +9,7 @@ import { Input, Select, SelectField } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
 import { EmptyState, Loading } from "@/components/ui/surface";
-import { CompareTray } from "@/components/compare/compare-picker";
+import { CompareModeButton, CompareTray } from "@/components/compare/compare-picker";
 import { TripCard, TripCardSkeleton } from "./trip-card";
 import { TripTabs } from "./save-trip";
 import { splitByOpen } from "./trip-order";
@@ -222,7 +222,7 @@ export function TripDiscovery() {
                 <span className="sr-only">Loading trips</span>
               )}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" size="sm" className="lg:hidden" onClick={() => setSheetOpen(true)} aria-haspopup="dialog">
                 <Icon name="sliders" size={18} />
                 Filters
@@ -233,6 +233,7 @@ export function TripDiscovery() {
                   </span>
                 ) : null}
               </Button>
+              <CompareModeButton />
               <label htmlFor="trip-sort" className="sr-only">
                 Sort trips
               </label>

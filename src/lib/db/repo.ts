@@ -181,6 +181,27 @@ export const repo = {
   // DEMO CONTROLS: delete these three with src/components/demo to remove the demo clock.
   advanceDemoClock: wrap((s, ms: number) => actions.reconcile({ ...s, demoOffsetMs: s.demoOffsetMs + ms })),
   resetDemoClock: wrap((s) => ({ ...s, demoOffsetMs: 0 })),
+  /** Demo: a test notification for the signed-in user, to see the bell, the list and its sheet. */
+  demoNotify: wrap((s) =>
+    s.sessionUserId
+      ? {
+          ...s,
+          notifications: [
+            { id: `n_demo_${s.notifications.length + 1}`, userId: s.sessionUserId, title: "Test notification", body: "This is a sample message to try the bell and the list.", href: "/notifications", createdAt: new Date(Date.now() + s.demoOffsetMs).toISOString(), read: false },
+            ...s.notifications,
+          ],
+        }
+      : s,
+  ),
+  /** Demo: a travel fund for the signed-in traveler, with the first organizer, to see the wallet and the booking checkbox. */
+  demoFund: wrap((s) => {
+    const org = s.organizers[0];
+    if (!s.sessionUserId || !org) return s;
+    const today = new Date(Date.now() + s.demoOffsetMs + 8 * 3_600_000).toISOString().slice(0, 10);
+    const exp = new Date(new Date(today).getTime() + 365 * 86_400_000).toISOString().slice(0, 10);
+    const fund = { id: `tf_demo_${(s.travelFunds?.length ?? 0) + 1}`, travelerId: s.sessionUserId, organizerId: org.userId, total: 1500, amount: 1500, expiresOn: exp, sourceBookingId: s.bookings[0]?.id ?? "" };
+    return { ...s, travelFunds: [...(s.travelFunds ?? []), fund] };
+  }),
   reset: () => resetDb(),
   /** Apply time-driven changes (expiry, completion, overdue). Called by the demo bar and on an interval. */
   tick,

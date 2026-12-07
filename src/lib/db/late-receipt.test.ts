@@ -48,3 +48,13 @@ describe("organizer Collected", () => {
     expect(moneySummary(st, x.org).collected).toBe(base);
   });
 });
+
+describe("organizer Released", () => {
+  it("adds up what Lakbay already paid out, after its cut", () => {
+    const x = setup();
+    const st = structuredClone(x.st);
+    expect(moneySummary(st, x.org).released).toBe(0);
+    st.bookings.find((b) => b.id === x.id)!.release = { at: NOW.toISOString(), amount: 900, cut: 100 };
+    expect(moneySummary(st, x.org).released).toBe(900);
+  });
+});

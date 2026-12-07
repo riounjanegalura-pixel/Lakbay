@@ -1,3 +1,4 @@
+import { kindFor, sampleCover } from "@/lib/photos";
 import { derivePaymentStatus, refundTermsOf } from "./rules";
 import type {
   Booking,
@@ -12,7 +13,7 @@ import type {
 } from "./types";
 
 /** Bump with a step in migrate.ts so saved data is upgraded, not replaced. */
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 export const ILLUSTRATIVE_NOTE =
   "Sample data for illustration only. Trips, organizers, people and prices are made up.";
 
@@ -68,7 +69,7 @@ function content(
     refundPolicy: c.refund,
     ...(c.refundable === false ? { refundable: false } : {}),
     ...(c.refundDaysBefore !== undefined ? { refundable: true, refundDaysBefore: c.refundDaysBefore } : {}),
-    photos: [],
+    photos: [sampleCover(kindFor(c.destination))],
   };
 }
 

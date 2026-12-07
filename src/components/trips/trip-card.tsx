@@ -3,9 +3,10 @@ import type { TripView } from "@/lib/db/repo";
 import { formatDate, formatDateRange } from "@/lib/format";
 import { Money } from "@/components/ui/surface";
 import { cx } from "@/components/ui/cx";
+import { coverOf } from "@/lib/photos";
 import { Chip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
-import { CompareToggle } from "@/components/compare/compare-picker";
+import { CompareCorner } from "@/components/compare/compare-picker";
 import { SaveToggle } from "./save-trip";
 import { MinimumChip, RatingLine, SlotsChip, hasDownPayment, splitDestination } from "./trip-meta";
 
@@ -14,7 +15,8 @@ const FEATURE_INCLUSIONS = 4;
 
 /**
  * The trip as a printed ticket: destination stub on top, perforation, then the
- * facts a joiner compares. No photos: the place name is the picture.
+ * facts a joiner compares. With a cover photo the stub becomes the photo, under a dark wash so the
+ * place name stays readable; without one the place name is the picture.
  */
 export function TripCard({
   trip,
@@ -38,14 +40,22 @@ export function TripCard({
   const { c } = trip;
   const { place, region } = splitDestination(c.destination);
   const H = headingLevel;
+  const cover = coverOf(c.photos);
   return (
     <article className="ticket card-click flex min-w-0 flex-col" data-full={trip.isFull}>
+      {compareToggle ? <CompareCorner id={trip.pkg.id} name={place} /> : null}
       <div
         className={cx(
           "ticket-stub flex justify-between gap-3 px-4",
-          feature ? "items-end pb-5 pt-4 sm:px-6 sm:pt-6" : "items-start pb-4 pt-3.5",
+          cover && "ticket-stub-photo",
+          feature ? "items-end pb-5 pt-4 sm:px-6 sm:pt-6" : cover ? "items-end pb-3 pt-3.5" : "items-start pb-4 pt-3.5",
         )}
       >
+        {cover ? (
+          // Decorative: the place name beside it is the text. A data URL or link the organizer chose.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={cover} alt="" width={600} height={400} loading="lazy" decoding="async" className="ticket-photo" />
+        ) : null}
         <div className="min-w-0">
           <p
             className={cx(
@@ -55,24 +65,34 @@ export function TripCard({
           >
             {place}
           </p>
-          {region ? <p className="mt-1 text-sm font-medium opacity-85">{region}</p> : null}
-        </div>
-        <div className={cx("flex flex-none flex-col items-end", feature && "gap-3")}>
-          <p className="text-right font-mono text-sm leading-tight tabular">
-            <span className="block font-semibold uppercase">{formatDate(c.startDate, { month: "short", day: "numeric" })}</span>
-            <span className="block">
+          {feature ? (
+            region ? <p className="mt-1 text-sm font-medium opacity-85">{region}</p> : null
+          ) : (
+            <p className="mt-1 font-mono text-sm tabular">
+              <span className="font-semibold uppercase">{formatDate(c.startDate, { month: "short", day: "numeric" })}</span>
+              {" · "}
               {trip.days} {trip.days === 1 ? "day" : "days"}
-            </span>
-          </p>
-          {feature && slots === "stamp" ? <SlotsStamp trip={trip} /> : null}
+            </p>
+          )}
         </div>
+        {feature ? (
+          <div className="flex flex-none flex-col items-end gap-3">
+            <p className="text-right font-mono text-sm leading-tight tabular">
+              <span className="block font-semibold uppercase">{formatDate(c.startDate, { month: "short", day: "numeric" })}</span>
+              <span className="block">
+                {trip.days} {trip.days === 1 ? "day" : "days"}
+              </span>
+            </p>
+            {slots === "stamp" ? <SlotsStamp trip={trip} /> : null}
+          </div>
+        ) : null}
       </div>
       <div className="perforation" aria-hidden="true" />
       {/* Compact by default (about two tickets per phone screen): the stub already gives the start
           date and length, so the full date range and the per-day line stay on the featured ticket
           and the trip page. */}
       <div className={cx("flex flex-1 flex-col px-4 pb-3 pt-3", feature ? "gap-2 pb-4 pt-4 sm:px-6" : "gap-1.5")}>
-        <H className={cx("font-semibold leading-snug", feature ? "text-xl" : "text-base")}>
+        <H className={cx("font-semibold leading-snug", feature ? "text-xl" : "text-lg")}>
           <Link href={`/trips/${trip.pkg.id}`} className="card-link no-underline">
             {c.name}
           </Link>
@@ -82,12 +102,9 @@ export function TripCard({
             <span className="font-mono tabular">{formatDateRange(c.startDate, c.endDate)}</span>
           </p>
         ) : null}
-        <p className="flex gap-1.5 text-sm text-ink-2">
-          <Icon name="pin" size={16} className="mt-0.5 flex-none text-ink-3" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            <span className="sr-only">Meeting point: </span>
-            {c.meetingPoint}
-          </span>
+        <p className="truncate text-sm text-ink-2" title={c.meetingPoint}>
+          <span className="sr-only">Meeting point: </span>
+          {c.meetingPoint}
         </p>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
           <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-medium text-ink-2 underline-offset-2">
@@ -151,7 +168,7 @@ export function TripCard({
           <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line pt-2.5">
             <div className="min-w-0">
               <p className="leading-tight">
-                <Money amount={c.pricePerSeat} className="text-xl font-semibold" />{" "}
+                <Money amount={c.pricePerSeat} className="text-lg font-semibold" />{" "}
                 <span className="text-sm text-ink-2">per joiner</span>
               </p>
             </div>
@@ -162,8 +179,7 @@ export function TripCard({
           </div>
         )}
         {compareToggle ? (
-          <div className="-mx-1.5 -mb-1.5 flex flex-wrap items-center justify-between gap-1">
-            <CompareToggle id={trip.pkg.id} name={splitDestination(c.destination).place} />
+          <div className="-mx-1.5 -mb-1.5 flex justify-end">
             <SaveToggle id={trip.pkg.id} name={splitDestination(c.destination).place} />
           </div>
         ) : null}
@@ -198,7 +214,7 @@ function Bar({ className }: { className?: string }) {
 export function TripCardSkeleton() {
   return (
     <div className="ticket flex min-w-0 flex-col" aria-hidden="true">
-      <div className="ticket-stub flex items-start justify-between gap-3 px-4 pb-4 pt-3.5">
+      <div className="ticket-stub flex min-h-40 items-start justify-between gap-3 px-4 pb-4 pt-3.5">
         <div className="min-w-0 flex-1">
           <p className="font-display text-2xl font-bold leading-[1.05]">
             <Bar className="w-2/3 bg-harbor-wash" />

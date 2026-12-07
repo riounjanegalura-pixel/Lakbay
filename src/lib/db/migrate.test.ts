@@ -77,7 +77,7 @@ describe("migrate", () => {
 
   it("returns current-version data as it is", () => {
     const s = createSeed(NOW);
-    expect(DB_VERSION).toBe(4);
+    expect(DB_VERSION).toBe(5);
     expect(migrate(s)).toBe(s);
   });
 
@@ -285,9 +285,22 @@ describe("version 3 to 4", () => {
     raw.refunds.push({ id: "rf_walk", bookingId: "bk_walk", amount: 100, reason: "x", origin: "organizer", status: "approved", requestedAt: NOW.toISOString() });
 
     const next = migrate(raw)!;
-    expect(next.version).toBe(4);
+    expect(next.version).toBe(DB_VERSION);
     expect(next.bookings).toEqual(before.bookings);
     expect(next.payments).toEqual(before.payments);
     expect(next.refunds).toEqual(before.refunds);
+  });
+});
+
+describe("version 4 to 5", () => {
+  it("gives the sample trips a cover and leaves other trips alone", () => {
+    const raw = structuredClone(createSeed(NOW)) as unknown as Record<string, unknown> & { version: number; packages: { id: string; content: { photos: string[] } }[] };
+    raw.version = 4;
+    for (const p of raw.packages) p.content.photos = [];
+    raw.packages.push({ ...structuredClone(raw.packages[0]), id: "pk_made_by_organizer" });
+    const next = migrate(raw)!;
+    expect(next.version).toBe(DB_VERSION);
+    expect(next.packages.find((p) => p.id === "pk_siargao")!.content.photos).toHaveLength(1);
+    expect(next.packages.find((p) => p.id === "pk_made_by_organizer")!.content.photos).toHaveLength(0);
   });
 });

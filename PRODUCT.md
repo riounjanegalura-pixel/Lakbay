@@ -8,7 +8,7 @@ web (mobile first)
 
 ## Stack
 
-Confirmed by the owner: Next.js (App Router), TypeScript, Tailwind CSS with design tokens as CSS variables, Vitest for the business-rule tests. Also approved by the owner as runtime dependencies: shadcn/ui (copied into `src/components/shadcn`) with Radix (`radix-ui`), lucide-react, class-variance-authority, clsx and tailwind-merge, for the organizer sidebar and its menus; and Material UI (`@mui/material`, `@mui/material-nextjs`, `@mui/x-date-pickers`, Emotion, dayjs) only for the price range slider on /trips and the birth-date picker on the booking request, loaded on the trips routes alone. Any other new runtime dependency still needs the owner's approval first. Data is a typed in-browser store (localStorage) behind one module, so a real database can replace it later.
+Confirmed by the owner: Next.js (App Router), TypeScript, Tailwind CSS with design tokens as CSS variables, Vitest for the business-rule tests. Also approved by the owner as runtime dependencies: shadcn/ui (copied into `src/components/shadcn`) with Radix (`radix-ui`), lucide-react, class-variance-authority, clsx and tailwind-merge, for the organizer sidebar and its menus; and Material UI (`@mui/material`, `@mui/material-nextjs`, `@mui/x-date-pickers`, Emotion, dayjs) only for the price range slider on /trips and the birth-date picker on the booking request, loaded on the trips routes alone. Motion (`motion`, hooks from `motion/react` only) for the landing page's scroll animation, at the owner's request on 2026-12-07. Any other new runtime dependency still needs the owner's approval first. Data is a typed in-browser store (localStorage) behind one module, so a real database can replace it later.
 
 ## Users
 

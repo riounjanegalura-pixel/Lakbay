@@ -8,6 +8,10 @@
  *   AppShell corrects the attribute once the store loads (sign in / sign out included).
  * - `html[data-rail]`: "collapsed" or "expanded". The person's saved choice
  *   (localStorage RAIL_KEY), else expanded from 1536px and collapsed below.
+ * - `html[data-motion="lite"]`: a weak device or a slow / data-saving connection (the same
+ *   cheap checks as `skipReason` in components/home/scene-gate.tsx, minus reduced motion,
+ *   which CSS reads itself). The landing page's pinned scroll journey keys off it in CSS,
+ *   so such devices get the plain list from the first paint, with no layout jump.
  *
  * React never renders these attributes, so they cause no hydration mismatch.
  */
@@ -21,4 +25,4 @@ export const SHELL_BOOT_SCRIPT = `(function(){var d=document.documentElement;try
   RAIL_KEY,
 )})}catch(e){}d.dataset.rail=p==="expanded"||p==="collapsed"?p:matchMedia(${JSON.stringify(
   RAIL_WIDE_QUERY,
-)}).matches?"expanded":"collapsed"})();`;
+)}).matches?"expanded":"collapsed";try{var n=navigator,c=n.connection;if(c&&(c.saveData||/(^|-)(2g|3g)$/.test(c.effectiveType||""))||n.deviceMemory<=4||n.hardwareConcurrency<=4)d.dataset.motion="lite"}catch(e){}})();`;

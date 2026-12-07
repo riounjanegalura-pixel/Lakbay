@@ -83,3 +83,25 @@ function subscribe(l: () => void) {
 export function useCompare(): CompareState {
   return useSyncExternalStore(subscribe, get, () => EMPTY);
 }
+
+/**
+ * Compare mode: on Trips and Saved trips the checkboxes and the tray show only while it is on.
+ * Turning it off, or leaving the page, clears the picks, so nothing stays ticked out of sight.
+ */
+let modeOn = false;
+const modeListeners = new Set<() => void>();
+export const compareMode = {
+  set(on: boolean) {
+    if (modeOn === on) return;
+    modeOn = on;
+    if (!on) compare.clear();
+    modeListeners.forEach((l) => l());
+  },
+};
+function subscribeMode(l: () => void) {
+  modeListeners.add(l);
+  return () => modeListeners.delete(l);
+}
+export function useCompareMode(): boolean {
+  return useSyncExternalStore(subscribeMode, () => modeOn, () => false);
+}

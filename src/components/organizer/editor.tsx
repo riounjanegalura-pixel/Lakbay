@@ -1,5 +1,6 @@
 "use client";
 
+import { PhotoPicker } from "./photo-picker";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -244,6 +245,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
   const search = useSearchParams();
   const org = ctx.org;
   const [form, setForm] = useState<Form>(() => fromContent(base));
+  const [photos, setPhotos] = useState<string[]>(base.photos);
   const [saved, setSaved] = useState<PackageContent>(base);
   const [touched, setTouched] = useState<Partial<Record<Key, boolean>>>({});
   const [tried, setTried] = useState<"save" | "full" | null>(null);
@@ -257,7 +259,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
   const canSubmit = pkg.status === "draft" || pkg.status === "rejected";
   const verified = org.verification === "verified";
 
-  const content = toContent(form, base.photos);
+  const content = toContent(form, photos);
   const dirty = JSON.stringify(content) !== JSON.stringify(saved);
   const missing = missingForPublish(content);
   const done = CHECKLIST.filter((c) => !checklistMissing(missing, c.item)).length;
@@ -378,7 +380,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
   ) : null;
 
   const checklist = (
-    <Checklist missing={missing} done={done} />
+    <Checklist missing={missing} done={done} hasCover={photos.length > 0} />
   );
 
   return (
@@ -456,6 +458,10 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 >
                   {(ids) => <Input {...ids} type="date" max={form.startDate || undefined} value={form.balanceDueDate} onChange={(e) => set("balanceDueDate", e.target.value)} onBlur={blur("balanceDueDate")} />}
                 </Field>
+              </Section>
+
+              <Section title="Photos (optional)" note="The first photo is the cover on trip cards. Others open from the trip page.">
+                <PhotoPicker photos={photos} onChange={(p) => { setPhotos(p); setError(null); }} readOnly={readOnly} />
               </Section>
 
               <Section title="Day-by-day itinerary">
@@ -610,7 +616,7 @@ function Section({ title, note, children }: { title: string; note?: string; chil
   );
 }
 
-function Checklist({ missing, done }: { missing: string[]; done: number }) {
+function Checklist({ missing, done, hasCover }: { missing: string[]; done: number; hasCover: boolean }) {
   return (
     <>
       <p className="sr-only">
@@ -647,7 +653,7 @@ function Checklist({ missing, done }: { missing: string[]; done: number }) {
           );
         })}
       </ul>
-      <p className="mt-3 text-sm text-ink-3">Photos are optional.</p>
+      <p className="mt-3 text-sm text-ink-3">{hasCover ? "Photos are optional." : "No cover photo yet. Photos are optional, but trips with one get noticed."}</p>
     </>
   );
 }
