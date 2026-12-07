@@ -8,7 +8,7 @@ export const EMAILS = {
   admin: "admin@example.test",
 };
 
-/** Sign in at /login by email only (demo sign-in), replacing any current session. */
+/** Sign in at /login by email, then skip the demo code step, replacing any current session. */
 export async function signInAs(page: Page, email: string) {
   await page.goto("/login");
   const out = page.getByRole("button", { name: "Sign out" });
@@ -17,7 +17,9 @@ export async function signInAs(page: Page, email: string) {
   await expect(out.or(email_)).toBeVisible();
   if (await out.isVisible()) await out.click();
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  // Demo: the dashed box stands in for the email.
+  await page.getByRole("button", { name: "Skip the code" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
 }
 

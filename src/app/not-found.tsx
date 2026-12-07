@@ -1,27 +1,18 @@
-import { ButtonLink } from "@/components/ui/button";
+import type { Metadata } from "next";
+import { NotFoundActions } from "@/components/shell/not-found-actions";
 import { EmptyState } from "@/components/ui/surface";
 import { Wordmark } from "@/components/shell/wordmark";
+
+export const metadata: Metadata = { title: "Page not found" };
 
 export default function NotFound() {
   return (
     <main id="main" className="mx-auto max-w-xl px-4 py-10">
-      <Wordmark className="mb-8" />
-      <EmptyState
-        as="h1"
-        icon="compass"
-        title="This page isn't here"
-        action={
-          <>
-            <ButtonLink href="/trips" variant="primary">
-              Browse trips
-            </ButtonLink>
-            <ButtonLink href="/bookings" variant="secondary">
-              My bookings
-            </ButtonLink>
-          </>
-        }
-      >
-        <p>The link may be wrong, or the page is part of a later build phase.</p>
+      <div className="mb-8 sm:flex sm:justify-center">
+        <Wordmark />
+      </div>
+      <EmptyState as="h1" icon="compass" title="This page isn't here" action={<NotFoundActions />}>
+        <p>The link may be old or mistyped.</p>
       </EmptyState>
     </main>
   );

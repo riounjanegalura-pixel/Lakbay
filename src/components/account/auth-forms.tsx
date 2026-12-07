@@ -1,15 +1,15 @@
 "use client";
 
 /**
- * Sign in, sign up and forgot password. FRONT-END DEMO: no password is
- * checked and no email is sent; the screens say so. Real auth is Phase 7.
+ * Sign in, sign up and can't-sign-in. FRONT-END DEMO: there are no passwords. Each path ends in
+ * a 6-digit code step (code-step.tsx); no email is sent until Brevo is wired in (Phase 7).
  * Autofill per the Chrome sign-in / sign-up guides: one form each, stable
  * ids and names, type=email + autocomplete=username, spellcheck off on
  * identifiers, a single full-name field, enterkeyhint on the last field.
  */
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { RuleError, currentUser, repo, useDb, type User } from "@/lib/db/repo";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
@@ -18,29 +18,20 @@ import { Icon } from "@/components/ui/icon";
 import { Chip } from "@/components/ui/chip";
 import { Loading, Notice, Skeleton } from "@/components/ui/surface";
 import { ROLE_LABEL } from "@/components/shell/nav";
+import { AuthCard } from "./auth-card";
+import { CodeStep } from "./code-step";
 import { HOME_FOR, safeNext, signupHref, loginHref } from "./session";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NO_ACCOUNT = "No account uses that email. Check the address or sign up.";
+const hasAccount = (users: { email: string }[], email: string) =>
+  users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase());
 const DEMO_IDS = ["u_ana", "u_ben", "u_cara", "u_org1", "u_org2", "u_org3", "u_admin"];
 
 function emailError(v: string): string | null {
   if (!v.trim()) return "Enter your email address.";
   if (!EMAIL.test(v.trim())) return "Enter an email address like name@example.com.";
   return null;
-}
-
-/** The auth card: a ticket stub carrying the page title, then the form. */
-export function AuthCard({ title, lead, children }: { title: string; lead?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="ticket">
-      <div className="ticket-stub px-5 pb-5 pt-5 sm:px-6">
-        <h1 className="font-display text-3xl font-extrabold leading-none tracking-[-0.03em]">{title}</h1>
-        {lead ? <p className="mt-2 text-[0.9375rem] text-harbor-ink">{lead}</p> : null}
-      </div>
-      <div className="perforation" aria-hidden="true" />
-      <div className="px-5 pb-6 pt-5 sm:px-6">{children}</div>
-    </div>
-  );
 }
 
 function AuthSkeleton() {
@@ -96,17 +87,12 @@ export function LoginForm() {
   const [tried, setTried] = useState(false);
   const [ruleError, setRuleError] = useState<string | null>(null);
   const [going, setGoing] = useState(false);
+  const [step, setStep] = useState<"email" | "code">("email");
   const ref = useRef<HTMLInputElement>(null);
 
   if (!db) return <AuthSkeleton />;
   const user = currentUser(db);
-  if (going)
-    return (
-      <p role="status" className="text-ink-2">
-        Signing in…
-      </p>
-    );
-  if (user) return <SignedIn user={user} next={next} />;
+  if (user && !going) return <SignedIn user={user} next={next} />;
 
   const fieldError = (touched || tried) && emailError(email);
   const shown = ruleError ?? (fieldError || null);
@@ -118,8 +104,10 @@ export function LoginForm() {
       const role = db.users.find((u) => u.id === id)?.role ?? "traveler";
       router.replace(next ?? HOME_FOR[role]);
     } catch (err) {
+      setGoing(false);
+      setStep("email");
       setRuleError(err instanceof RuleError ? err.message : "Something went wrong. Try again.");
-      ref.current?.focus();
+      requestAnimationFrame(() => ref.current?.focus());
     }
   };
 
@@ -128,19 +116,22 @@ export function LoginForm() {
     setTried(true);
     setRuleError(null);
     if (emailError(email)) return ref.current?.focus();
-    go(email);
+    if (!hasAccount(db.users, email)) {
+      setRuleError(NO_ACCOUNT);
+      return ref.current?.focus();
+    }
+    setStep("code");
   };
+
+  if (step === "code") return <CodeStep email={email.trim()} busy={going} onVerified={() => go(email)} onBack={() => setStep("email")} />;
 
   const demo = DEMO_IDS.map((id) => db.users.find((u) => u.id === id)).filter((u): u is User => Boolean(u));
 
   return (
     <div className="space-y-6">
       <AuthCard title="Sign in" lead="See your bookings, payments and messages.">
-        <Notice tone="info" icon="info" title="Demo: no password is checked">
-          Accounts here are a front-end demo. Enter the email of an account to use it.
-        </Notice>
-        <form id="sign-in" name="sign-in" noValidate onSubmit={submit} className="mt-5 space-y-4">
-          <Field label="Email" error={shown || undefined} id="email">
+        <form id="sign-in" name="sign-in" noValidate onSubmit={submit} className="space-y-4">
+          <Field label="Email" error={shown || undefined} id="email" hint="We'll email you a 6-digit code.">
             {(ids) => (
               <Input
                 {...ids}
@@ -164,8 +155,8 @@ export function LoginForm() {
               />
             )}
           </Field>
-          <Button type="submit" variant="primary" block>
-            Sign in
+          <Button type="submit" variant="primary" block loading={going}>
+            Continue
           </Button>
         </form>
         <p className="mt-5 flex flex-wrap justify-between gap-x-4 gap-y-1 text-[0.9375rem]">
@@ -230,17 +221,12 @@ export function SignupForm() {
   const [tried, setTried] = useState(false);
   const [ruleError, setRuleError] = useState<{ key: Key | null; text: string } | null>(null);
   const [going, setGoing] = useState(false);
+  const [step, setStep] = useState<"form" | "code">("form");
   const refs = useRef<Partial<Record<Key, HTMLInputElement | null>>>({});
 
   if (!db) return <AuthSkeleton />;
   const user = currentUser(db);
-  if (going)
-    return (
-      <p role="status" className="text-ink-2">
-        Creating your account…
-      </p>
-    );
-  if (user) return <SignedIn user={user} next={next} />;
+  if (user && !going) return <SignedIn user={user} next={next} />;
 
   const keys: Key[] = role === "organizer" ? ["name", "email", "phone", "brand"] : ["name", "email", "phone"];
   const err = (k: Key) => {
@@ -255,23 +241,36 @@ export function SignupForm() {
     if (vals[k].length > 0) setTouched((t) => ({ ...t, [k]: true }));
   };
 
+  const fail = (text: string) => {
+    const key: Key | null = /email/i.test(text) ? "email" : /brand/i.test(text) ? "brand" : /name/i.test(text) ? "name" : null;
+    setGoing(false);
+    setStep("form");
+    setRuleError({ key, text });
+    if (key) requestAnimationFrame(() => refs.current[key]?.focus());
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
     setRuleError(null);
     const bad = keys.find((k) => check(k, vals[k]));
     if (bad) return refs.current[bad]?.focus();
+    if (hasAccount(db.users, vals.email)) return fail("An account with that email already exists. Sign in instead.");
+    setStep("code");
+  };
+
+  /** After the code step: the account is created only now. */
+  const create = () => {
     try {
       repo.signUp({ name: vals.name, email: vals.email, phone: vals.phone, role, brand: role === "organizer" ? vals.brand : undefined });
       setGoing(true);
       router.replace(role === "organizer" ? "/organizer/settings" : (next ?? "/trips"));
     } catch (e2) {
-      const text = e2 instanceof RuleError ? e2.message : "Something went wrong. Try again.";
-      const key: Key | null = /email/i.test(text) ? "email" : /brand/i.test(text) ? "brand" : /name/i.test(text) ? "name" : null;
-      setRuleError({ key, text });
-      if (key) refs.current[key]?.focus();
+      fail(e2 instanceof RuleError ? e2.message : "Something went wrong. Try again.");
     }
   };
+
+  if (step === "code") return <CodeStep email={vals.email.trim()} busy={going} onVerified={create} onBack={() => setStep("form")} />;
 
   const input = (k: Key, extra: Parameters<typeof Input>[0]) =>
     function renderInput(ids: object) {
@@ -295,10 +294,7 @@ export function SignupForm() {
 
   return (
     <AuthCard title="Create an account" lead="Free. It takes a minute.">
-      <Notice tone="info" icon="info" title="Demo: no password, no email sent">
-        Accounts here are a front-end demo kept in this browser. You sign in with your email.
-      </Notice>
-      <form id="sign-up" name="sign-up" noValidate onSubmit={submit} className="mt-5 space-y-5">
+      <form id="sign-up" name="sign-up" noValidate onSubmit={submit} className="space-y-5">
         <fieldset>
           <legend className="field-label">I want to</legend>
           <div className="grid gap-2">
@@ -309,7 +305,7 @@ export function SignupForm() {
         <Field label="Full name" error={err("name") ?? undefined} id="su-name">
           {input("name", { autoComplete: "name", autoCapitalize: "words", maxLength: 80 })}
         </Field>
-        <Field label="Email" error={err("email") ?? undefined} id="su-email" hint="You sign in with this.">
+        <Field label="Email" error={err("email") ?? undefined} id="su-email" hint="You sign in with this. We'll email you a code to confirm it.">
           {input("email", { type: "email", autoComplete: "username", spellCheck: false, autoCapitalize: "none", autoCorrect: "off" })}
         </Field>
         <Field label="Mobile number" error={err("phone") ?? undefined} id="su-phone" hint="For the organizer to reach you about a trip.">
@@ -379,44 +375,47 @@ function RoleOption({
 /* ── Forgot ────────────────────────────────────────────────────────────── */
 
 export function ForgotForm() {
+  const db = useDb();
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [tried, setTried] = useState(false);
-  const [done, setDone] = useState(false);
+  const [ruleError, setRuleError] = useState<string | null>(null);
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [going, setGoing] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
-  const resultRef = useRef<HTMLHeadingElement>(null);
-  const error = tried ? emailError(email) : null;
+
+  if (!db) return <AuthSkeleton />;
+  const error = ruleError ?? (tried ? emailError(email) : null);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
+    setRuleError(null);
     if (emailError(email)) return ref.current?.focus();
-    setDone(true);
-    requestAnimationFrame(() => resultRef.current?.focus());
+    if (!hasAccount(db.users, email)) {
+      setRuleError(NO_ACCOUNT);
+      return ref.current?.focus();
+    }
+    setStep("code");
   };
 
-  if (done)
-    return (
-      <AuthCard title="No email sent" lead="This is a demo, so there is no password to reset.">
-        <h2 ref={resultRef} tabIndex={-1} className="text-lg font-semibold focus:outline-none">
-          Demo: no email is sent. Sign in with your email instead.
-        </h2>
-        <p className="mt-2 text-ink-2">
-          There are no passwords in this demo. Enter <span className="font-mono text-sm tabular [overflow-wrap:anywhere]">{email.trim()}</span> on the sign-in page to
-          use that account.
-        </p>
-        <div className="mt-5 flex flex-col gap-2">
-          <ButtonLink href={`/login?email=${encodeURIComponent(email.trim())}`} variant="primary" block>
-            Go to sign in
-          </ButtonLink>
-          <Button variant="quiet" block onClick={() => setDone(false)}>
-            Use a different email
-          </Button>
-        </div>
-      </AuthCard>
-    );
+  /** The code proves the email, so this signs in. */
+  const verified = () => {
+    try {
+      const id = repo.signIn({ email });
+      setGoing(true);
+      router.replace(HOME_FOR[db.users.find((u) => u.id === id)?.role ?? "traveler"]);
+    } catch (err) {
+      setGoing(false);
+      setStep("email");
+      setRuleError(err instanceof RuleError ? err.message : "Something went wrong. Try again.");
+    }
+  };
+
+  if (step === "code") return <CodeStep email={email.trim()} busy={going} onVerified={verified} onBack={() => setStep("email")} />;
 
   return (
-    <AuthCard title="Can't sign in?" lead="Enter the email you signed up with.">
+    <AuthCard title="Can't sign in?" lead="Enter the email you signed up with. We'll send you a new code.">
       <form id="forgot" name="forgot" noValidate onSubmit={submit} className="space-y-4">
         <Field label="Email" error={error ?? undefined} id="forgot-email">
           {(ids) => (
@@ -432,12 +431,15 @@ export function ForgotForm() {
               enterKeyHint="go"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setRuleError(null);
+              }}
             />
           )}
         </Field>
         <Button type="submit" variant="primary" block>
-          Continue
+          Send code
         </Button>
       </form>
       <p className="mt-4 text-[0.9375rem]">

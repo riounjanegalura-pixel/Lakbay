@@ -27,7 +27,7 @@ import { RatingInput, RatingText, ReviewQuote } from "@/components/ui/rating";
 import { Composer, MessageList, type ChatMessage } from "@/components/messages/chat";
 import { BellButton, NotificationList } from "@/components/notifications/notifications";
 import { SignInGate } from "@/components/account/session";
-import { AuthCard } from "@/components/account/auth-forms";
+import { AuthCard } from "@/components/account/auth-card";
 import { ChangeRow, priceKeepLine } from "@/components/admin/listings";
 
 const TOKENS: { group: string; items: { name: string; value: string; use: string; dark?: boolean }[] }[] = [
