@@ -10,8 +10,9 @@ import { Chip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Loading, Money, Skeleton } from "@/components/ui/surface";
 import { RatingLine, hasDownPayment, splitDestination } from "@/components/trips/trip-meta";
-import { MAX_COMPARE, compare } from "./compare-store";
+import { MAX_COMPARE, compare, compareMode } from "./compare-store";
 import { compareHref } from "./compare-picker";
+import { coverOf } from "@/lib/photos";
 
 type Best = "low" | "high";
 
@@ -22,6 +23,8 @@ interface Attr {
   num?: (t: TripView) => number | null;
   best?: Best;
   bestLabel?: string;
+  /** Long rows, folded behind "Show details". */
+  detail?: boolean;
   /** Text identity, for "Same for all". */
   same?: (t: TripView) => string;
   render: (t: TripView) => ReactNode;
@@ -45,17 +48,11 @@ function groups(): { title: string; attrs: Attr[] }[] {
         {
           key: "perday",
           label: "Price per day",
-          num: (t) => t.pricePerDay,
-          best: "low",
-          bestLabel: "Lowest",
           render: (t) => <Money amount={t.pricePerDay} />,
         },
         {
           key: "down",
           label: "Down payment",
-          num: (t) => (hasDownPayment(t.c) ? t.c.downPaymentPerSeat : null),
-          best: "low",
-          bestLabel: "Lowest",
           render: (t) =>
             hasDownPayment(t.c) ? (
               <span>
@@ -88,14 +85,11 @@ function groups(): { title: string; attrs: Attr[] }[] {
         {
           key: "dates",
           label: "Dates",
-          render: (t) => <span className="font-mono text-[0.9375rem] tabular">{formatDateRange(t.c.startDate, t.c.endDate)}</span>,
+          render: (t) => <span className="font-mono text-[0.9375rem] tabular [overflow-wrap:normal] max-[26rem]:text-sm">{formatDateRange(t.c.startDate, t.c.endDate)}</span>,
         },
         {
           key: "duration",
           label: "Duration",
-          num: (t) => t.days,
-          best: "high",
-          bestLabel: "Longest",
           render: (t) => (
             <span>
               {t.days} {t.days === 1 ? "day" : "days"}, {nights(t.days)} {nights(t.days) === 1 ? "night" : "nights"}
@@ -105,9 +99,6 @@ function groups(): { title: string; attrs: Attr[] }[] {
         {
           key: "slots",
           label: "Slots left",
-          num: (t) => t.slotsLeft,
-          best: "high",
-          bestLabel: "Most",
           render: (t) =>
             t.isFull ? (
               <Chip tone="neutral" icon="ban">
@@ -138,6 +129,7 @@ function groups(): { title: string; attrs: Attr[] }[] {
       attrs: [
         {
           key: "itinerary",
+          detail: true,
           label: "Itinerary",
           render: (t) => (
             <ol className="space-y-1.5 text-[0.9375rem] leading-snug">
@@ -152,8 +144,8 @@ function groups(): { title: string; attrs: Attr[] }[] {
         },
         {
           key: "incl",
+          detail: true,
           label: "Included",
-          num: (t) => t.c.inclusions.length,
           same: (t) => t.c.inclusions.join("|"),
           render: (t) => (
             <ul className="space-y-1 text-[0.9375rem] leading-snug">
@@ -168,6 +160,7 @@ function groups(): { title: string; attrs: Attr[] }[] {
         },
         {
           key: "excl",
+          detail: true,
           label: "Not included",
           same: (t) => t.c.exclusions.join("|"),
           render: (t) =>
@@ -206,6 +199,7 @@ function groups(): { title: string; attrs: Attr[] }[] {
         },
         {
           key: "refund",
+          detail: true,
           label: "Refund policy",
           same: (t) => t.c.refundPolicy,
           render: (t) => <p className="text-sm leading-relaxed text-ink-2">{t.c.refundPolicy}</p>,
@@ -234,6 +228,7 @@ export function CompareView() {
   const router = useRouter();
   const params = useSearchParams();
   const [hide, setHide] = useState(2);
+  const [showAll, setShowAll] = useState(false);
 
   const raw = (params.get("ids") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const ids = [...new Set(raw)];
@@ -292,6 +287,11 @@ export function CompareView() {
     setHide(2);
     router.replace(compareHref(next), { scroll: false });
   };
+  const addThird = () => {
+    compareMode.set(true);
+    compare.replace(trips.map((t) => t.pkg.id));
+    router.push("/trips");
+  };
   const places = trips.map((t) => splitDestination(t.c.destination).place);
   const all = groups();
 
@@ -307,22 +307,21 @@ export function CompareView() {
 
       <div className="cmp-wrap" data-n={n} data-hide={hidden >= 0 ? hidden : undefined}>
         {n === 3 ? (
-          <fieldset className="cmp-pair mb-3 min-w-0 rounded-lg border border-line bg-card p-3">
-            <legend className="float-left mb-2 w-full text-sm font-semibold">Side by side on this screen</legend>
-            <div className="clear-both grid gap-1.5">
+          <div className="cmp-pair mb-3">
+            <label htmlFor="cmp-pair" className="mb-1 block text-sm font-semibold">
+              Side by side on this screen
+            </label>
+            <select id="cmp-pair" className="control w-full" value={hide} onChange={(e) => setHide(Number(e.target.value))}>
               {[2, 1, 0].map((h) => {
                 const pair = [0, 1, 2].filter((i) => i !== h);
                 return (
-                  <label key={h} className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-md border border-line-2 px-3 py-1.5 has-[:checked]:border-harbor has-[:checked]:bg-harbor-wash">
-                    <input type="radio" name="cmp-pair" className="size-4 flex-none" checked={hide === h} onChange={() => setHide(h)} />
-                    <span className="min-w-0 font-medium">
-                      {places[pair[0]]} <span className="text-ink-3">vs</span> {places[pair[1]]}
-                    </span>
-                  </label>
+                  <option key={h} value={h}>
+                    {places[pair[0]]} vs {places[pair[1]]}
+                  </option>
                 );
               })}
-            </div>
-          </fieldset>
+            </select>
+          </div>
         ) : null}
 
         <table className="cmp" role="table" style={{ ["--cmp-n" as string]: n }} aria-describedby="cmp-note">
@@ -334,19 +333,22 @@ export function CompareView() {
               <td className="cmp-corner" role="cell" />
               {trips.map((t, i) => (
                 <th key={t.pkg.id} scope="col" role="columnheader" data-col={i}>
-                  <TripHead trip={t} canRemove={n > 2} onRemove={() => remove(t.pkg.id)} />
+                  <TripHead trip={t} onRemove={() => remove(t.pkg.id)} />
                 </th>
               ))}
             </tr>
           </thead>
-          {all.map((g) => (
+          {all.map((g) => {
+            const attrs = g.attrs.filter((a) => showAll || !a.detail);
+            if (!attrs.length) return null;
+            return (
             <tbody key={g.title} role="rowgroup">
               <tr className="cmp-group" role="row">
                 <th colSpan={n + 1} scope="colgroup" role="columnheader">
                   {g.title}
                 </th>
               </tr>
-              {g.attrs.map((a) => {
+              {attrs.map((a) => {
                 const best = bestOf(a, trips);
                 const same = sameForAll(a, trips);
                 return (
@@ -371,7 +373,19 @@ export function CompareView() {
                 );
               })}
             </tbody>
-          ))}
+            );
+          })}
+          <tbody role="rowgroup">
+            <tr role="row">
+              <td colSpan={n + 1} role="cell" className="cmp-toggle">
+                <button type="button" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)} className="btn btn-secondary btn-sm gap-1.5">
+                  <Icon name="chevron-down" size={16} className={showAll ? "rotate-180" : undefined} />
+                  {showAll ? "Hide details" : "Show details"}
+                </button>
+                {!showAll ? <span className="mt-1.5 block text-sm text-ink-3">Itinerary, inclusions and refund policy.</span> : null}
+              </td>
+            </tr>
+          </tbody>
           <tfoot role="rowgroup">
             <tr role="row">
               <td className="cmp-corner" role="cell" />
@@ -407,9 +421,9 @@ export function CompareView() {
         {n < MAX_COMPARE ? (
           <>
             {" "}
-            <Link href="/trips" className="font-semibold text-harbor underline-offset-4 hover:underline">
+            <button type="button" onClick={addThird} className="font-semibold text-harbor underline-offset-4 hover:underline">
               Add a third trip
-            </Link>
+            </button>
           </>
         ) : null}
       </p>
@@ -417,25 +431,28 @@ export function CompareView() {
   );
 }
 
-function TripHead({ trip, canRemove, onRemove }: { trip: TripView; canRemove: boolean; onRemove: () => void }) {
+function TripHead({ trip, onRemove }: { trip: TripView; onRemove: () => void }) {
   const { place } = splitDestination(trip.c.destination);
+  const cover = coverOf(trip.c.photos);
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
+      {cover ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={cover} alt="" width={300} height={200} loading="lazy" decoding="async" className="mb-1.5 h-24 w-full rounded-md object-cover" />
+      ) : null}
       <Link href={`/trips/${trip.pkg.id}`} className="inline-flex min-h-11 items-center font-display text-lg font-bold leading-tight tracking-[-0.02em] no-underline [overflow-wrap:anywhere] hover:underline pointer-fine:min-h-0 sm:text-xl" title={trip.c.name}>
         {place}
       </Link>
       <span className="font-mono text-xs font-normal text-ink-3 tabular">{formatDate(trip.c.startDate, { month: "short", day: "numeric" })}</span>
       <span className="line-clamp-2 text-xs font-normal text-ink-2 max-sm:hidden">{trip.c.name}</span>
-      {canRemove ? (
-        <button
-          type="button"
-          onClick={onRemove}
-          className="-ml-1 mt-0.5 inline-flex min-h-[max(var(--target-size),1.75rem)] w-fit items-center gap-1 rounded-sm px-1 text-xs font-semibold text-ink-3 hover:text-danger"
-        >
-          <Icon name="x" size={14} />
-          Remove<span className="sr-only"> {place}</span>
-        </button>
-      ) : null}
+      <button
+        type="button"
+        onClick={onRemove}
+        className="-ml-1 mt-0.5 inline-flex min-h-[max(var(--target-size),1.75rem)] w-fit items-center gap-1 rounded-sm px-1 text-xs font-semibold text-ink-3 hover:text-danger"
+      >
+        <Icon name="x" size={14} />
+        Remove<span className="sr-only"> {place}</span>
+      </button>
     </div>
   );
 }

@@ -34,6 +34,7 @@ function BackLink() {
 export function TripDetail({ id }: { id: string }) {
   const db = useDb();
   const [seats, setSeats] = useState(1);
+  const [touched, setTouched] = useState(false);
 
   if (!db) return <TripDetailSkeleton />;
 
@@ -75,7 +76,7 @@ export function TripDetail({ id }: { id: string }) {
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-x-10 [grid-template-areas:'head'_'price'_'body'] lg:[grid-template-areas:'head_price'_'body_price']">
       <div className="[grid-area:head]">
         <BackLink />
-        <TicketHeader trip={trip} />
+        <TripHeader trip={trip} canSave={!cancelled && !departed} />
         {moved && !cancelled && !departed ? (
           <Notice tone="warn" icon="calendar" title={`${trip.organizer.brand} rescheduled this trip`} className="mt-4">
             <p>Reason: {moved.reason}</p>
@@ -83,11 +84,6 @@ export function TripDetail({ id }: { id: string }) {
               It was {formatDateRange(moved.oldStart, moved.oldEnd)}, now {formatDateRange(moved.newStart, moved.newEnd)}.
             </p>
           </Notice>
-        ) : null}
-        {!cancelled && !departed ? (
-          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <SaveToggle id={trip.pkg.id} name={splitDestination(trip.c.destination).place} />
-          </div>
         ) : null}
         {cancelled ? (
           <Notice tone="danger" icon="ban" title="The organizer cancelled this departure" className="mt-4">
@@ -101,8 +97,14 @@ export function TripDetail({ id }: { id: string }) {
         ) : null}
       </div>
 
-      <aside aria-label="Price and request" className="mt-6 [grid-area:price] lg:sticky lg:top-6 lg:mt-0">
-        <PriceCard trip={trip} seats={n} maxSeats={maxSeats} onSeats={setSeats} canRequest={canRequest} />
+      <aside aria-label="Price and request" className="mt-6 space-y-4 [grid-area:price] lg:sticky lg:top-6 lg:mt-0">
+        <div id="booking" className="scroll-mt-4">
+          <PriceCard trip={trip} seats={n} maxSeats={maxSeats} onSeats={(k) => { setTouched(true); setSeats(k); }} canRequest={canRequest} />
+        </div>
+        <div className="hidden space-y-4 lg:block">
+          <RefundSummary trip={trip} />
+          <OrganizerCard trip={trip} />
+        </div>
       </aside>
 
       <div className="[grid-area:body]">
@@ -127,9 +129,15 @@ export function TripDetail({ id }: { id: string }) {
             )}
           </div>
           {canRequest ? (
-            <ButtonLink href={`/trips/${trip.pkg.id}/book?seats=${n}`} variant="primary">
-              Request to join
-            </ButtonLink>
+            touched ? (
+              <ButtonLink href={`/trips/${trip.pkg.id}/book?seats=${n}`} variant="primary">
+                Request to join
+              </ButtonLink>
+            ) : (
+              <ButtonLink href="#booking" variant="primary" onClick={() => setTouched(true)}>
+                Choose joiners
+              </ButtonLink>
+            )
           ) : (
             <ButtonLink href="/trips" variant="secondary">
               Find another trip
@@ -141,66 +149,115 @@ export function TripDetail({ id }: { id: string }) {
   );
 }
 
-function TicketHeader({ trip }: { trip: TripView }) {
+function TripHeader({ trip, canSave }: { trip: TripView; canSave: boolean }) {
   const { c } = trip;
   const { place, region } = splitDestination(c.destination);
+  const nights = Math.max(0, trip.days - 1);
   return (
-    <div className="ticket" data-full={trip.isFull}>
-      <div className="ticket-stub flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-5 pb-6 pt-5 sm:px-6">
-        <div className="min-w-0">
-          <p className="font-display text-4xl font-extrabold leading-[0.95] tracking-[-0.03em] [overflow-wrap:anywhere] sm:text-5xl">
-            {place}
-          </p>
-          {region ? <p className="mt-1.5 font-medium">{region}</p> : null}
-        </div>
-        <p className="font-mono text-sm leading-snug tabular">
-          <span className="block text-lg font-semibold uppercase">{formatDateRange(c.startDate, c.endDate)}</span>
-          <span className="block">
-            {trip.days} {trip.days === 1 ? "day" : "days"}, {Math.max(0, trip.days - 1)} {trip.days - 1 === 1 ? "night" : "nights"}
-          </span>
-        </p>
+    <div data-full={trip.isFull}>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <h1 className="min-w-0 flex-1 basis-64 text-2xl font-bold leading-tight sm:text-3xl">{c.name}</h1>
+        {canSave ? <SaveToggle id={trip.pkg.id} name={place} /> : null}
       </div>
-      <div className="perforation" aria-hidden="true" />
-      <div className="px-5 pb-5 pt-5 sm:px-6">
-        <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{c.name}</h1>
-        <TripGallery photos={c.photos} name={c.name} />
-        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-2">
-          <span>
-            by{" "}
-            <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-semibold text-ink">
+      <p className="mt-1.5 text-ink-2">
+        {place}
+        {region ? `, ${region}` : ""}
+        <span aria-hidden="true" className="mx-2 text-line-3">
+          ·
+        </span>
+        <span className="whitespace-nowrap font-mono text-sm tabular">{formatDateRange(c.startDate, c.endDate)}</span>
+        <span aria-hidden="true" className="mx-2 text-line-3">
+          ·
+        </span>
+        {trip.days} {trip.days === 1 ? "day" : "days"}, {nights} {nights === 1 ? "night" : "nights"}
+      </p>
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-2">
+        <span>
+          by{" "}
+          <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-semibold text-ink">
+            {trip.organizer.brand}
+          </Link>
+        </span>
+        <span aria-hidden="true" className="text-line-3">
+          ·
+        </span>
+        <RatingLine rating={trip.rating} reviewCount={trip.reviewCount} />
+      </p>
+      <TripGallery photos={c.photos} name={c.name} />
+      <dl className="mt-5 grid gap-x-6 gap-y-4 rounded-lg border border-line bg-card p-4 sm:grid-cols-2">
+        <Fact icon="pin" term="Meeting point">
+          {c.meetingPoint}
+          {c.callTime ? <span className="block text-sm text-ink-2">Call time {formatTime(c.callTime)}, day 1</span> : null}
+        </Fact>
+        <Fact icon="users" term="Group size">
+          {c.totalSlots} joiners ·{" "}
+          {trip.isFull ? <span className="font-semibold">Full</span> : <span className="font-semibold">{trip.slotsLeft} slots left</span>}
+        </Fact>
+        <Fact icon="wallet" term="Payment">
+          {hasDownPayment(c) ? (
+            <>
+              In full, or <Money amount={c.downPaymentPerSeat} /> down and the balance by{" "}
+              <span className="font-mono tabular">{formatDate(balanceDueFor(c), { month: "short", day: "numeric" })}</span>
+            </>
+          ) : (
+            "In full once approved"
+          )}
+        </Fact>
+        <Fact icon="shield" term="Refund">
+          {c.refundable === false ? "Non-refundable once paid" : `Refundable ${formatRefundWindow(c.refundDaysBefore)}`}
+        </Fact>
+      </dl>
+    </div>
+  );
+}
+
+function RefundSummary({ trip }: { trip: TripView }) {
+  const { c } = trip;
+  return (
+    <Card as="div" className="space-y-1">
+      <p className="text-sm text-ink-3">Refund policy</p>
+      <p className="font-semibold">
+        {c.refundable === false ? "Non-refundable once paid" : `Refundable ${formatRefundWindow(c.refundDaysBefore)}`}
+      </p>
+      <p className="text-sm text-ink-2">If the organizer cancels, you get a full refund.</p>
+    </Card>
+  );
+}
+
+function OrganizerCard({ trip }: { trip: TripView }) {
+  return (
+    <Card as="div" className="flex flex-col gap-3">
+      <div className="flex items-start gap-3">
+        <span className="grid size-12 flex-none place-items-center rounded-md bg-harbor text-card font-display text-lg font-bold">
+          {trip.organizer.brand
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((w) => w[0])
+            .join("")}
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm text-ink-3">Organized by</p>
+          <p className="text-lg font-semibold">
+            <Link href={`/organizers/${trip.pkg.organizerId}`} className="text-ink">
               {trip.organizer.brand}
             </Link>
-          </span>
-          <span aria-hidden="true" className="text-line-3">
-            ·
-          </span>
-          <RatingLine rating={trip.rating} reviewCount={trip.reviewCount} />
-        </p>
-        <dl className="mt-5 grid gap-x-6 gap-y-4 border-t border-line pt-4 sm:grid-cols-2">
-          <Fact icon="pin" term="Meeting point">
-            {c.meetingPoint}
-            {c.callTime ? <span className="block text-sm text-ink-2">Call time {formatTime(c.callTime)}, day 1</span> : null}
-          </Fact>
-          <Fact icon="users" term="Group size">
-            {c.totalSlots} joiners ·{" "}
-            {trip.isFull ? <span className="font-semibold">Full</span> : <span className="font-semibold">{trip.slotsLeft} slots left</span>}
-          </Fact>
-          <Fact icon="wallet" term="Payment">
-            {hasDownPayment(c) ? (
-              <>
-                In full, or <Money amount={c.downPaymentPerSeat} /> down and the balance by{" "}
-                <span className="font-mono tabular">{formatDate(balanceDueFor(c), { month: "short", day: "numeric" })}</span>
-              </>
-            ) : (
-              "In full once approved"
-            )}
-          </Fact>
-          <Fact icon="ticket" term="Joiners per request">
-            Up to {MAX_SEATS}, named on the request
-          </Fact>
-        </dl>
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            {trip.organizer.verification === "verified" ? (
+              <Chip tone="ok" icon="shield">
+                Verified organizer
+              </Chip>
+            ) : null}
+            <RatingLine rating={trip.rating} reviewCount={trip.reviewCount} />
+          </p>
+        </div>
       </div>
-    </div>
+      {trip.organizer.bio ? <p className="max-w-[60ch] text-ink-2">{trip.organizer.bio}</p> : null}
+      <Link href={`/organizers/${trip.pkg.organizerId}`} className="inline-flex min-h-11 items-center gap-1 font-semibold text-harbor">
+        Reviews and other trips
+        <Icon name="chevron-right" size={16} />
+      </Link>
+    </Card>
   );
 }
 
@@ -243,7 +300,7 @@ function PriceCard({
             <Money amount={trip.pricePerDay} /> a day
           </span>
         </p>
-        <SlotsChip trip={trip} className="whitespace-nowrap" />
+        <SlotsChip trip={trip} className="whitespace-nowrap max-lg:hidden" />
       </div>
       {c.childPricePerSeat !== undefined || c.infantPricePerSeat !== undefined ? (
         <p className="text-sm text-ink-2">
@@ -278,7 +335,7 @@ function PriceCard({
             ) : null}
           </dl>
           <p className="text-sm text-ink-3">
-            {dp ? "Pay in full or with a down payment. " : ""}You pay nothing yet. The organizer answers within 24 hours
+            {dp ? "Pay in full or with a down payment. " : ""}Up to {MAX_SEATS} joiners per request, named on it. You pay nothing yet. The organizer answers within 24 hours
             and your slots are held meanwhile.
           </p>
           <ButtonLink href={`/trips/${trip.pkg.id}/book?seats=${seats}`} variant="primary" block className="hidden lg:inline-flex">
@@ -397,16 +454,18 @@ function TripBody({ trip }: { trip: TripView }) {
           <h2 id="budget" className="text-xl font-bold">
             Budget per joiner
           </h2>
-          <dl className="mt-3 max-w-md space-y-2">
+          <dl className="mt-3 space-y-2">
             <Row term="Package price">
               <Money amount={c.pricePerSeat} />
             </Row>
             <Row term="Extra expenses (organizer's estimate)">
               <Money amount={c.extraCostPerSeat} />
             </Row>
-            <Row term="Estimated total" strong>
-              <Money amount={c.pricePerSeat + c.extraCostPerSeat} />
-            </Row>
+            <div className="border-t border-line pt-2">
+              <Row term="Estimated total" strong>
+                <Money amount={c.pricePerSeat + c.extraCostPerSeat} />
+              </Row>
+            </div>
           </dl>
           <p className="mt-2 text-sm text-ink-3">Only the package price is paid to book. The rest is what you may spend yourself.</p>
         </section>
@@ -422,42 +481,11 @@ function TripBody({ trip }: { trip: TripView }) {
         <p className="mt-1 max-w-[65ch] text-ink-2">{c.refundPolicy}</p>
       </section>
 
-      <section aria-labelledby="organizer">
+      <section aria-labelledby="organizer" className="lg:hidden">
         <h2 id="organizer" className="sr-only">
           Organizer
         </h2>
-        <Card as="div" className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-5">
-          <span className="grid size-12 flex-none place-items-center rounded-md bg-harbor text-card font-display text-lg font-bold">
-            {trip.organizer.brand
-              .split(/\s+/)
-              .slice(0, 2)
-              .map((w) => w[0])
-              .join("")}
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm text-ink-3">Organized by</p>
-            <p className="text-lg font-semibold">
-              <Link href={`/organizers/${trip.pkg.organizerId}`} className="text-ink">
-                {trip.organizer.brand}
-              </Link>
-            </p>
-            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              {trip.organizer.verification === "verified" ? (
-                <Chip tone="ok" icon="shield">
-                  Verified organizer
-                </Chip>
-              ) : null}
-              <RatingLine rating={trip.rating} reviewCount={trip.reviewCount} />
-            </p>
-            {trip.organizer.bio ? <p className="mt-2 max-w-[60ch] text-ink-2">{trip.organizer.bio}</p> : null}
-            <p className="mt-2">
-              <Link href={`/organizers/${trip.pkg.organizerId}`} className="inline-flex min-h-11 items-center gap-1 font-semibold text-harbor">
-                Reviews and other trips
-                <Icon name="chevron-right" size={16} />
-              </Link>
-            </p>
-          </div>
-        </Card>
+        <OrganizerCard trip={trip} />
       </section>
 
       {trip.pkg.status === "published" ? <AskQuestion trip={trip} /> : null}

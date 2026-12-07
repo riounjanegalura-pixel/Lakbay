@@ -33,7 +33,12 @@ export function dateIn(days: number): string {
 export async function requestSeat(page: Page, tripName: RegExp, who = "Ben Lim") {
   await page.goto("/trips");
   await page.getByRole("link", { name: tripName }).first().click();
-  await page.getByRole("link", { name: /request to join/i }).first().click();
+  // On a phone the bar first says "Choose joiners", then turns into "Request to join".
+  const choose = page.getByRole("link", { name: /choose joiners/i });
+  const request = page.getByRole("link", { name: /request to join/i }).first();
+  await choose.or(request).first().waitFor();
+  if (await choose.isVisible()) await choose.click();
+  await request.click();
   await page.getByLabel("Joiner 1: your full name").fill(who);
   // A date picker with separate month, day and year parts; typing moves along on its own.
   await page.getByRole("group", { name: "Joiner 1: birth date" }).getByRole("spinbutton", { name: "Month" }).click();

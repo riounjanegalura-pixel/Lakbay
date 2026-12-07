@@ -826,9 +826,6 @@ html:has(.submit-bar) {
     vertical-align: top;
   }
   .cmp thead :is(th, td) {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 2;
     background: var(--color-paper);
     border-block-end: 2px solid var(--color-ink);
     padding: 0.75rem 0.75rem 0.625rem;
@@ -861,6 +858,10 @@ html:has(.submit-bar) {
   .cmp-pair {
     display: none;
   }
+  .cmp tbody tr:not(.cmp-group) td.cmp-toggle {
+    padding: 1.5rem 0 0.25rem;
+    border: 0;
+  }
 
   @container cmp (width < 48rem) {
     .cmp,
@@ -868,9 +869,6 @@ html:has(.submit-bar) {
       display: block;
     }
     .cmp thead {
-      position: sticky;
-      inset-block-start: 0;
-      z-index: 2;
       background: var(--color-paper);
     }
     .cmp tr {
@@ -881,7 +879,6 @@ html:has(.submit-bar) {
       display: none;
     }
     .cmp thead :is(th, td) {
-      position: static;
       padding: 0.625rem 0.5rem 0.5rem;
     }
     .cmp tbody th[scope="row"] {
@@ -900,6 +897,9 @@ html:has(.submit-bar) {
     .cmp thead th:first-of-type,
     .cmp tfoot td:nth-child(2) {
       padding-inline-start: 0;
+    }
+    .cmp .cmp-toggle {
+      grid-column: 1 / -1;
     }
     .cmp .cmp-group th {
       grid-column: 1 / -1;
