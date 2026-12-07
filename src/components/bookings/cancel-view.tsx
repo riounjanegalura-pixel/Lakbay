@@ -56,7 +56,7 @@ export function CancelView({ id }: { id: string }) {
               <RefundSteps refund={open} />
               <p className="text-ink-2">{m.detail}</p>
               <p className="text-sm text-ink-3">
-                Sent <span className="font-mono tabular">{formatDateTime(open.requestedAt)}</span>. Your reason: {open.reason}
+                Sent <span className="tabular">{formatDateTime(open.requestedAt)}</span>. Your reason: {open.reason}
               </p>
               <ButtonLink href={back} variant="secondary">
                 Back to booking details

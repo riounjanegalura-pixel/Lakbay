@@ -428,7 +428,7 @@ function RequestForm({
                       </>
                     ) : null}
                     , then <Money amount={total - down} /> by{" "}
-                    <span className="font-mono tabular">{formatDate(balanceDue, { month: "short", day: "numeric" })}</span>
+                    <span className="tabular">{formatDate(balanceDue, { month: "short", day: "numeric" })}</span>
                     . The down payment is not refundable if the balance is still unpaid a week before departure.
                   </>
                 }
@@ -500,7 +500,7 @@ function RequestForm({
                 <ul className="list-disc pl-5">
                   {close.map((t) => (
                     <li key={t.pkg.id}>
-                      {t.c.name}, <span className="font-mono tabular">{formatDateRange(t.c.startDate, t.c.endDate)}</span>
+                      {t.c.name}, <span className="tabular">{formatDateRange(t.c.startDate, t.c.endDate)}</span>
                     </li>
                   ))}
                 </ul>

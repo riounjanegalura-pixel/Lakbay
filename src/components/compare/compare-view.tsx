@@ -70,7 +70,7 @@ function groups(): { title: string; attrs: Attr[] }[] {
               <span>
                 <Money amount={t.c.pricePerSeat - t.c.downPaymentPerSeat} />{" "}
                 <span className="text-sm text-ink-3">
-                  by <span className="font-mono tabular">{formatDate(balanceDueFor(t.c), { month: "short", day: "numeric" })}</span>
+                  by <span className="tabular">{formatDate(balanceDueFor(t.c), { month: "short", day: "numeric" })}</span>
                 </span>
               </span>
             ) : (
@@ -85,7 +85,7 @@ function groups(): { title: string; attrs: Attr[] }[] {
         {
           key: "dates",
           label: "Dates",
-          render: (t) => <span className="font-mono text-[0.9375rem] tabular [overflow-wrap:normal] max-[26rem]:text-sm">{formatDateRange(t.c.startDate, t.c.endDate)}</span>,
+          render: (t) => <span className="text-[0.9375rem] tabular [overflow-wrap:normal] max-[26rem]:text-sm">{formatDateRange(t.c.startDate, t.c.endDate)}</span>,
         },
         {
           key: "duration",
@@ -421,7 +421,7 @@ export function CompareView() {
         {n < MAX_COMPARE ? (
           <>
             {" "}
-            <button type="button" onClick={addThird} className="font-semibold text-harbor underline-offset-4 hover:underline">
+            <button type="button" onClick={addThird} className="font-semibold text-harbor underline underline-offset-4">
               Add a third trip
             </button>
           </>
@@ -443,7 +443,7 @@ function TripHead({ trip, onRemove }: { trip: TripView; onRemove: () => void }) 
       <Link href={`/trips/${trip.pkg.id}`} className="inline-flex min-h-11 items-center font-display text-lg font-bold leading-tight tracking-[-0.02em] no-underline [overflow-wrap:anywhere] hover:underline pointer-fine:min-h-0 sm:text-xl" title={trip.c.name}>
         {place}
       </Link>
-      <span className="font-mono text-xs font-normal text-ink-3 tabular">{formatDate(trip.c.startDate, { month: "short", day: "numeric" })}</span>
+      <span className="text-xs font-normal text-ink-3 tabular">{formatDate(trip.c.startDate, { month: "short", day: "numeric" })}</span>
       <span className="line-clamp-2 text-xs font-normal text-ink-2 max-sm:hidden">{trip.c.name}</span>
       <button
         type="button"

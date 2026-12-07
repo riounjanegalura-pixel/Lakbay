@@ -219,7 +219,7 @@ function ListingCard({
           {shown.name}
         </h2>
         <p className="mt-0.5 text-ink-2">
-          <span className="font-mono tabular">{formatDateRange(shown.startDate, shown.endDate)}</span> · {shown.destination}
+          <span className="tabular">{formatDateRange(shown.startDate, shown.endDate)}</span> · {shown.destination}
         </p>
         <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[0.9375rem]">
           <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -353,7 +353,7 @@ function MoveRow({ m, latest }: { m: Reschedule; latest: boolean }) {
   return (
     <li className="p-4 sm:px-5">
       <p className="text-sm text-ink-3">
-        Moved <time dateTime={m.at} className="font-mono tabular">{formatDateTime(m.at)}</time>
+        Moved <time dateTime={m.at} className="tabular">{formatDateTime(m.at)}</time>
         {latest ? <span className="font-semibold text-ink-2"> · latest</span> : null}
       </p>
       <dl className="mt-2 grid gap-3 sm:grid-cols-2 sm:gap-x-4">
@@ -401,7 +401,7 @@ function FullSummary({ c }: { c: PackageContent }) {
               ["Total slots", <span key="s" className="font-mono tabular">{c.totalSlots}</span>],
               ["Minimum joiners", c.minSlots ? <span key="m" className="font-mono tabular">{c.minSlots}</span> : "No minimum"],
               ["Down payment", hasDown ? <Money key="dp" amount={c.downPaymentPerSeat} /> : "None, pay in full"],
-              ["Balance due", c.balanceDueDate ? <span key="b" className="font-mono tabular">{formatDate(c.balanceDueDate)}</span> : "—"],
+              ["Balance due", c.balanceDueDate ? <span key="b" className="tabular">{formatDate(c.balanceDueDate)}</span> : "—"],
               ["Photos", c.photos.length ? `${c.photos.length}` : "None"],
             ]}
           />
@@ -571,7 +571,7 @@ function FieldValue({ field, value }: { field: keyof PackageContent; value: Pack
     case "startDate":
     case "endDate":
     case "balanceDueDate":
-      return <span className="font-mono tabular">{value ? formatDate(value as string) : "—"}</span>;
+      return <span className="tabular">{value ? formatDate(value as string) : "—"}</span>;
     case "itinerary": {
       const days = value as PackageContent["itinerary"];
       return (

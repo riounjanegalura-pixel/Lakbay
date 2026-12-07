@@ -128,7 +128,7 @@ function SubmittedReceipt({ p }: { p: Payment }) {
         <StatusChip kind="receipt" status="submitted" />
       </div>
       <p className="mt-1 text-sm text-ink-2">
-        {METHOD[p.method]} · uploaded <span className="font-mono tabular">{formatDateTime(p.submittedAt)}</span>. Lakbay checks it against what it
+        {METHOD[p.method]} · uploaded <span className="tabular">{formatDateTime(p.submittedAt)}</span>. Lakbay checks it against what it
         received. You can&apos;t change it while it&apos;s being checked.
       </p>
       <div className="mt-3 flex items-center gap-3 rounded-md border border-line bg-card p-3">
@@ -207,7 +207,7 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
             </h2>
             <blockquote className="mt-2 rounded-md border border-danger/25 bg-card px-3.5 py-2.5 text-lg leading-snug text-ink">{rejected.rejectReason}</blockquote>
             <p className="mt-2 text-sm text-ink-2">
-              Rejected <span className="font-mono tabular">{rejected.decidedAt ? formatDateTime(rejected.decidedAt) : ""}</span> · {rejected.receiptName}. Fix
+              Rejected <span className="tabular">{rejected.decidedAt ? formatDateTime(rejected.decidedAt) : ""}</span> · {rejected.receiptName}. Fix
               what they asked for, then upload the corrected receipt below.
             </p>
           </section>
@@ -223,7 +223,7 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
         ) : null}
         {v.overdue ? (
           <Notice tone="danger" icon="alert" title="Your balance is overdue">
-            It was due on <span className="font-mono tabular">{formatDate(b.balanceDueDate)}</span>.{" "}
+            It was due on <span className="tabular">{formatDate(b.balanceDueDate)}</span>.{" "}
             {v.graceEndsAt ? (
               <>
                 If it is still unpaid a week before departure, the booking is cancelled and your down payment is not refunded. Pay now to keep your seat.

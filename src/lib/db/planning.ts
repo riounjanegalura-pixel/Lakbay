@@ -119,9 +119,11 @@ export function savedTripIds(s: DbState, userId: string): string[] {
 /** Saved trips, split into those still open to look at and those that left or were cancelled. */
 export function savedTrips(s: DbState, userId: string): { open: TripView[]; gone: TripView[] } {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(nowOf(s));
+  // Soonest departure first: that is what a shortlist is decided on.
   const all = savedTripIds(s, userId)
     .map((id) => tripView(s, id))
-    .filter((t): t is TripView => t !== null);
+    .filter((t): t is TripView => t !== null)
+    .sort((a, b) => a.c.startDate.localeCompare(b.c.startDate));
   const isOpen = (t: TripView) => t.pkg.status === "published" && t.c.startDate > today;
   return { open: all.filter(isOpen), gone: all.filter((t) => !isOpen(t)) };
 }

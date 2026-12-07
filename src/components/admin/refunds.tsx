@@ -71,7 +71,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                       ["Paid and verified", <Money key="p" amount={r.paid} />],
                       ["Refund", <Money key="a" amount={rf.amount} />],
                       ["Refund GCash", <span key="g" className="font-mono tabular">{b.refundGcash ?? r.traveler.phone}</span>],
-                      ["Requested", <span key="r" className="font-mono text-sm tabular">{formatDateTime(rf.requestedAt)}</span>],
+                      ["Requested", <span key="r" className="text-sm tabular">{formatDateTime(rf.requestedAt)}</span>],
                     ]}
                   />
                   <p className="mt-3 text-ink-2 [overflow-wrap:anywhere]">

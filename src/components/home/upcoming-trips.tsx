@@ -58,7 +58,7 @@ export function UpcomingTrips() {
         ) : shown.length === 0 ? (
           <p className="text-ink-2">
             {hidesBooked ? "You already have a booking on every open trip." : "No open trips right now."}{" "}
-            <Link href="/trips" className="font-semibold text-harbor">See every trip</Link>, including full ones.
+            <Link href="/trips" className="font-semibold text-harbor underline">See every trip</Link>, including full ones.
           </p>
         ) : (
           <ul {...reveal} className="trip-feature">

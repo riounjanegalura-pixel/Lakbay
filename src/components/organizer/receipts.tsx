@@ -37,7 +37,7 @@ function Receipts({ ctx }: { ctx: OrgCtx }) {
               <p className="min-w-0 [overflow-wrap:anywhere]">
                 <span className="font-semibold">{v.booking.travelerNames[0]}</span>
                 <span className="block text-sm text-ink-2">
-                  {v.trip.c.name} · {KIND[p.kind]} · uploaded <span className="font-mono tabular">{formatDateTime(p.submittedAt)}</span>
+                  {v.trip.c.name} · {KIND[p.kind]} · uploaded <span className="tabular">{formatDateTime(p.submittedAt)}</span>
                 </span>
               </p>
               <Money amount={p.amount} className="font-semibold" />

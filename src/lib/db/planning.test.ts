@@ -72,6 +72,13 @@ describe("saved trips", () => {
     expect(savedTripIds(s, "u_ana")).toEqual(["pk_siargao"]);
   });
 
+  it("lists open trips by soonest departure, not by the order they were saved", () => {
+    let s = seed();
+    for (const id of ["pk_siargao", "pk_sagada", "pk_pulag"]) s = toggleSavedTrip(s, { userId: "u_ana", packageId: id });
+    const starts = savedTrips(s, "u_ana").open.map((t) => t.c.startDate);
+    expect(starts).toEqual([...starts].sort());
+  });
+
   it("is for travelers", () => {
     const s = seed();
     expect(() => toggleSavedTrip(s, { userId: organizerOfSiargao(s), packageId: "pk_siargao" })).toThrow("Only travelers");

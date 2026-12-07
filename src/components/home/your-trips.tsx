@@ -50,7 +50,7 @@ export function HomeSignedIn() {
         </h1>
         <p className="mt-3 max-w-[56ch] text-lg text-ink-2">
           You&apos;re signed in as an {user.role}. Your queues are on{" "}
-          <Link href={overview} className="font-semibold text-harbor">
+          <Link href={overview} className="font-semibold text-harbor underline">
             your overview
           </Link>
           . This is what joiners see.

@@ -126,7 +126,7 @@ function RefundOutcome({ v }: { v: BookingView }) {
       <p className="mt-1 text-sm text-ink-2">
         {r.status === "recorded" && r.recordedAt ? (
           <>
-            Recorded as sent on <span className="font-mono tabular">{formatDateTime(r.recordedAt)}</span>{r.reference ? <>, reference <span className="font-mono">{r.reference}</span></> : null}.
+            Recorded as sent on <span className="tabular">{formatDateTime(r.recordedAt)}</span>{r.reference ? <>, reference <span className="font-mono">{r.reference}</span></> : null}.
           </>
         ) : r.status === "approved" ? (
           `${refundSender(v.booking) === "organizer" ? org : "Lakbay"} sends it to you by GCash or bank transfer, then records it here.`
@@ -221,7 +221,7 @@ export function BookingDetail({ id }: { id: string }) {
           <Notice tone="danger" icon="alert" title="Your balance is overdue">
             <p>
               The balance of <Money amount={v.remaining} /> was due on{" "}
-              <span className="font-mono tabular">{formatDate(b.balanceDueDate)}</span>. Pay it and upload the receipt.
+              <span className="tabular">{formatDate(b.balanceDueDate)}</span>. Pay it and upload the receipt.
               {v.graceEndsAt ? (
                 <>
                   {" "}
@@ -458,8 +458,8 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
     return errorNotice;
   }
 
-  // Only a move for too few joiners offers a choice, and only while Lakbay still holds the money.
-  const offerFund = dc.cause === "minimum" && v.paid > 0 && !b.release && !v.refunds.some(isOpenRefund);
+  // Only a move for too few joiners or a calamity offers a choice, and only while Lakbay still holds the money.
+  const offerFund = !!dc.cause && v.paid > 0 && !b.release && !v.refunds.some(isOpenRefund);
 
   const answer = (accept: boolean) => {
     setError(null);
@@ -494,8 +494,11 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
             {dc.reason ? <>{org} moved this trip: {dc.reason}. </> : <>{org} moved this trip and an admin approved it. </>}Accept the new dates to keep your booking, or cancel it.
           </p>
           <p className="mt-2 text-ink-2">If no response is submitted before the deadline, your slot will automatically remain confirmed for the new schedule.</p>
+          {dc.cause && b.release && v.paid > 0 ? (
+            <p className="mt-2 text-ink-2">A travel fund is not offered on this booking because the money was already sent to {org}. A refund would come from {org}.</p>
+          ) : null}
           <p className="mt-2 font-semibold text-ink">
-            {refunding ? "Cancelling gets you back everything you paid." : "Nothing is paid yet, so there is nothing to refund."}
+            {refunding ? (offerFund ? "Cancelling gets you back everything you paid, as a refund or a travel fund." : "Cancelling gets you back everything you paid.") : "Nothing is paid yet, so there is nothing to refund."}
           </p>
           <dl className="mt-4 grid gap-3 rounded-md border border-line bg-paper p-3.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
             <div>
@@ -529,7 +532,7 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
           </p>
           {offerFund ? (
             <fieldset className="space-y-2">
-              <legend className="font-semibold">The trip was moved because too few joiners had paid. What should happen to your money?</legend>
+              <legend className="font-semibold">{dc.cause === "calamity" ? "The trip was moved because of weather or a calamity, not the organizer's fault." : "The trip was moved because too few joiners had paid."} What should happen to your money?</legend>
               {(["refund", "fund"] as const).map((c) => (
                 <label key={c} className="flex min-h-11 cursor-pointer items-start gap-3">
                   <input type="radio" name="decline-choice" className="mt-1 size-[1.125rem] flex-none" checked={choice === c} onChange={() => setChoice(c)} />
@@ -853,7 +856,7 @@ function Ledger({ v }: { v: BookingView }) {
                 </div>
                 <p className="mt-1 text-sm text-ink-2">
                   <Money amount={p.amount} className="font-semibold text-ink" /> · {p.method === "gcash" ? "GCash" : "Bank transfer"} ·
-                  uploaded <span className="font-mono tabular">{formatDateTime(p.submittedAt)}</span>
+                  uploaded <span className="tabular">{formatDateTime(p.submittedAt)}</span>
                 </p>
                 {p.status === "rejected" && p.rejectReason ? (
                   <p className="mt-1.5 text-sm text-danger">Rejected: {p.rejectReason}</p>
@@ -875,13 +878,13 @@ function Ledger({ v }: { v: BookingView }) {
                   </div>
                   <p className="mt-1 text-sm text-ink-2">
                     {r.origin === "organizer" ? "Opened" : "Requested"}{" "}
-                    <span className="font-mono tabular">{formatDateTime(r.requestedAt)}</span> ·{" "}
+                    <span className="tabular">{formatDateTime(r.requestedAt)}</span> ·{" "}
                     {r.origin === "organizer" ? r.reason : <>Your reason: {r.reason}</>}
                   </p>
                   {r.decisionNote ? <p className="mt-1 text-sm text-ink-2">{r.rejectedBy === "admin" ? "Lakbay" : "Organizer"}&apos;s note: {r.decisionNote}</p> : null}
                   {r.status === "recorded" && r.recordedAt ? (
                     <p className="mt-1 text-sm text-ink-2">
-                      Recorded as sent <span className="font-mono tabular">{formatDateTime(r.recordedAt)}</span>
+                      Recorded as sent <span className="tabular">{formatDateTime(r.recordedAt)}</span>
                     </p>
                   ) : null}
                 </li>

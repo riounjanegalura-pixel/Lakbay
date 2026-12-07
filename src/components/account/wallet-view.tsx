@@ -49,7 +49,7 @@ export function WalletView() {
       </header>
       {funds.length === 0 ? (
         <EmptyState icon="compass" title="No travel funds" action={<ButtonLink href="/trips" variant="primary">Browse trips</ButtonLink>}>
-          <p>If a trip is moved for too few joiners and you choose a travel fund, it shows up here.</p>
+          <p>If a trip is moved for too few joiners or a calamity and you choose a travel fund, it shows up here.</p>
         </EmptyState>
       ) : (
         <>

@@ -97,11 +97,11 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
                 <p className="mt-1 text-sm text-ink-3">
                   {r.refund.status === "recorded" && r.refund.recordedAt ? (
                     <>
-                      Sent <span className="font-mono tabular">{formatDateTime(r.refund.recordedAt)}</span>
+                      Sent <span className="tabular">{formatDateTime(r.refund.recordedAt)}</span>
                     </>
                   ) : r.refund.decidedAt ? (
                     <>
-                      Decided <span className="font-mono tabular">{formatDateTime(r.refund.decidedAt)}</span>
+                      Decided <span className="tabular">{formatDateTime(r.refund.decidedAt)}</span>
                     </>
                   ) : null}
                   {r.refund.decisionNote ? <> · {r.refund.rejectedBy === "admin" ? "Lakbay" : "Note"}: {r.refund.decisionNote}</> : null}
@@ -210,7 +210,7 @@ function RefundCard({
           ["Paid and verified", <Money key="p" amount={row.paid} />],
           [requested ? "Asked for, after the fee" : "Refund", <Money key="a" amount={rf.amount} />],
           ["Booking status", b.status === "cancelled" ? "Cancelled" : "Confirmed"],
-          ["Requested", <span key="r" className="font-mono text-sm tabular">{formatDateTime(rf.requestedAt)}</span>],
+          ["Requested", <span key="r" className="text-sm tabular">{formatDateTime(rf.requestedAt)}</span>],
           ...(b.refundGcash ? [["Refund GCash", <span key="g" className="font-mono tabular">{b.refundGcash}</span>] as [string, ReactNode]] : []),
         ]}
       />

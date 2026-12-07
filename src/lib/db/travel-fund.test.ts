@@ -69,6 +69,39 @@ describe("a trip moved for too few joiners", () => {
   });
 });
 
+describe("a trip moved for a calamity", () => {
+  // Minimum already reached (1 needed), but the organizer says it is weather: not their fault.
+  const moved = (cause?: "calamity" | "other") => {
+    const x = setup(1);
+    const b = x.s.bookings.find((y) => y.id === x.id)!;
+    const pkg = x.s.packages.find((p) => p.id === "pk_move")!;
+    delete b.dateChange;
+    const s = rescheduleDeparture(
+      { ...x.s, bookings: x.s.bookings.map((y) => (y.id === x.id ? b : y)) },
+      { packageId: "pk_move", organizerId: x.org, startDate: day(120), endDate: day(122), reason: "Typhoon warning", ...(cause ? { cause } : {}) },
+      NOW,
+    );
+    return { ...x, s, pkg };
+  };
+
+  it("marks the date change as a calamity and lets the traveler pick a fund", () => {
+    const x = moved("calamity");
+    expect(x.s.bookings.find((b) => b.id === x.id)!.dateChange?.cause).toBe("calamity");
+    const s = respondToDateChange(x.s, { bookingId: x.id, travelerId: x.ben, accept: false, choice: "fund" }, NOW);
+    expect(s.travelFunds).toMatchObject([{ travelerId: x.ben, organizerId: x.org, amount: 2000 }]);
+    expect(s.refunds.filter((r) => r.bookingId === x.id)).toEqual([]);
+  });
+
+  it("gives no fund for another reason when the minimum was reached, and none after the release", () => {
+    const other = moved("other");
+    expect(other.s.bookings.find((b) => b.id === other.id)!.dateChange?.cause).toBeUndefined();
+    expect(() => respondToDateChange(other.s, { bookingId: other.id, travelerId: other.ben, accept: false, choice: "fund" }, NOW)).toThrow(/travel fund/i);
+    const x = moved("calamity");
+    x.s.bookings.find((b) => b.id === x.id)!.release = { at: NOW.toISOString(), amount: 1800, cut: 200 };
+    expect(() => respondToDateChange(x.s, { bookingId: x.id, travelerId: x.ben, accept: false, choice: "fund" }, NOW)).toThrow(/travel fund/i);
+  });
+});
+
 describe("using a travel fund", () => {
   it("is offered only for that organizer and not after it expires", () => {
     const x = setup();

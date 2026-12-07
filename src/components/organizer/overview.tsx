@@ -189,7 +189,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
                 <Link href={`/organizer/departures/${p.pkg.id}`} className="block px-4 py-3.5 no-underline hover:bg-paper sm:px-5">
                   <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                     <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{p.pkg.content.name}</span>
-                    <span className="font-mono text-sm tabular text-ink-2">{formatDateRange(p.pkg.content.startDate, p.pkg.content.endDate)}</span>
+                    <span className="text-sm tabular text-ink-2">{formatDateRange(p.pkg.content.startDate, p.pkg.content.endDate)}</span>
                   </span>
                   <SlotsMeter taken={p.taken} total={p.pkg.content.totalSlots} className="mt-2" />
                   {p.pendingRequests > 0 || p.pkg.pendingEdit || minimumStatus(p.pkg, db.bookings, db.payments).min !== null ? (

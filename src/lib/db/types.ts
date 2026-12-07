@@ -248,8 +248,8 @@ export interface DateChange {
   offeredAt: string;
   /** "lapsed": nobody answered before the new start day, so the change closed and the booking stays on the new dates. */
   status: "open" | "accepted" | "declined" | "lapsed";
-  /** The trip was moved while too few joiners had paid: declining offers a refund or a travel fund. */
-  cause?: "minimum";
+  /** The trip was moved for too few joiners or a calamity (not the organizer's fault): declining offers a refund or a travel fund. */
+  cause?: "minimum" | "calamity";
   respondedAt?: string;
   /** Set when the organizer rescheduled (for example after a typhoon). Absent for an admin-approved edit. */
   reason?: string;

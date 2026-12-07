@@ -119,7 +119,7 @@ export const repo = {
   },
   savePackage: wrap((s, input: { packageId: string; organizerId: string; content: PackageContent }) => actions.savePackage(s, input)),
   submitPackageForReview: wrap((s, input: { packageId: string; organizerId: string }) => actions.submitPackageForReview(s, input)),
-  rescheduleDeparture: wrap((s, input: { packageId: string; organizerId: string; startDate: string; endDate: string; reason: string }) => actions.rescheduleDeparture(s, input)),
+  rescheduleDeparture: wrap((s, input: { packageId: string; organizerId: string; startDate: string; endDate: string; reason: string; cause?: "minimum" | "calamity" | "other" }) => actions.rescheduleDeparture(s, input)),
   cancelDeparture: wrap((s, input: { packageId: string; organizerId: string; reason: string }) => actions.cancelDeparture(s, input)),
   approveRefund: wrap((s, input: { refundId: string; actorId: string }) => actions.approveRefund(s, input)),
   rejectRefund: wrap((s, input: { refundId: string; actorId: string; reason: string }) => actions.rejectRefund(s, input)),

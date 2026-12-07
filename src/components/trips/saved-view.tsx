@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { currentUser, repo, savedTrips, useDb } from "@/lib/db/repo";
+import type { TripView } from "@/lib/db/selectors";
 import { formatDateRange } from "@/lib/format";
 import { SignInGate } from "@/components/account/session";
 import { CompareModeButton, CompareTray } from "@/components/compare/compare-picker";
@@ -36,27 +38,53 @@ export function SavedView() {
     );
   }
   const { open, gone } = savedTrips(db, user.id);
+  return <SavedList userId={user.id} open={open} gone={gone} />;
+}
+
+/**
+ * A trip un-saved here stays on the page, dimmed, until you leave: its Save button is the undo, so a
+ * stray tap does not lose the shortlist entry and the cards below do not jump.
+ */
+function SavedList({ userId, open, gone }: { userId: string; open: TripView[]; gone: TripView[] }) {
+  const [seen, setSeen] = useState<Record<string, TripView>>({});
+  // Remember every trip shown, adjusting during render (not in an effect) so there is no flash.
+  const missing = open.filter((t) => !seen[t.pkg.id]);
+  if (missing.length) setSeen({ ...seen, ...Object.fromEntries(missing.map((t) => [t.pkg.id, t])) });
+  const openIds = new Set(open.map((t) => t.pkg.id));
+  const removed = new Set(Object.keys(seen).filter((id) => !openIds.has(id) && !gone.some((t) => t.pkg.id === id)));
+  const shown = [...open, ...[...removed].map((id) => seen[id])].sort((a, b) => a.c.startDate.localeCompare(b.c.startDate));
 
   return (
     <>
       <header className="mb-4">
         <h1 className="text-3xl font-bold md:text-4xl">Saved trips</h1>
-        <p className="mt-1 text-ink-2">Shortlist trips, then turn on Compare to pick two or three and see them side by side.</p>
+        <p className="mt-1 text-ink-2">Trips you saved. Turn on Compare to see two or three side by side.</p>
       </header>
       <TripTabs active="saved" className="mb-5" />
       {open.length > 1 ? <div className="mb-4 flex justify-end"><CompareModeButton /></div> : null}
 
-      {open.length === 0 && gone.length === 0 ? (
+      {shown.length === 0 && gone.length === 0 ? (
         <EmptyState icon="compass" title="No saved trips yet" action={<ButtonLink href="/trips" variant="primary">Browse trips</ButtonLink>}>
           <p>Tap Save on a trip to keep it here while you decide.</p>
         </EmptyState>
       ) : null}
 
-      {open.length ? (
+      {shown.length ? (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {open.map((t) => (
+          {shown.map((t) => (
             <li key={t.pkg.id} className="flex min-w-0 flex-col [&>*]:flex-1">
-              <TripCard trip={t} />
+              {removed.has(t.pkg.id) ? (
+                <div className="flex min-w-0 flex-col">
+                  <p role="status" className="mb-2 text-sm font-semibold text-ink-2">
+                    Removed from saved. Tap Save to undo.
+                  </p>
+                  <div className="saved-removed flex min-w-0 flex-1 flex-col [&>*]:flex-1">
+                    <TripCard trip={t} />
+                  </div>
+                </div>
+              ) : (
+                <TripCard trip={t} />
+              )}
             </li>
           ))}
         </ul>
@@ -78,7 +106,7 @@ export function SavedView() {
                     {t.pkg.status === "cancelled" ? "Cancelled by the organizer" : "Already left or closed"} · {formatDateRange(t.c.startDate, t.c.endDate)}
                   </span>
                 </span>
-                <Button variant="quiet" size="sm" onClick={() => repo.toggleSavedTrip({ userId: user.id, packageId: t.pkg.id })}>
+                <Button variant="quiet" size="sm" onClick={() => repo.toggleSavedTrip({ userId, packageId: t.pkg.id })}>
                   Remove<span className="sr-only"> {t.c.name}</span>
                 </Button>
               </li>

@@ -1000,8 +1000,8 @@ export function respondToDateChange(
   }
 
   const toFund = input.choice === "fund";
-  if (toFund && (dc.cause !== "minimum" || b.release))
-    throw new RuleError("A travel fund is offered only when a trip is moved for too few joiners, before the money is released.");
+  if (toFund && (!dc.cause || b.release))
+    throw new RuleError("A travel fund is offered only when a trip is moved for too few joiners or a calamity, before the money is released.");
   if (toFund && s.refunds.some((r) => r.bookingId === b.id && isOpenRefund(r)))
     throw new RuleError("A refund is already open on this booking, so a travel fund can't be made from it.");
   dc.status = "declined";
@@ -1422,7 +1422,7 @@ function noticeMeetingChange(s: DbState, pkg: Package, before: PackageContent, n
 }
 
 /** People who already booked did not agree to new dates: they accept, or cancel (see `dateChangeRefundable`). */
-function offerDateChange(s: DbState, pkg: Package, before: PackageContent, now: Date, reason?: string, short?: boolean) {
+function offerDateChange(s: DbState, pkg: Package, before: PackageContent, now: Date, reason?: string, cause?: "minimum" | "calamity") {
   pkg.minAlertAt = undefined;
   for (const b of s.bookings.filter((x) => x.packageId === pkg.id && (x.status === "pending" || x.status === "awaiting_payment" || x.status === "confirmed"))) {
     // A move on top of an unanswered one: the traveler still agreed only to the first dates.
@@ -1435,7 +1435,7 @@ function offerDateChange(s: DbState, pkg: Package, before: PackageContent, now: 
       offeredAt: iso(now),
       status: "open",
       ...(reason ? { reason } : {}),
-      ...(short ? { cause: "minimum" as const } : {}),
+      ...(cause ? { cause } : {}),
     };
     const choice = verifiedPaid(s.payments, b.id) > 0 ? "Accept the new dates, or cancel for a full refund." : "Accept the new dates, or cancel your booking.";
     log(b, "dates_changed", "organizer", now, reason ? `${before.startDate} to ${pkg.content.startDate}. ${reason}` : `${before.startDate} to ${pkg.content.startDate}`);
@@ -1470,7 +1470,7 @@ function isCalendarDate(v: string): boolean {
  */
 export function rescheduleDeparture(
   state: DbState,
-  input: { packageId: string; organizerId: string; startDate: string; endDate: string; reason: string },
+  input: { packageId: string; organizerId: string; startDate: string; endDate: string; reason: string; cause?: "minimum" | "calamity" | "other" },
   now = nowOf(state),
 ): DbState {
   const s = clone(state);
@@ -1496,7 +1496,9 @@ export function rescheduleDeparture(
   const latest = daysBefore(input.startDate, BALANCE_DAYS);
   if (balance && balance > latest) balance = latest;
 
-  const short = !minimumStatus(pkg, s.bookings, s.payments).reached;
+  // The organizer names the reason; too few paid joiners is also picked up on its own.
+  const cause: "minimum" | "calamity" | undefined =
+    input.cause === "calamity" ? "calamity" : input.cause === "minimum" || !minimumStatus(pkg, s.bookings, s.payments).reached ? "minimum" : undefined;
   pkg.content = { ...before, startDate: input.startDate, endDate: input.endDate, balanceDueDate: balance };
   (pkg.reschedules ??= []).push({
     at: iso(now),
@@ -1506,7 +1508,7 @@ export function rescheduleDeparture(
     newEnd: input.endDate,
     reason,
   });
-  offerDateChange(s, pkg, before, now, reason, short);
+  offerDateChange(s, pkg, before, now, reason, cause);
   for (const u of s.users.filter((x) => x.role === "admin"))
     notify(s, u.id, "Departure rescheduled", `${pkg.content.name} moved to ${input.startDate}: ${reason}`, "/admin/listings", now);
   return s;

@@ -127,7 +127,7 @@ function ReceiptCard({
         </span>
       </h2>
       <p className="mt-1 text-sm text-ink-3">
-        {KIND[p.kind]} · {p.method === "gcash" ? "GCash" : p.method === "fund" ? "Travel fund" : "Bank transfer"} · uploaded <span className="font-mono tabular">{formatDateTime(p.submittedAt)}</span>
+        {KIND[p.kind]} · {p.method === "gcash" ? "GCash" : p.method === "fund" ? "Travel fund" : "Bank transfer"} · uploaded <span className="tabular">{formatDateTime(p.submittedAt)}</span>
       </p>
       <dl className="mt-3 space-y-1.5 rounded-md border border-line px-3.5 py-3">
         <div className="flex flex-wrap justify-between gap-x-3">

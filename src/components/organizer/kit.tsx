@@ -189,7 +189,7 @@ export function BornOn({ date }: { date?: string }) {
   if (!date) return null;
   return (
     <span className="whitespace-nowrap text-sm text-ink-3">
-      born <span className="font-mono tabular">{formatDate(date)}</span>
+      born <span className="tabular">{formatDate(date)}</span>
     </span>
   );
 }

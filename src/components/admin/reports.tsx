@@ -77,7 +77,7 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
                   </Chip>
                 </div>
                 <p className="mt-1 text-sm text-ink-3">
-                  From {r.reporter.name} · <time dateTime={r.report.createdAt} className="font-mono tabular">{formatDateTime(r.report.createdAt)}</time>
+                  From {r.reporter.name} · <time dateTime={r.report.createdAt} className="tabular">{formatDateTime(r.report.createdAt)}</time>
                 </p>
                 {isTravelerDispute(r) ? (
                   <>
@@ -89,7 +89,7 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
                       {r.report.organizerReply && r.report.organizerRepliedAt ? (
                         <span className="text-sm text-ink-3">
                           {" "}
-                          · <time dateTime={r.report.organizerRepliedAt} className="font-mono tabular">{formatDateTime(r.report.organizerRepliedAt)}</time>
+                          · <time dateTime={r.report.organizerRepliedAt} className="tabular">{formatDateTime(r.report.organizerRepliedAt)}</time>
                         </span>
                       ) : null}
                     </p>

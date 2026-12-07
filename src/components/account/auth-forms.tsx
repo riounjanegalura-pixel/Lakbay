@@ -334,7 +334,7 @@ export function SignupForm() {
       </form>
       <p className="mt-4 text-[0.9375rem] text-ink-2">
         Already have an account?{" "}
-        <Link href={loginHref(next)} className="font-semibold text-harbor">
+        <Link href={loginHref(next)} className="font-semibold text-harbor underline">
           Sign in
         </Link>
       </p>

@@ -41,3 +41,22 @@ test("organizer reschedules, traveler accepts, admin sees it listed", async ({ p
   await expect(section.getByText(new RegExp(`${monthDay(dateIn(150))}(?!\\d)`)).first()).toBeVisible();
   await expect(section.getByText(/Typhoon warning on the departure date/).first()).toBeVisible();
 });
+
+test("the organizer names the reason for moving a trip, calamity included", async ({ page }) => {
+  await signInAs(page, EMAILS.liza);
+  await page.goto("/organizer/departures");
+  await page.getByRole("link", { name: /Mt\. Pulag/i }).first().click();
+  await page.getByRole("button", { name: /reschedule/i }).first().click();
+  const dialog = page.getByRole("dialog");
+  const why = dialog.getByRole("group", { name: "Why is the trip moving?" });
+  await expect(why.getByRole("radio")).toHaveCount(3);
+  await expect(dialog.getByText(/1 booking\s*\(1 seat\) from 1 traveler/)).toBeVisible();
+  await why.getByRole("radio", { name: /Weather or calamity/ }).check();
+  await expect(why.getByRole("radio", { name: /Weather or calamity/ })).toBeChecked();
+  await dialog.screenshot({ path: "test-results/reschedule-reason.png" });
+  await dialog.getByLabel("New start date").fill(dateIn(150));
+  await dialog.getByLabel("New end date").fill(dateIn(152));
+  await dialog.getByLabel("Reason for moving the trip").fill("Typhoon warning");
+  await dialog.getByRole("button", { name: "Move the trip" }).click();
+  await expect(dialog).toBeHidden();
+});

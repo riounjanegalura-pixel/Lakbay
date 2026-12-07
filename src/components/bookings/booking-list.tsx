@@ -175,7 +175,7 @@ function BookingRow({ v, now, next = false }: { v: BookingView; now: Date; next?
             </Link>
           </h3>
           <p className="mt-0.5 text-sm text-ink-3">
-            {place} · <span className="font-mono tabular">{formatDateRange(trip.c.startDate, trip.c.endDate)}</span> · {b.seats}{" "}
+            {place} · <span className="tabular">{formatDateRange(trip.c.startDate, trip.c.endDate)}</span> · {b.seats}{" "}
             {b.seats === 1 ? "joiner" : "joiners"}
           </p>
         </div>

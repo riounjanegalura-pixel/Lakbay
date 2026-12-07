@@ -205,7 +205,7 @@ function Conversation({ db, user, channel, packageId }: { db: DbState; user: Use
         </h2>
         <p className="mt-1 text-ink-2">
           With{" "}
-          <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-semibold text-harbor">
+          <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-semibold text-harbor underline">
             {trip.organizer.brand}
           </Link>
         </p>

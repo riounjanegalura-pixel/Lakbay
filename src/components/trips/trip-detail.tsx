@@ -165,7 +165,7 @@ function TripHeader({ trip, canSave }: { trip: TripView; canSave: boolean }) {
         <span aria-hidden="true" className="mx-2 text-line-3">
           ·
         </span>
-        <span className="whitespace-nowrap font-mono text-sm tabular">{formatDateRange(c.startDate, c.endDate)}</span>
+        <span className="whitespace-nowrap text-sm tabular">{formatDateRange(c.startDate, c.endDate)}</span>
         <span aria-hidden="true" className="mx-2 text-line-3">
           ·
         </span>
@@ -197,7 +197,7 @@ function TripHeader({ trip, canSave }: { trip: TripView; canSave: boolean }) {
           {hasDownPayment(c) ? (
             <>
               In full, or <Money amount={c.downPaymentPerSeat} /> down and the balance by{" "}
-              <span className="font-mono tabular">{formatDate(balanceDueFor(c), { month: "short", day: "numeric" })}</span>
+              <span className="tabular">{formatDate(balanceDueFor(c), { month: "short", day: "numeric" })}</span>
             </>
           ) : (
             "In full once approved"

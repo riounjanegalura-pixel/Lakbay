@@ -214,7 +214,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
           ) : undefined
         }
       >
-        <span className="font-mono tabular">{formatDateRange(c.startDate, c.endDate)}</span> · {c.destination}
+        <span className="tabular">{formatDateRange(c.startDate, c.endDate)}</span> · {c.destination}
       </PageHead>
       {flash.node}
 
@@ -431,8 +431,10 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
         today={manilaToday(ctx.now)}
         people={affectedPeople}
         bookings={affected.length}
-        onConfirm={(startDate, endDate, reason) => {
-          repo.rescheduleDeparture({ packageId: pkg.id, organizerId: ctx.user.id, startDate, endDate, reason });
+        seats={affectedSeats}
+        released={affected.filter((v) => v.booking.release).length}
+        onConfirm={(startDate, endDate, reason, cause) => {
+          repo.rescheduleDeparture({ packageId: pkg.id, organizerId: ctx.user.id, startDate, endDate, reason, cause });
           setRescheduleOpen(false);
           flash.show(
             <>
@@ -542,6 +544,8 @@ function RescheduleDialog({
   today,
   people,
   bookings,
+  seats,
+  released,
   onConfirm,
 }: {
   open: boolean;
@@ -552,16 +556,20 @@ function RescheduleDialog({
   today: string;
   people: number;
   bookings: number;
-  onConfirm: (startDate: string, endDate: string, reason: string) => void;
+  seats: number;
+  released: number;
+  onConfirm: (startDate: string, endDate: string, reason: string, cause: "minimum" | "calamity" | "other") => void;
 }) {
   const [start, setStart] = useState(startDate);
   const [end, setEnd] = useState(endDate);
+  const [cause, setCause] = useState<"minimum" | "calamity" | "other">("other");
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
       setStart(startDate);
       setEnd(endDate);
+      setCause("other");
     }
   }
   const id = useId();
@@ -587,7 +595,7 @@ function RescheduleDialog({
       confirmLabel="Move the trip"
       confirmIcon="calendar"
       confirmVariant="primary"
-      onConfirm={(reason) => onConfirm(start, end, reason)}
+      onConfirm={(reason) => onConfirm(start, end, reason, cause)}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id={`${id}-start`} label="New start date">
@@ -597,14 +605,33 @@ function RescheduleDialog({
           {(ids) => <Input {...ids} type="date" min={start || today} value={end} onChange={(e) => setEnd(e.target.value)} />}
         </Field>
       </div>
+      <fieldset className="space-y-1">
+        <legend className="font-semibold text-ink">Why is the trip moving?</legend>
+        {(
+          [
+            ["minimum", "Too few joiners"],
+            ["calamity", "Weather or calamity (not the organizer's fault)"],
+            ["other", "Another reason"],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value} className="flex min-h-11 cursor-pointer items-center gap-3">
+            <input type="radio" name={`${id}-cause`} className="size-[1.125rem] flex-none" checked={cause === value} onChange={() => setCause(value)} />
+            <span>{label}</span>
+          </label>
+        ))}
+        <p className="text-sm text-ink-3">
+          For the first two, a joiner who cancels can take a full refund or a travel fund with you.
+          {released > 0 ? ` ${released === 1 ? "1 booking was" : `${released} bookings were`} already paid out to you, so that one can only take a refund, which you send.` : ""}
+        </p>
+      </fieldset>
       <ul className="space-y-1.5">
         <li className="flex gap-2">
           <Icon name="bell" size={18} className="mt-0.5 flex-none text-ink-3" />
           <span>
             <strong className="text-ink">
-              {people} {people === 1 ? "joiner" : "joiners"}
+              {bookings} {bookings === 1 ? "booking" : "bookings"}
             </strong>{" "}
-            on {bookings} {bookings === 1 ? "booking" : "bookings"} are told and choose: accept the new dates, or cancel (refunded only if their booking&apos;s terms still allow it).
+            ({seats} {seats === 1 ? "seat" : "seats"}) from {people} {people === 1 ? "traveler" : "travelers"} are told and choose: accept the new dates, or cancel (refunded only if their booking&apos;s terms still allow it).
           </span>
         </li>
         <li className="flex gap-2">

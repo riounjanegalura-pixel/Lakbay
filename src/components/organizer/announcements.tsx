@@ -146,7 +146,7 @@ function Announcements({ ctx }: { ctx: OrgCtx }) {
               {past.map((a) => (
                 <li key={a.id} className="rounded-lg border border-line bg-card p-4">
                   <p className="text-sm text-ink-3">
-                    {nameOf(a.packageId)} · <span className="font-mono tabular">{formatDateTime(a.createdAt)}</span>
+                    {nameOf(a.packageId)} · <span className="tabular">{formatDateTime(a.createdAt)}</span>
                   </p>
                   <h3 className="mt-1 text-lg font-bold [overflow-wrap:anywhere]">{a.title}</h3>
                   <p className="mt-1 whitespace-pre-line text-ink-2 [overflow-wrap:anywhere]">{a.text}</p>

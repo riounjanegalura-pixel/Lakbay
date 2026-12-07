@@ -114,7 +114,7 @@ function PackageItem({ row, onDuplicate }: { row: PackageRow; onDuplicate: () =>
       </div>
       <p className="mt-1 text-sm text-ink-3">
         {c.destination || "No destination yet"} ·{" "}
-        <span className="font-mono tabular">{c.startDate && c.endDate ? formatDateRange(c.startDate, c.endDate) : "dates not set"}</span>
+        <span className="tabular">{c.startDate && c.endDate ? formatDateRange(c.startDate, c.endDate) : "dates not set"}</span>
       </p>
 
       {pendingRequests > 0 ? (

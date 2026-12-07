@@ -99,7 +99,7 @@ export function TripCard({
         </H>
         {feature ? (
           <p className="text-sm text-ink-2">
-            <span className="font-mono tabular">{formatDateRange(c.startDate, c.endDate)}</span>
+            <span className="tabular">{formatDateRange(c.startDate, c.endDate)}</span>
           </p>
         ) : null}
         <p className="truncate text-sm text-ink-2" title={c.meetingPoint}>

@@ -189,7 +189,7 @@ function Conversation({ ctx, t }: { ctx: OrgCtx; t: ThreadRow }) {
         </h2>
         <p className="mt-1 text-ink-2">
           About{" "}
-          <Link href={tripHref} className="font-semibold text-harbor">
+          <Link href={tripHref} className="font-semibold text-harbor underline">
             {t.trip.c.name}
           </Link>
         </p>
