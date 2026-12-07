@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ButtonLink } from "@/components/ui/button";
+import { FocusToc } from "@/components/help/focus-toc";
+import { Icon } from "@/components/ui/icon";
 
 export const metadata: Metadata = { title: "Help" };
 
@@ -10,7 +12,9 @@ const SECTIONS = [
   { id: "paying", title: "Paying" },
   { id: "holds", title: "The 24-hour holds" },
   { id: "cancelling", title: "Cancelling and refunds" },
-  { id: "changes", title: "Date changes, minimum joiners and reminders" },
+  { id: "dates", title: "Date changes" },
+  { id: "minimum", title: "Minimum joiners" },
+  { id: "reminders", title: "Reminders" },
   { id: "reviews", title: "Reviews" },
   { id: "reporting", title: "Reporting a problem" },
   { id: "accounts", title: "Your account in this demo" },
@@ -36,6 +40,20 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
+function TocLinks({ className }: { className?: string }) {
+  return (
+    <ul className={className}>
+      {SECTIONS.map((s) => (
+        <li key={s.id}>
+          <a href={`#${s.id}`} className="inline-flex min-h-11 items-center font-semibold text-harbor lg:min-h-9">
+            {s.title}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function HelpPage() {
   return (
     <div className="page-read lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-12">
@@ -44,19 +62,18 @@ export default function HelpPage() {
         <p className="mt-1 max-w-[60ch] text-ink-2">How booking, paying and refunds work on Lakbay, in plain words.</p>
       </header>
 
-      <nav aria-labelledby="toc-h" className="mt-6 lg:sticky lg:top-6 lg:self-start">
-        <h2 id="toc-h" className="text-sm font-semibold text-ink-3">
-          On this page
-        </h2>
-        <ul className="mt-1 flex flex-wrap gap-x-4 lg:flex-col">
-          {SECTIONS.map((s) => (
-            <li key={s.id}>
-              <a href={`#${s.id}`} className="inline-flex min-h-11 items-center font-semibold text-harbor lg:min-h-9">
-                {s.title}
-              </a>
-            </li>
-          ))}
-        </ul>
+      <nav aria-label="On this page" className="mt-6 lg:sticky lg:top-6 lg:self-start">
+        <details className="group lg:hidden">
+          <summary className="btn btn-secondary btn-sm w-full cursor-pointer list-none justify-between [&::-webkit-details-marker]:hidden">
+            On this page
+            <Icon name="chevron-down" size={18} className="transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" />
+          </summary>
+          <TocLinks className="mt-1 grid" />
+        </details>
+        <div className="hidden lg:block">
+          <h2 className="text-sm font-semibold text-ink-3">On this page</h2>
+          <FocusToc sections={SECTIONS} />
+        </div>
       </nav>
 
       <div className="mt-6 max-w-[68ch] space-y-10">
@@ -85,11 +102,16 @@ export default function HelpPage() {
             reason and can upload a corrected one.
           </p>
           <p>
-            Some trips let you pay a <strong>down payment</strong> first and the balance later. Your booking is confirmed once the first payment is
-            verified. The balance is due by the date on the trip. If it is late, the booking is marked overdue and you are both notified. After a
-            3-day grace period the organizer may cancel it with a reason. If it is still unpaid a week before departure, Lakbay cancels it by
-            itself. The down payment is not refunded, and when Lakbay cancels it the seat stays empty.
+            Some trips let you pay a <strong>down payment</strong> first and the balance later.
           </p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>Your booking is confirmed once the first payment is verified.</li>
+            <li>The balance is due by the date on the trip.</li>
+            <li>If it is late, the booking is marked overdue and you are both notified.</li>
+            <li>After a 3-day grace period the organizer may cancel it with a reason.</li>
+            <li>If it is still unpaid a week before departure, Lakbay cancels it by itself.</li>
+            <li>The down payment is not refunded, and when Lakbay cancels it the seat stays empty.</li>
+          </ul>
         </Section>
 
         <Section id="holds" title="The 24-hour holds">
@@ -110,12 +132,16 @@ export default function HelpPage() {
             <strong>Nothing paid yet?</strong> You can cancel a pending or unpaid request at once from the booking page.
           </p>
           <p>
-            <strong>Already paid?</strong> Ask for a refund from the booking page. The organizer approves or rejects it with a reason, following the
-            refund terms you booked under. If the organizer changes the trip&apos;s refund policy later, your booking keeps the terms it was made
-            under. A refund window counts back from the trip&apos;s start date (after a date change, from the original one). After the organizer approves, Lakbay approves it too. Lakbay
-            holds your payment until it pays the organizer, so while it still holds the money, Lakbay sends the refund. Once the organizer has been paid, the organizer sends it
-            and records the reference number in Lakbay.
+            <strong>Already paid?</strong> Ask for a refund from the booking page.
           </p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>The organizer approves or rejects it with a reason, following the refund terms you booked under.</li>
+            <li>If the organizer changes the trip&apos;s refund policy later, your booking keeps the terms it was made under.</li>
+            <li>A refund window counts back from the trip&apos;s start date (after a date change, from the original one).</li>
+            <li>After the organizer approves, Lakbay approves it too.</li>
+            <li>Lakbay holds your payment until it pays the organizer, so while it still holds the money, Lakbay sends the refund.</li>
+            <li>Once the organizer has been paid, the organizer sends it and records the reference number in Lakbay.</li>
+          </ul>
           <p>
             <strong>Trip moved because too few joined?</strong> You can take a full refund or a travel fund. A travel fund works only with the same organizer, for one year. After
             that it expires and can&apos;t be used or refunded. You can see your funds under Travel fund in your account menu.
@@ -135,18 +161,35 @@ export default function HelpPage() {
           </p>
         </Section>
 
-        <Section id="changes" title="Date changes, minimum joiners and reminders">
+        <Section id="dates" title="Date changes">
           <p>
-            <strong>If the dates change.</strong> An organizer can move a trip before it starts. The new dates take effect at once and the admins are
-            notified. You are then asked on your booking page to accept the new dates or cancel. Cancelling then gets you a full refund only if your booking is
-            still within its refund terms, with any day limit counted from the original date; a non-refundable package, or a closed refund window, gives no refund; your seats then stay empty and are not sold again, and the trip goes ahead. While the change waits for your answer, payments and the 24-hour hold pause, and no overdue notice is sent. If you have not
-            answered by the new start date, the hold and the balance pause end: a held request expires and an unpaid balance counts as overdue.
-            Accepting gives you a new balance due date, and a hold that was running starts a fresh 24 hours.
+            <strong>If the dates change.</strong> An organizer can move a trip before it starts.
           </p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>The new dates take effect at once and the admins are notified.</li>
+            <li>You are then asked on your booking page to accept the new dates or cancel.</li>
+            <li>
+              Cancelling then gets you a full refund only if your booking is still within its refund terms, with any day limit counted from the
+              original date; a non-refundable package, or a closed refund window, gives no refund; your seats then stay empty and are not sold
+              again, and the trip goes ahead.
+            </li>
+            <li>While the change waits for your answer, payments and the 24-hour hold pause, and no overdue notice is sent.</li>
+            <li>
+              If you have not answered by the new start date, the hold and the balance pause end: a held request expires and an unpaid balance
+              counts as overdue.
+            </li>
+            <li>Accepting gives you a new balance due date, and a hold that was running starts a fresh 24 hours.</li>
+          </ul>
+        </Section>
+
+        <Section id="minimum" title="Minimum joiners">
           <p>
             <strong>Minimum joiners.</strong> Some trips go ahead only if enough people join. The trip page shows how many are needed and how many have
-            joined. If too few join, the organizer moves the date or cancels the departure, A cancelled departure is fully refunded; after a moved date, a refund follows your booking&apos;s refund terms.
+            joined. If too few join, the organizer moves the date or cancels the departure. A cancelled departure is fully refunded; after a moved date, a refund follows your booking&apos;s refund terms.
           </p>
+        </Section>
+
+        <Section id="reminders" title="Reminders">
           <p>
             <strong>Reminders.</strong> You get a notification three days before a balance is due, a week before the trip and the day before it leaves.
           </p>
