@@ -1904,6 +1904,9 @@ html:has(.submit-bar) {
     .utable .num {
       text-align: start;
     }
+    .utable tbody td[data-na] {
+      display: none;
+    }
   }
 }
 

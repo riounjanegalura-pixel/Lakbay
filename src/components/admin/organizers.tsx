@@ -6,7 +6,7 @@ import { organizersForAdmin, repo, type OrganizerReviewRow } from "@/lib/db/repo
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
-import { EmptyState, Notice } from "@/components/ui/surface";
+import { Notice } from "@/components/ui/surface";
 import { Facts, PageHead, ReasonDialog, VerificationChip, errorText, useFlash } from "@/components/organizer/kit";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
 
@@ -14,7 +14,7 @@ import { AdminScreen, type AdminCtx } from "./admin-screen";
  * Organizer verification. Waiting organizers first, one card each; the first
  * is "Next up" with the screen's one orange Approve, the rest outlined.
  * Send back is quiet and opens a sheet with a required note. Everyone else
- * follows as a plain list with their status chip.
+ * follows as a plain list with their status chip, suspended ones first.
  */
 export function AdminOrganizers() {
   return <AdminScreen title="Organizers">{(ctx) => <Organizers ctx={ctx} />}</AdminScreen>;
@@ -27,7 +27,12 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
   const [suspending, setSuspending] = useState<OrganizerReviewRow | null>(null);
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
   const order = { rejected: 0, unverified: 1, verified: 2, pending: 3 } as const;
-  const rest = [...others].sort((a, b) => order[a.organizer.verification] - order[b.organizer.verification] || a.organizer.brand.localeCompare(b.organizer.brand));
+  const rest = [...others].sort(
+    (a, b) =>
+      Number(!!b.organizer.suspended) - Number(!!a.organizer.suspended) ||
+      order[a.organizer.verification] - order[b.organizer.verification] ||
+      a.organizer.brand.localeCompare(b.organizer.brand),
+  );
 
   const approve = (r: OrganizerReviewRow) => {
     setError(null);
@@ -49,9 +54,7 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
           Waiting for verification <span className="font-mono text-base font-semibold tabular text-ink-3">{pending.length}</span>
         </h2>
         {pending.length === 0 ? (
-          <EmptyState icon="shield" title="Nobody is waiting" as="h3">
-            <p>When an organizer uploads their documents, they appear here for you to check.</p>
-          </EmptyState>
+          <p className="text-ink-2">Nobody is waiting. Organizers appear here when they send their documents.</p>
         ) : (
           <>
             <p className="mb-4 flex items-start gap-2 text-sm text-ink-3">
@@ -76,7 +79,7 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
 
       <section aria-labelledby="oo-h" className="mt-10">
         <h2 id="oo-h" className="mb-3 text-xl font-bold">
-          All other organizers <span className="font-mono text-base font-semibold tabular text-ink-3">{rest.length}</span>
+          {pending.length ? "All other organizers" : "All organizers"} <span className="font-mono text-base font-semibold tabular text-ink-3">{rest.length}</span>
         </h2>
         {rest.length === 0 ? (
           <p className="text-ink-3">No other organizers.</p>
@@ -88,7 +91,7 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
                   <div className="min-w-0">
                     <p className="font-semibold [overflow-wrap:anywhere]">
                       {r.organizer.verification === "verified" ? (
-                        <Link href={`/organizers/${r.organizer.userId}`} className="text-ink">
+                        <Link href={`/organizers/${r.organizer.userId}`} className="text-harbor-ink underline">
                           {r.organizer.brand}
                         </Link>
                       ) : (
@@ -147,7 +150,11 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
           flash.show(<>{r.organizer.brand} {suspended ? "is suspended" : "is active again"}. They were notified.</>);
         }}
       >
-        <p>While suspended, their trips are hidden and take no requests or approvals. Confirmed bookings stay.</p>
+        <p>
+          {suspending?.organizer.suspended
+            ? "Their trips show again and can take requests and approvals."
+            : "While suspended, their trips are hidden and take no requests or approvals. Confirmed bookings stay."}
+        </p>
       </ReasonDialog>
 
       <ReasonDialog

@@ -50,7 +50,8 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
-      className="sheet [&[open]]:flex [&[open]]:flex-col"
+      // flex-col stays on while closing: display is held for the exit animation, the direction is not.
+      className="sheet flex-col [&[open]]:flex"
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
       onClose={onClose}

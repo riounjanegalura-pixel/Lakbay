@@ -42,7 +42,13 @@ function Published({ ctx }: { ctx: AdminCtx }) {
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const flash = useFlash();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(ctx.now);
-  const trips = ctx.db.packages.filter((p) => p.status === "published" && p.content.endDate >= today);
+  const trips = ctx.db.packages
+    .filter((p) => p.status === "published" && p.content.endDate >= today)
+    .sort((a, b) => a.content.startDate.localeCompare(b.content.startDate));
+  const brandOf = (organizerId: string) => ctx.db.organizers.find((o) => o.userId === organizerId)?.brand ?? "Unknown organizer";
+  const liveOn = (packageId: string) =>
+    ctx.db.bookings.filter((b) => b.packageId === packageId && ["pending", "awaiting_payment", "confirmed"].includes(b.status)).length;
+  const hit = removing ? liveOn(removing.id) : 0;
   return (
     <section aria-labelledby="pub-h" className="mt-10">
       <h2 id="pub-h" className="mb-3 text-xl font-bold">
@@ -56,7 +62,11 @@ function Published({ ctx }: { ctx: AdminCtx }) {
           {trips.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
               <p className="min-w-0 [overflow-wrap:anywhere]">
-                <span className="font-semibold">{p.content.name}</span>
+                {/* Open it before deciding to take it down. */}
+                <Link href={`/trips/${p.id}`} className="inline-block font-semibold text-harbor-ink underline">
+                  {p.content.name}
+                </Link>
+                <span className="block text-sm text-ink-2">{brandOf(p.organizerId)}</span>
                 <span className="block font-mono text-sm tabular text-ink-3">{formatDateRange(p.content.startDate, p.content.endDate)}</span>
               </p>
               <Button variant="quiet" size="sm" onClick={() => setRemoving({ id: p.id, name: p.content.name })} aria-haspopup="dialog">
@@ -84,7 +94,12 @@ function Published({ ctx }: { ctx: AdminCtx }) {
           setRemoving(null);
         }}
       >
-        <p>Every live booking is cancelled and everything paid is refunded. This can&apos;t be undone.</p>
+        {removing ? (
+          <p>
+            {hit === 0 ? "Nobody has a live booking on it. " : `${hit} live ${hit === 1 ? "booking is" : "bookings are"} cancelled and everything paid is refunded. `}This
+            can&apos;t be undone.
+          </p>
+        ) : null}
       </ReasonDialog>
     </section>
   );
@@ -402,9 +417,12 @@ function FullSummary({ c }: { c: PackageContent }) {
               ["Minimum joiners", c.minSlots ? <span key="m" className="font-mono tabular">{c.minSlots}</span> : "No minimum"],
               ["Down payment", hasDown ? <Money key="dp" amount={c.downPaymentPerSeat} /> : "None, pay in full"],
               ["Balance due", c.balanceDueDate ? <span key="b" className="tabular">{formatDate(c.balanceDueDate)}</span> : "—"],
-              ["Photos", c.photos.length ? `${c.photos.length}` : "None"],
+              ["Processing fee", <span key="f" className="font-mono tabular">{c.processingFeePercent ?? 10}%</span>],
             ]}
           />
+        </Section>
+        <Section title="Photos">
+          <Photos photos={c.photos} />
         </Section>
         <div className="grid gap-6 sm:grid-cols-2">
           <Section title="Inclusions">
@@ -423,6 +441,21 @@ function FullSummary({ c }: { c: PackageContent }) {
         <DayByDay c={c} headingLevel="h4" />
       </Section>
     </div>
+  );
+}
+
+/** The pictures themselves: approving a listing publishes them. */
+function Photos({ photos }: { photos: string[] }) {
+  if (photos.length === 0) return <p className="font-normal text-ink-3">None</p>;
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {photos.map((src, i) => (
+        <li key={i} className="h-24 w-36 overflow-hidden rounded-md border border-line bg-paper-2">
+          {/* eslint-disable-next-line @next/next/no-img-element -- stored photos are data URLs */}
+          <img src={src} alt={`Trip photo ${i + 1}`} className="size-full object-cover" />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -595,7 +628,7 @@ function FieldValue({ field, value }: { field: keyof PackageContent; value: Pack
     case "exclusions":
       return <ItemList items={value as string[]} empty="None" />;
     case "photos":
-      return <span>{(value as string[]).length ? `${(value as string[]).length} photos` : "None"}</span>;
+      return <Photos photos={value as string[]} />;
     default:
       return <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{(value as string) || "—"}</span>;
   }

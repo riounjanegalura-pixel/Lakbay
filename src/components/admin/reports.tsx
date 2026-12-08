@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Chip, StatusChip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
-import { EmptyState } from "@/components/ui/surface";
 import { PageHead, ReasonDialog, useFlash } from "@/components/organizer/kit";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
 import { EvidenceBlock } from "./evidence";
@@ -35,8 +34,7 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
   return (
     <>
       <PageHead title="Reports">
-        Problems travelers and organizers raised about a listing or a booking. On a traveler&apos;s booking dispute the organizer can reply once; you can resolve at any
-        time. Resolve each with a note; the person who reported it is notified.
+        Problems with a listing or a booking. Resolve each with a note; the person who reported it is notified.
       </PageHead>
       {flash.node}
 
@@ -45,9 +43,7 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
           Open <span className="font-mono text-base font-semibold tabular text-ink-3">{openSorted.length}</span>
         </h2>
         {openSorted.length === 0 ? (
-          <EmptyState icon="flag" title="No open reports" as="h3">
-            <p>Reports from trip pages and bookings show up here. You are notified when one arrives.</p>
-          </EmptyState>
+          <p className="text-ink-2">No open reports. You are notified when one arrives.</p>
         ) : (
           <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
             {openSorted.map((r, i) => (

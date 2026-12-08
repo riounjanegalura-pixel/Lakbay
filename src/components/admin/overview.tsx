@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { adminOverview, adminReceipts, adminRefunds, pendingListings, reportsForAdmin } from "@/lib/db/repo";
+import { adminOverview, adminReceipts, adminRefunds, payoutRows, pendingListings, reportsForAdmin } from "@/lib/db/repo";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { PageHead } from "@/components/organizer/kit";
@@ -10,9 +10,10 @@ import { AdminScreen, type AdminCtx } from "./admin-screen";
 
 /**
  * The admin's first glance: the queues that have something waiting (the
- * empty ones fold into one quiet line), then plain totals. The one orange
- * action goes to the most urgent queue: open reports first (a traveler or organizer is stuck on a problem now), then organizers
- * (every listing of theirs is blocked until they are verified), then listings.
+ * empty ones fold into one quiet line), then plain totals. The tiles and the one
+ * orange action share one order: money someone is waiting on (receipts, refunds),
+ * then reports, organizers (their listings are blocked until verified), listings,
+ * and last the payouts that are ready to release.
  */
 export function AdminOverview() {
   return <AdminScreen title="Overview">{(ctx) => <Overview ctx={ctx} />}</AdminScreen>;
@@ -37,6 +38,8 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
 
   const receipts = adminReceipts(ctx.db);
   const refunds = adminRefunds(ctx.db).open.filter((r) => r.refund.status === "organizer_approved" || !r.view.booking.release);
+  const oldestRefund = refunds.map((r) => r.refund.requestedAt).sort()[0];
+  const payouts = payoutRows(ctx.db, ctx.now).held.filter((p) => !p.refusal);
 
   const primary =
     receipts.length > 0 ? (
@@ -64,10 +67,14 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
         Review {plural(ov.listingsPending, "listing", "listings")}
         <Icon name="arrow-right" size={18} />
       </ButtonLink>
+    ) : payouts.length > 0 ? (
+      <ButtonLink href="/admin/payouts" variant="primary">
+        Release {plural(payouts.length, "payout", "payouts")}
+        <Icon name="arrow-right" size={18} />
+      </ButtonLink>
     ) : undefined;
 
   const queues: QueueSpec[] = [
-    { key: "refunds", href: "/admin/refunds", icon: "refund", label: "Refunds waiting", count: refunds.length, baseline: null },
     {
       key: "receipts",
       href: "/admin/receipts",
@@ -75,6 +82,14 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
       label: "Receipts to check",
       count: receipts.length,
       baseline: receipts[0] ? <>oldest <span className="font-mono tabular">{ago(receipts[0].payment.submittedAt, ctx.now)}</span> ago</> : null,
+    },
+    {
+      key: "refunds",
+      href: "/admin/refunds",
+      icon: "refund",
+      label: "Refunds waiting",
+      count: refunds.length,
+      baseline: oldestRefund ? <>oldest <span className="font-mono tabular">{ago(oldestRefund, ctx.now)}</span> ago</> : null,
     },
     {
       key: "reports",
@@ -100,6 +115,7 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
       count: ov.listingsPending,
       baseline: ov.listingsPending ? [newCount ? `${newCount} new` : null, editCount ? `${plural(editCount, "edit", "edits")}` : null].filter(Boolean).join(" · ") : null,
     },
+    { key: "payouts", href: "/admin/payouts", icon: "wallet", label: "Payouts to release", count: payouts.length, baseline: null },
   ];
 
   return (

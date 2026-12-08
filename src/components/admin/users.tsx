@@ -10,7 +10,8 @@ import { AdminScreen, type AdminCtx } from "./admin-screen";
  * Everyone on Lakbay. One semantic table (Chrome responsive-table guide):
  * from a 36rem container (768px screens with the rail) it is a table with a
  * sticky header; narrower, each row becomes a card whose cells carry their
- * column name, so the header relationship survives on phones.
+ * column name, so the header relationship survives on phones. A card leaves out
+ * the cells that cannot apply to that role (data-na).
  */
 export function AdminUsers() {
   return <AdminScreen title="Users">{(ctx) => <Users ctx={ctx} />}</AdminScreen>;
@@ -68,19 +69,26 @@ function Users({ ctx }: { ctx: AdminCtx }) {
                       {role.label}
                     </Chip>
                   </td>
-                  <td data-label="Verification">
+                  <td data-label="Verification" data-na={r.organizer ? undefined : true}>
                     {r.organizer ? (
-                      <VerificationChip status={r.organizer.verification} />
+                      <span className="flex flex-wrap gap-1.5">
+                        <VerificationChip status={r.organizer.verification} />
+                        {r.organizer.suspended ? (
+                          <Chip tone="danger" icon="ban">
+                            Suspended
+                          </Chip>
+                        ) : null}
+                      </span>
                     ) : (
                       <span className="text-ink-3">
                         —<span className="sr-only">not an organizer</span>
                       </span>
                     )}
                   </td>
-                  <td data-label="Bookings" className="num font-mono tabular">
+                  <td data-label="Bookings" className="num font-mono tabular" data-na={r.user.role !== "traveler" && r.bookings === 0 ? true : undefined}>
                     {r.bookings}
                   </td>
-                  <td data-label="Packages" className="num font-mono tabular">
+                  <td data-label="Packages" className="num font-mono tabular" data-na={r.organizer ? undefined : true}>
                     {r.packages}
                   </td>
                 </tr>

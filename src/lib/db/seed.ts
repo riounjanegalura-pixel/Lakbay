@@ -110,7 +110,7 @@ export function createSeed(now: Date = new Date()): DbState {
     {
       userId: "u_org3",
       brand: "Bagong Biyahe",
-      bio: "New organizer. Documents not yet uploaded.",
+      bio: "New organizer running small weekend trips.",
       verification: "unverified",
       idDocName: null,
       permitDocName: null,
