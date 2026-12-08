@@ -16,7 +16,7 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     // Tests never touch the shared Supabase data, real money or real email, whatever .env.local says. Blank wins over the file.
-    env: { NEXT_PUBLIC_SUPABASE_URL: " ", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: " ", PAYMONGO_SECRET_KEY: " ", BREVO_API_KEY: " " },
+    env: { NEXT_PUBLIC_SUPABASE_URL: " ", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: " ", PAYMONGO_SECRET_KEY: " ", BREVO_API_KEY: " ", MAIL_FROM_ADDRESS: " " },
     timeout: 300_000,
   },
 });

@@ -1413,7 +1413,7 @@ export function submitVerificationDocs(state: DbState, input: { organizerId: str
   return s;
 }
 
-// ── accounts (front-end demo: no passwords, no email is sent; real auth is Phase 7) ──
+// ── accounts (no passwords yet; the sign-in screens check an emailed code) ──
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

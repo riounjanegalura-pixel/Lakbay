@@ -24,15 +24,21 @@ const config = supabaseConfig(
 );
 /** Null unless Supabase is set up: the app then stays browser-only. */
 const remote = config
-  ? createSync(config, {
-      get: () => ensure(),
-      set: (next) => {
-        state = next;
-        loaded = true;
-        persist(next);
-        emit();
+  ? createSync(
+      config,
+      {
+        get: () => ensure(),
+        set: (next) => {
+          state = next;
+          loaded = true;
+          persist(next);
+          emit();
+        },
       },
-    })
+      undefined,
+      // The server picks out which of these are worth an email.
+      (ids) => void fetch("/api/mail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: ids.slice(0, 20) }) }).catch(() => {}),
+    )
   : null;
 let poll: ReturnType<typeof setInterval> | null = null;
 

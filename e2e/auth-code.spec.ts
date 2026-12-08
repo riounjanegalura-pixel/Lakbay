@@ -31,8 +31,7 @@ test("sign in: email, then the code step; a short code is refused, any 6 digits 
   await page.getByLabel("6-digit code").fill("12ab34");
   await page.getByRole("button", { name: "Verify" }).click();
   await expect(page.getByText("Enter the 6-digit code from the email.")).toBeVisible();
-  await page.getByRole("button", { name: "Send a new code" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "A new code was sent" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Skip the code" })).toBeVisible();
   await page.getByLabel("6-digit code").fill("123456");
   await page.getByRole("button", { name: "Verify" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
@@ -74,4 +73,23 @@ test("can't sign in: resend page leads to the same code step and signs in", asyn
   await page.getByRole("button", { name: "Verify" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/forgot"));
   expect(await noSideways(page)).toBeLessThanOrEqual(0);
+});
+
+test("sign up with a real address: only the emailed code works", async ({ page }) => {
+  // The email server is faked: tests never send mail.
+  await page.route("**/api/code", (r) => r.fulfill({ json: { token: `9999999999999.${"a".repeat(64)}` } }));
+  await page.route("**/api/code/check", (r) => r.fulfill({ json: { result: r.request().postDataJSON().code === "424242" ? "ok" : "wrong" } }));
+  await signedOutAt(page, "/signup");
+  await page.getByLabel("Full name").fill("Dana Cruz");
+  await page.getByLabel("Email").fill("dana.cruz@gmail.com");
+  await page.getByLabel("Mobile number").fill("0917 123 4567");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText(/We sent a 6-digit code to/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Skip the code" })).toHaveCount(0);
+  await page.getByLabel("6-digit code").fill("111111");
+  await page.getByRole("button", { name: "Verify" }).click();
+  await expect(page.getByText("That is not the code we sent.")).toBeVisible();
+  await page.getByLabel("6-digit code").fill("424242");
+  await page.getByRole("button", { name: "Verify" }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/signup"));
 });

@@ -2,7 +2,7 @@
 
 /**
  * Sign in, sign up and can't-sign-in. FRONT-END DEMO: there are no passwords. Each path ends in
- * a 6-digit code step (code-step.tsx); no email is sent until Brevo is wired in (Phase 7).
+ * a 6-digit code step (code-step.tsx), emailed through Brevo.
  * Autofill per the Chrome sign-in / sign-up guides: one form each, stable
  * ids and names, type=email + autocomplete=username, spellcheck off on
  * identifiers, a single full-name field, enterkeyhint on the last field.

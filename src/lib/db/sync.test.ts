@@ -145,4 +145,24 @@ describe("supabaseConfig", () => {
     });
     expect(supabaseConfig("https://a.supabase.co/rest/v1/", "k")?.url).toBe("https://a.supabase.co");
   });
+
+  it("reports a new notice once, from the device that saved it", async () => {
+    const server = fakeServer();
+    const heard: string[][] = [];
+    const make = () => {
+      let state: DbState = createSeed();
+      const sync = createSync({ url: "https://example.supabase.co", key: "sb_publishable_x" }, { get: () => state, set: (s) => void (state = s) }, server.fetch, (ids) => heard.push(ids));
+      return { sync, act: (op: (s: DbState) => DbState) => ((state = op(state)), sync.queue(op)) };
+    };
+    const a = make();
+    const b = make();
+    await a.sync.run();
+    await b.sync.run();
+    a.act((s) => ({ ...s, notifications: [{ id: "n_new", userId: "u_ben", title: "Refund sent", body: "x", href: "/", createdAt: s.seededAt, read: false }, ...s.notifications] }));
+    await a.sync.run();
+    await b.sync.run();
+    b.act(say("later"));
+    await b.sync.run();
+    expect(heard).toEqual([["n_new"]]);
+  });
 });

@@ -30,7 +30,8 @@ export function shared(s: DbState): DbState {
   return { ...s, sessionUserId: null };
 }
 
-export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof fetch = (...a) => fetch(...a)) {
+export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof fetch = (...a) => fetch(...a), onNotices: (ids: string[]) => void = () => {}) {
+  let known = new Set<string>(); // notices the shared data already holds
   let version: number | null = null; // shared version this device is based on
   const pending: Op[] = [];
   let running: Promise<void> | null = null;
@@ -75,12 +76,14 @@ export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof f
         });
         if (made === "conflict") continue;
         version = 1;
+        known = new Set(host.get().notifications.map((n) => n.id));
         pending.splice(0, sent);
       } else if (head[0].version !== version) {
         const full = await call(`?id=eq.${ROW}&select=data,version`);
         if (full === "conflict" || !full.length) return;
         const data = migrate(full[0].data);
         if (!data) throw new Error("The shared data cannot be read by this version of the app.");
+        known = new Set(data.notifications.map((n) => n.id));
         adopt(data);
         version = full[0].version;
       }
@@ -88,12 +91,17 @@ export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof f
       if (!pending.length || version === null) return;
 
       const sent = pending.length;
+      const data = shared(host.get());
       const saved = await call(`?id=eq.${ROW}&version=eq.${version}&select=version`, {
         method: "PATCH",
-        body: JSON.stringify({ data: shared(host.get()), version: version + 1 }),
+        body: JSON.stringify({ data, version: version + 1 }),
       });
       if (saved !== "conflict" && saved.length) {
         version += 1;
+        // Only the device whose save added a notice reports it, so each is emailed once.
+        const added = data.notifications.map((n) => n.id).filter((id) => !known.has(id));
+        known = new Set(data.notifications.map((n) => n.id));
+        if (added.length) onNotices(added);
         pending.splice(0, sent);
         if (!pending.length) return;
       }

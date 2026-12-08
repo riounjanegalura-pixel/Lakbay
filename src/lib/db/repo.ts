@@ -133,7 +133,7 @@ export const repo = {
   updateOrganizerProfile: wrap((s, input: { organizerId: string; brand: string; bio: string; gcashNumber: string; bankDetails: string }) => actions.updateOrganizerProfile(s, input)),
   submitVerificationDocs: wrap((s, input: { organizerId: string; idDocName: string; permitDocName: string; dotDocName?: string }) => actions.submitVerificationDocs(s, input)),
 
-  // Accounts (front-end demo only: no passwords, no email is sent; real auth is Phase 7)
+  // Accounts (no passwords yet; the sign-in screens check an emailed code)
   signUp(input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string }): string {
     return commit((s) => {
       const r = actions.signUp(s, input);
