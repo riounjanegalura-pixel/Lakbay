@@ -35,7 +35,7 @@ export function ownedBooking(db: DbState, id: string): { v: BookingView } | { bl
     return {
       blocked: (
         <Gate back="/bookings" backLabel="My bookings" icon="user" title="This booking belongs to another account" action={<ButtonLink href="/bookings" variant="secondary">My bookings</ButtonLink>}>
-          Only the traveler who made the request can pay for or cancel it. Switch user in the DEMO bar to act as them.
+          Only the traveler who made the request can pay for or cancel it. Sign in as them to do that.
         </Gate>
       ),
     };

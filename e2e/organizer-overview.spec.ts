@@ -17,12 +17,8 @@ test("the organizer overview lists an unanswered message as waiting, within a ph
   const tile = page.getByRole("main").getByRole("link", { name: /Unanswered messages 1/ });
   await expect(tile).toBeInViewport();
   await expect(page.getByRole("link", { name: "Answer 1 message" })).toBeVisible();
-  // The demo bar keeps its button names while showing only an icon on a narrow phone.
-  const demo = page.getByRole("button", { name: "Demo controls" });
-  const tour = page.getByRole("button", { name: "QA tour" });
-  await expect(demo).toBeVisible();
-  expect((await demo.boundingBox())!.x + (await demo.boundingBox())!.width).toBeLessThanOrEqual(360);
-  await expect(tour).toBeVisible();
+  // Panel mode is hidden until its secret is typed.
+  await expect(page.getByRole("button", { name: "Panel mode" })).toHaveCount(0);
   await page.screenshot({ path: "test-results/overview-phone.png", fullPage: true });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.screenshot({ path: "test-results/overview-desktop.png" });

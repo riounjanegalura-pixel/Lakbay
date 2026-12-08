@@ -108,8 +108,7 @@ export function BookRequest({ id }: { id: string }) {
   if (user.role !== "traveler") {
     return (
       <Blocked back={back} backLabel="Back to the trip" icon="user" title="Requests are for travelers">
-        You are signed in as {user.name}, an {user.role}. Sign out from your profile and sign in as a traveler, or use{" "}
-        <strong>Demo controls</strong> in the DEMO bar at the top to switch.
+        You are signed in as {user.name}, an {user.role}. Sign out from your profile and sign in as a traveler.
       </Blocked>
     );
   }

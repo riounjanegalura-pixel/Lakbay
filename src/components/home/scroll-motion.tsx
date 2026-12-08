@@ -56,7 +56,7 @@ export function Parallax({ distance, className, children }: { distance: number; 
   );
 }
 
-/** Thin harbor bar under the DEMO strip that fills as the page is read. Decorative. */
+/** Thin harbor bar at the top that fills as the page is read. Decorative. */
 export function ScrollProgressBar() {
   const ref = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();

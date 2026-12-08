@@ -81,7 +81,7 @@ export function OrganizerScreen({ title, children }: { title: string; children: 
         >
           <p>
             You are signed in as {user ? `${user.name}, ${user.role === "admin" ? "the admin" : `a ${user.role}`}` : "nobody"}. To see requests, receipts and
-            packages, open <strong>Demo controls</strong> in the dark strip at the top and switch to an organizer.
+            packages, sign in with an organizer account.
           </p>
         </EmptyState>
       </>

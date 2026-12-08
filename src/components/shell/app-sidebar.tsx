@@ -73,8 +73,7 @@ export function AppSidebar({
   const bellRow = needsNotificationsRow(items);
 
   return (
-    // Starts under the DEMO strip (2.75rem, sticky), so the two never overlap.
-    <Sidebar collapsible="icon" className="app-sidebar top-11 h-[calc(100svh-2.75rem)]">
+    <Sidebar collapsible="icon" className="app-sidebar">
       <SidebarHeader className="h-16 flex-row items-center gap-1 border-b border-sidebar-border group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:py-3">
         <SidebarMenu className="min-w-0 flex-1">
           <SidebarMenuItem>

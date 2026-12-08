@@ -52,7 +52,7 @@ export function AdminScreen({ title, children }: { title: string; children: (ctx
         >
           <p>
             You are signed in as {user.name}, {user.role === "organizer" ? "an organizer" : "a traveler"}. To verify organizers, review
-            listings and resolve reports, open <strong>Demo controls</strong> in the dark strip at the top and switch to the admin.
+            listings and resolve reports, sign in with the admin account.
           </p>
         </EmptyState>
       </>

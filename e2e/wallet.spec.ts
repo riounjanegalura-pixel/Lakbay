@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { EMAILS, signInAs } from "./helpers";
+import { EMAILS, openPanel, signInAs } from "./helpers";
 
 test("a traveler sees the wallet page, empty at first, on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
@@ -13,7 +13,7 @@ test("a traveler sees the wallet page, empty at first, on a phone", async ({ pag
 test("a fund can be used from the wallet; an expired one cannot", async ({ page }) => {
   await signInAs(page, EMAILS.ana);
   await page.goto("/wallet");
-  await page.getByRole("button", { name: "QA tour" }).click();
+  await openPanel(page, "Screens");
   await page.getByRole("button", { name: "Make a travel fund (traveler)" }).click();
   // Add an already expired copy next to the fresh one.
   await page.evaluate(() => {

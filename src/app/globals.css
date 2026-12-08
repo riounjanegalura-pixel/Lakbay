@@ -138,8 +138,7 @@
    of the fixed phone tab bar and, on Book and Pay, of the sticky submit bar. */
 html {
   scroll-padding-block-end: calc(var(--tabbar-h) + var(--safe-bottom) + 0.5rem);
-  /* The sticky DEMO strip (2.75rem) never covers a focused or linked-to element. */
-  scroll-padding-block-start: 3.25rem;
+  scroll-padding-block-start: 0.5rem;
 }
 html:has(.submit-bar) {
   scroll-padding-block-end: calc(var(--tabbar-h) + var(--safe-bottom) + var(--submit-bar-h, 7rem) + 1rem);
@@ -1417,11 +1416,11 @@ html:has(.submit-bar) {
  * booking-journey.tsx). Motion's hooks only flip attributes or write transforms; the looks are here.
  */
 @layer components {
-  /* Reading progress under the sticky DEMO strip (2.75rem). scaleX comes from Motion. */
+  /* Reading progress at the top edge. scaleX comes from Motion. */
   .scroll-progress {
     position: fixed;
     inset-inline: 0;
-    inset-block-start: 2.75rem;
+    inset-block-start: 0;
     z-index: 30;
     block-size: 3px;
     background: var(--color-harbor);
@@ -1598,11 +1597,11 @@ html:has(.submit-bar) {
   }
   html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .journey-stage {
     position: sticky;
-    inset-block-start: 2.75rem;
+    inset-block-start: 0;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    min-block-size: calc(100svh - 2.75rem);
+    min-block-size: 100svh;
     padding-block: 1.5rem;
   }
   /* --pad is at least half the ticket, so it never clips at stop 1 or stop 5. */

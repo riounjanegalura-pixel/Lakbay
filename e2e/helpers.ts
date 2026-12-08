@@ -23,6 +23,23 @@ export async function signInAs(page: Page, email: string) {
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
 }
 
+/** Opens panel mode with its secret, on whatever page is open, and shows one of its tabs. */
+export async function openPanel(page: Page, tab: "Walkthroughs" | "Screens" | "Controls") {
+  const button = page.getByRole("button", { name: "Panel mode" });
+  const dialog = page.getByRole("dialog", { name: "Panel mode" });
+  // The page has to be listening before the secret is typed.
+  await expect(async () => {
+    if (!(await button.isVisible())) await page.keyboard.type("lakbayqa");
+    await expect(button).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  // The sheet may still be sliding shut from the last stop: open it again until the tab takes the click.
+  const chosen = dialog.getByRole("tab", { name: tab });
+  await expect(async () => {
+    if (!(await chosen.isVisible())) await button.click({ timeout: 1000 });
+    await chosen.click({ timeout: 1000 });
+  }).toPass();
+}
+
 /** A YYYY-MM-DD date `days` from now, in local time. */
 export function dateIn(days: number): string {
   const d = new Date();

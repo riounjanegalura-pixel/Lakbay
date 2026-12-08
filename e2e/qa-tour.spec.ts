@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { openPanel } from "./helpers";
 
-test("the QA tour signs in as the right person and opens each screen", async ({ page }) => {
+test("the screen tour signs in as the right person and opens each screen", async ({ page }) => {
   await page.goto("/trips");
   const stop = async (name: string) => {
-    await page.getByRole("button", { name: "QA tour" }).click();
+    await openPanel(page, "Screens");
     await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
   };
   await stop("Overview Four money cards");
@@ -12,7 +13,7 @@ test("the QA tour signs in as the right person and opens each screen", async ({ 
   await stop("Pay: awaiting payment");
   await expect(page).toHaveURL(/\/bookings\/.+\/pay/);
   await stop("Travel fund wallet");
-  await page.getByRole("button", { name: "QA tour" }).click();
+  await openPanel(page, "Screens");
   await page.getByRole("button", { name: "Make a travel fund (traveler)" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("fund-card")).toHaveCount(1);

@@ -82,7 +82,7 @@ export function BookingList() {
         </SignInGate>
       ) : user.role !== "traveler" ? (
         <EmptyState as="h2" icon="user" title="Bookings are for travelers">
-          <p>You are signed in as an {user.role}. Switch to a traveler in the DEMO bar at the top to see bookings.</p>
+          <p>You are signed in as an {user.role}. Sign in as a traveler to see bookings.</p>
         </EmptyState>
       ) : (
         <Tabs
