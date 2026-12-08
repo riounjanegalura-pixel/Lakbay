@@ -15,6 +15,8 @@ export default defineConfig({
     command: `npm run build && npm start -- -p ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
+    // Tests never touch the shared Supabase data, whatever .env.local says. Blank wins over the file.
+    env: { NEXT_PUBLIC_SUPABASE_URL: " ", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: " " },
     timeout: 300_000,
   },
 });

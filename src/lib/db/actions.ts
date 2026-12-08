@@ -562,6 +562,27 @@ export function verifyReceipt(state: DbState, input: { paymentId: string; adminI
     notify(s, b.travelerId, "Payment verified", `${pkg.content.name}: your payment arrived after the booking was cancelled. It will be refunded in full.`, `/bookings/${b.id}`, now);
     return s;
   }
+  // A down payment checked late must not cost the traveler: the balance could not be paid while we had not confirmed them.
+  let dueNote = "";
+  if (confirms && b.plan === "down_plus_balance" && verifiedPaid(s.payments, b.id) < bookingTotal(b)) {
+    if (now.getTime() >= startOfDay(pkg.content.startDate).getTime() && !b.checkedIn?.length) {
+      // The trip left without them: everything paid goes back.
+      b.status = "cancelled";
+      b.cancelKind = "refund";
+      b.reason = "The payment was checked after the trip had started.";
+      log(b, "cancelled", "system", now, b.reason);
+      approveFullRefund(s, b, { reason: "Payment checked after the trip had started", decisionNote: b.reason }, now);
+      notify(s, b.travelerId, "Booking cancelled", `${pkg.content.name}: your payment was checked after the trip had started, so it will be refunded in full.`, `/bookings/${b.id}`, now);
+      refreshPayment(s, b);
+      return s;
+    }
+    const soon = daysBefore(manilaDate(now), -3);
+    if (b.balanceDueDate < soon) {
+      b.balanceDueDate = soon;
+      delete b.overdueNotifiedAt;
+      dueNote = ` Pay your balance by ${formatDate(soon, { month: "short", day: "numeric" })}.`;
+    }
+  }
   const rest = wasAwaiting ? short : asked - got;
   notify(
     s,
@@ -569,7 +590,7 @@ export function verifyReceipt(state: DbState, input: { paymentId: string; adminI
     confirms ? "Booking confirmed" : got < asked ? "Part payment received" : "Payment verified",
     got < asked
       ? `${pkg.content.name}: ₱${got.toLocaleString("en-PH")} arrived. Send ₱${rest.toLocaleString("en-PH")} more${wasAwaiting ? " within 24 hours" : ""}.`
-      : `${pkg.content.name}: your payment was verified.`,
+      : `${pkg.content.name}: your payment was verified.${dueNote}`,
     `/bookings/${b.id}`,
     now,
   );
