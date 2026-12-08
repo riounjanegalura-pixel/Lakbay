@@ -33,7 +33,7 @@ function Requests({ ctx }: { ctx: OrgCtx }) {
       repo.approveBooking({ bookingId: r.view.booking.id, organizerId: ctx.user.id });
       flash.show(
         <>
-          Approved {r.view.booking.travelerNames[0]}&apos;s request for {r.view.trip.c.name}. Their 24-hour clock to pay and upload a receipt has started.
+          Approved {r.view.booking.travelerNames[0]}&apos;s request for {r.view.trip.c.name}. Their 24-hour clock to pay has started.
         </>,
       );
     } catch (e) {
@@ -222,7 +222,7 @@ function RequestCard({
         </Button>
       </div>
       <p id={`${id}-help`} className="mt-2 text-sm text-ink-3">
-        Approving starts {lead}&apos;s 24-hour clock to pay Lakbay and upload a receipt.
+        Approving starts {lead}&apos;s 24-hour clock to pay Lakbay.
       </p>
     </li>
   );

@@ -16,6 +16,7 @@ import {
   reviewOf,
   travelerReports,
   useDb,
+  type Refund,
   type Review,
   type TravelerReportRow,
   type BookingView,
@@ -42,12 +43,12 @@ import { RefundSteps } from "./refund-steps";
 import { REFUND_STATUS, RefundChip } from "./refund-chip";
 import { TripChecklist } from "./trip-checklist";
 import { SwapJoiner } from "./swap-joiner";
-import { EVENT, KIND_LABEL, eventNote } from "./booking-labels";
+import { EVENT, KIND_LABEL, METHOD, eventNote } from "./booking-labels";
 import { ChatBadge } from "./chat-badge";
 import { leavesLabel } from "./leaves";
 
 const CTA: Partial<Record<NextActionKind, string>> = {
-  pay: "Pay and upload the receipt",
+  pay: "Pay for your trip",
   reupload: "Upload a new receipt",
   pay_balance: "Pay the balance",
   review: "Review this trip",
@@ -135,11 +136,12 @@ function RefundOutcome({ v }: { v: BookingView }) {
             Recorded as sent on <span className="tabular">{formatDateTime(r.recordedAt)}</span>{r.reference ? <>, reference <span className="font-mono">{r.reference}</span></> : null}.
           </>
         ) : r.status === "approved" ? (
-          `${refundSender(v.booking) === "organizer" ? org : "Lakbay"} sends it to you by GCash or bank transfer, then records it here.`
+          `${refundSender(v.booking) === "organizer" ? org : "Lakbay"} sends it to you, then records it here.`
         ) : (
           m.detail
         )}
       </p>
+      <ClaimLinks r={r} />
       {r.decisionNote && !v.booking.reason?.endsWith(r.decisionNote) ? <p className="mt-1 text-sm text-ink-2">{r.rejectedBy === "admin" ? "Lakbay" : "Organizer"}&apos;s note: {r.decisionNote}</p> : null}
     </div>
   );
@@ -226,7 +228,7 @@ export function BookingDetail({ id }: { id: string }) {
           <Notice tone="danger" icon="alert" title="Your balance is overdue">
             <p>
               The balance of <Money amount={v.remaining} /> was due on{" "}
-              <span className="tabular">{formatDate(b.balanceDueDate)}</span>. Pay it and upload the receipt.
+              <span className="tabular">{formatDate(b.balanceDueDate)}</span>. Pay it before then.
               {v.graceEndsAt ? (
                 <>
                   {" "}
@@ -970,7 +972,7 @@ function Ledger({ v }: { v: BookingView }) {
                   <StatusChip kind="receipt" status={p.status} />
                 </div>
                 <p className="mt-1 text-sm text-ink-2">
-                  <Money amount={p.amount} className="font-semibold text-ink" /> · {p.method === "gcash" ? "GCash" : "Bank transfer"} ·
+                  <Money amount={p.amount} className="font-semibold text-ink" /> · {METHOD[p.method]} ·
                   uploaded <span className="tabular">{formatDateTime(p.submittedAt)}</span>
                 </p>
                 {p.status === "rejected" && p.rejectReason ? (
@@ -1002,6 +1004,7 @@ function Ledger({ v }: { v: BookingView }) {
                       Recorded as sent <span className="tabular">{formatDateTime(r.recordedAt)}</span>
                     </p>
                   ) : null}
+                  <ClaimLinks r={r} />
                 </li>
               ))}
             </ul>
@@ -1066,5 +1069,22 @@ export function BookingDetailSkeleton() {
       </div>
       <Skeleton className="mt-6 h-40 rounded-lg" />
     </Loading>
+  );
+}
+
+/** PayMongo's pages for taking a QR refund back. Only the traveler's own booking page shows them. */
+function ClaimLinks({ r }: { r: Refund }) {
+  if (!r.claimLinks?.length) return null;
+  return (
+    <div className="mt-2 space-y-1">
+      {r.claimLinks.map((url, i) => (
+        <p key={url}>
+          <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-semibold text-harbor underline underline-offset-2">
+            Claim your refund{r.claimLinks!.length > 1 ? ` (${i + 1} of ${r.claimLinks!.length})` : ""}
+          </a>
+        </p>
+      ))}
+      <p className="text-sm text-ink-3">PayMongo opens in a new tab. The page works for 3 days. Capstone demo: it returns ₱1 per payment.</p>
+    </div>
   );
 }

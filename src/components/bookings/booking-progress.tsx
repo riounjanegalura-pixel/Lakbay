@@ -5,14 +5,14 @@ import { Icon } from "@/components/ui/icon";
 
 /**
  * The booking journey, the same five steps everywhere a booking appears:
- * Request → Organizer approves → Pay and upload receipt → Lakbay verifies → Confirmed.
+ * Request → Organizer approves → Pay → Lakbay verifies → Confirmed.
  * Current step = filled node with a ring and the word "Now"; orange only when
  * it is the traveler's turn. Terminal states end the line with an X.
  */
 export const JOURNEY_STEPS = [
   { long: "Request", short: "Request" },
   { long: "Organizer approves", short: "Approve" },
-  { long: "Pay and upload receipt", short: "Pay" },
+  { long: "Pay by QR or receipt", short: "Pay" },
   { long: "Lakbay verifies", short: "Verify" },
   { long: "Confirmed", short: "Confirmed" },
 ] as const;
@@ -99,7 +99,7 @@ export function journeyOf(v: BookingView, now: Date): Journey {
         current: 1,
         waitingOn: "organizer",
         now: `Waiting on ${org} to approve your request.`,
-        next: "Then you pay Lakbay and upload the receipt.",
+        next: "Then you pay Lakbay.",
       };
     case "awaiting_payment":
       if (submitted)
@@ -115,7 +115,7 @@ export function journeyOf(v: BookingView, now: Date): Journey {
         now:
           b.paymentStatus === "receipt_rejected"
             ? "Your turn: your receipt was rejected. Upload a corrected one."
-            : `Your turn: send ${v.nextRequired ? formatPeso(v.nextRequired.amount) : "the payment"} and upload the receipt.`,
+            : `Your turn: send ${v.nextRequired ? formatPeso(v.nextRequired.amount) : "the payment"} to Lakbay.`,
         next: "Then Lakbay verifies it and you're confirmed.",
       };
     case "confirmed":
@@ -232,7 +232,7 @@ export function organizerJourneyOf(v: BookingView, now: Date): Journey {
         : {
             ...t,
             waitingOn: "joiner",
-            now: b.paymentStatus === "receipt_rejected" ? `Waiting on ${lead} to upload a corrected receipt.` : `Waiting on ${lead} to pay and upload the receipt.`,
+            now: b.paymentStatus === "receipt_rejected" ? `Waiting on ${lead} to upload a corrected receipt.` : `Waiting on ${lead} to pay.`,
             next: undefined,
           };
     case "confirmed":

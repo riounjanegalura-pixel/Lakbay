@@ -1,5 +1,6 @@
 "use client";
 
+import { PayMongoRefund, refundableQr } from "./paymongo-refund";
 import { useState } from "react";
 import { adminRefunds, refundSender, repo, type RefundRow } from "@/lib/db/repo";
 import { formatDateTime, formatPeso } from "@/lib/format";
@@ -36,8 +37,8 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
   return (
     <>
       <PageHead title="Refunds">
-        Approve what organizers passed on. While Lakbay holds the money you send it and record the reference; after release the organizer does. No money moves in
-        this prototype.
+        Approve what organizers passed on. While Lakbay holds the money you send it and record the reference; after release the organizer does. Capstone demo: only
+        ₱1 per payment was really received.
       </PageHead>
       {flash.node}
 
@@ -170,6 +171,21 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
         }}
       >
         <p>Recording cancels the booking if it is still active.</p>
+        {sending && refundableQr(sending.view.payments, sending.view.refunds).length ? (
+          <PayMongoRefund
+            intentIds={refundableQr(sending.view.payments, sending.view.refunds)}
+            onDone={(reference, claimLinks, failed) => {
+              repo.recordRefund({ refundId: sending.refund.id, actorId: ctx.user.id, reference, claimLinks });
+              flash.show(
+                <>
+                  PayMongo is refunding {sending.view.booking.travelerNames[0]}.{failed ? ` ${failed} payment could not be refunded: send ₱1 for it yourself.` : ""}
+                </>,
+              );
+              setSending(null);
+            }}
+          />
+        ) : null}
+        <p className="font-semibold">Sending it yourself? Capstone demo: send ₱1, never the amount shown.</p>
       </ReasonDialog>
     </>
   );

@@ -20,7 +20,7 @@ export type PaymentStatus =
 
 export type PaymentPlan = "full" | "down_plus_balance";
 export type PaymentKind = "full" | "down" | "balance";
-export type PaymentMethod = "gcash" | "bank" | "fund";
+export type PaymentMethod = "gcash" | "bank" | "fund" | "qr";
 export type ReceiptDecision = "submitted" | "verified" | "rejected";
 export type RefundStatus = "requested" | "organizer_approved" | "approved" | "rejected" | "recorded";
 export type Verification = "unverified" | "pending" | "verified" | "rejected";
@@ -191,6 +191,8 @@ export interface Booking {
   travelerBirthdates?: string[];
   /** Price of each seat, same order as travelerNames, when the package had child or infant prices. */
   seatPrices?: number[];
+  /** A QR code waiting for PayMongo to say it was paid. */
+  qr?: QrRequest;
   /** The travel fund to apply when the organizer approves. */
   useFundId?: string;
   /** Lakbay released the money it held to the organizer. Recorded only, once. */
@@ -215,6 +217,16 @@ export interface Booking {
   refundTerms?: RefundTerms;
   createdAt: string;
   timeline: TimelineEvent[];
+}
+
+export interface QrRequest {
+  intentId: string;
+  kind: PaymentKind;
+  /** The Lakbay amount this code pays for. The code itself charges ₱1 (demo). */
+  amount: number;
+  /** The QR picture, as PayMongo sent it. */
+  image: string;
+  createdAt: string;
 }
 
 export interface JoinerSwap {
@@ -276,6 +288,8 @@ export interface TravelFund {
 export interface Payment {
   /** The travel fund a "fund" payment came from. */
   fundId?: string;
+  /** The PayMongo payment intent behind a "qr" payment. */
+  intentId?: string;
   id: string;
   bookingId: string;
   kind: PaymentKind;
@@ -311,6 +325,8 @@ export interface Refund {
   mandatory?: boolean;
   /** Reference number of the money sent back. */
   reference?: string;
+  /** PayMongo pages where the traveler claims a QR refund. Each works for 3 days. */
+  claimLinks?: string[];
 }
 
 export interface Review {

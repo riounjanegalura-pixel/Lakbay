@@ -29,7 +29,7 @@ test.describe("landing page, signed out", () => {
     await expect(page.getByText("You pay Lakbay.")).toBeVisible();
     const how = page.locator("section", { has: page.getByRole("heading", { name: "How booking works" }) });
     await expect(how.getByText(/keeps 10% as its platform fee/)).toBeVisible();
-    for (const step of ["Request", "Organizer approves", "Pay and upload receipt", "Lakbay verifies", "Confirmed"])
+    for (const step of ["Request", "Organizer approves", "Pay by QR or receipt", "Lakbay verifies", "Confirmed"])
       await expect(how.getByRole("heading", { level: 3, name: step, exact: true })).toBeVisible();
     await expect(page.getByText("Refundable po ba?")).toBeVisible();
     await expect(page.getByText(/full refund or a travel fund with the same organizer/)).toBeVisible();
@@ -91,7 +91,7 @@ test.describe("landing page, signed out", () => {
     await scrollJourneyTo(page, 0);
     await expect(current).toHaveText("Request");
     await scrollJourneyTo(page, 0.5);
-    await expect(current).toHaveText("Pay and upload receipt");
+    await expect(current).toHaveText("Pay by QR or receipt");
     await scrollJourneyTo(page, 1);
     await expect(current).toHaveText("Confirmed");
     // The stage stays on screen while pinned, and the reached stops follow (scene or not).

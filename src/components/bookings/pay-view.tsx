@@ -13,17 +13,21 @@ import { Icon } from "@/components/ui/icon";
 import { SubmitBar } from "@/components/ui/submit-bar";
 import { Money, Notice } from "@/components/ui/surface";
 import { BookingPageHead, FrameSkeleton, Gate, LedgerCard, ownedBooking } from "./booking-frame";
+import { METHOD } from "./booking-labels";
+import { QrPay } from "./qr-pay";
 import { ReceiptUpload, type Receipt } from "./receipt-upload";
 import { dateChangeOpen, gaveUpSeat } from "./booking-progress";
 
 const KIND: Record<Payment["kind"], string> = { full: "Full payment", down: "Down payment", balance: "Balance" };
-const METHOD: Record<PaymentMethod, string> = { gcash: "GCash", bank: "Bank transfer", fund: "Travel fund" };
-
-const HELD = "Lakbay holds your payment and releases it to the organizer later. This prototype only records it: no real money moves.";
+const HELD = "Lakbay holds your payment and releases it to the organizer later.";
 
 export function PayView({ id }: { id: string }) {
   const db = useDb();
   const [sent, setSent] = useState(false);
+  // The last QR code seen waiting here, so we can say so when it is paid.
+  const [watched, setWatched] = useState<string>();
+  const waitingQr = db?.bookings.find((x) => x.id === id)?.qr?.intentId;
+  if (waitingQr && waitingQr !== watched) setWatched(waitingQr);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (sent) titleRef.current?.focus();
@@ -70,6 +74,28 @@ export function PayView({ id }: { id: string }) {
       <Gate back={back} backLabel="Booking details" icon="flag" title="This trip is over" action={<ButtonLink href={back} variant="secondary">Booking details</ButtonLink>}>
         There is nothing left to pay.
       </Gate>
+    );
+  }
+
+  const qrPaid = watched ? v.payments.find((p) => p.intentId === watched && p.status === "verified") : undefined;
+  if (qrPaid && ["confirmed", "awaiting_payment"].includes(b.status)) {
+    return (
+      <>
+        <BookingPageHead v={v} title="Payment received" />
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10">
+          <div className="space-y-4">
+            <div role="status">
+              <Notice tone="ok" icon="check" title={`${KIND[qrPaid.kind]} paid`}>
+                Your QR payment of <Money amount={qrPaid.amount} /> arrived, so your booking is confirmed.
+              </Notice>
+            </div>
+            <ButtonLink href={back} variant="primary">
+              Booking details
+            </ButtonLink>
+          </div>
+          <LedgerCard v={v} />
+        </div>
+      </>
     );
   }
 
@@ -162,8 +188,10 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const rejected = [...v.payments].reverse().find((p) => p.status === "rejected" && p.kind === next.kind);
   const isRejected = b.paymentStatus === "receipt_rejected" && rejected;
-  const title = isRejected ? "Upload a new receipt" : next.kind === "balance" ? "Pay your balance" : "Pay and upload your receipt";
   const user = db ? currentUser(db) : null;
+  // QR is the main way; the receipt form is the backup, and opens by itself after a rejected receipt.
+  const [useReceipt, setUseReceipt] = useState(!!isRejected);
+  const title = isRejected ? "Upload a new receipt" : next.kind === "balance" ? "Pay your balance" : "Pay for your trip";
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -213,12 +241,12 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
           </section>
         ) : null}
         {b.status === "awaiting_payment" && v.holdDeadline ? (
-          <Notice tone="warn" icon="hourglass" title="Your slots are held until you upload">
+          <Notice tone="warn" icon="hourglass" title="Your slots are held until you pay">
             <p className="flex flex-wrap items-baseline gap-x-2">
-              <span>Upload within</span>
+              <span>Pay within</span>
               <Countdown to={v.holdDeadline} className="text-ink" />
             </p>
-            <p className="mt-0.5">If no receipt arrives in time, the hold expires and the slots go to other joiners.</p>
+            <p className="mt-0.5">If no payment arrives in time, the hold expires and the slots go to other joiners.</p>
           </Notice>
         ) : null}
         {v.overdue ? (
@@ -237,8 +265,26 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
         ) : null}
       </div>
 
+      {!useReceipt ? (
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10">
+          <div className="space-y-6">
+            {user ? <QrPay v={v} travelerId={user.id} /> : null}
+            <p className="flex gap-2 text-sm text-ink-2">
+              <Icon name="shield" size={18} className="mt-px text-harbor" />
+              {HELD}
+            </p>
+            <Button type="button" variant="secondary" onClick={() => setUseReceipt(true)}>
+              Pay another way and upload a receipt
+            </Button>
+          </div>
+          <LedgerCard v={v} />
+        </div>
+      ) : (
       <form noValidate onSubmit={submit} aria-label="Upload a payment receipt" className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10">
         <div className="space-y-8">
+          <Button type="button" variant="secondary" onClick={() => setUseReceipt(false)}>
+            Pay by QR instead
+          </Button>
           <section aria-labelledby="send-h" className="space-y-4">
             <div>
               <h2 id="send-h" className="text-xl font-bold">
@@ -339,6 +385,7 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
           </Button>
         </SubmitBar>
       </form>
+      )}
     </>
   );
 }

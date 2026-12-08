@@ -1,7 +1,9 @@
-import type { PaymentKind, TimelineEvent, TimelineKind } from "@/lib/db/repo";
+import type { PaymentKind, PaymentMethod, TimelineEvent, TimelineKind } from "@/lib/db/repo";
 import { formatDate } from "@/lib/format";
 import type { Tone } from "@/components/ui/chip";
 import type { IconName } from "@/components/ui/icon";
+
+export const METHOD: Record<PaymentMethod, string> = { gcash: "GCash", bank: "Bank transfer", fund: "Travel fund", qr: "QR Ph" };
 
 /** The words for each booking history event. Shared by the traveler's booking page and the admin's dispute evidence. */
 export const EVENT: Record<TimelineKind, { title: string; icon: IconName; tone: Tone }> = {

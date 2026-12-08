@@ -560,8 +560,7 @@ function RequestForm({
             <p className="flex gap-2 rounded-md bg-harbor-wash px-3 py-2.5 text-sm text-harbor-ink">
               <Icon name="clock" size={18} className="mt-px" />
               <span>
-                <strong>Your slots are held 24 hours</strong> while {trip.organizer.brand} answers. Once approved, you have 24 hours to pay and
-                upload the receipt.
+                <strong>Your slots are held 24 hours</strong> while {trip.organizer.brand} answers. Once approved, you have 24 hours to pay.
               </span>
             </p>
             <p className="text-xs text-ink-3">The whole request is approved or declined together.</p>

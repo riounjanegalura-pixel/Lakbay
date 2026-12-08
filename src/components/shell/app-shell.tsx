@@ -222,8 +222,8 @@ function FooterNotes({ children }: { children?: ReactNode }) {
     <footer className="app-footer page-col mt-14 border-t border-line pt-4 text-sm text-ink-3">
       <p>{ILLUSTRATIVE_NOTE}</p>
       <p className="mt-1">
-        Lakbay holds your payment and releases it to the organizer later. This prototype only records it: no real money
-        moves.
+        Lakbay holds your payment and releases it to the organizer later. Capstone demo: QR payments charge ₱1,
+        whatever the price shown.
       </p>
       {children}
     </footer>

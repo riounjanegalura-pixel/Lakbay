@@ -726,7 +726,7 @@ export function Styleguide() {
               <NotificationList
                 userId="sg"
                 items={[
-                  { id: "sg1", userId: "sg", title: "Request approved", body: "Pay and upload your receipt within 24 hours.", href: "/styleguide#accounts", createdAt: ago(2), read: false },
+                  { id: "sg1", userId: "sg", title: "Request approved", body: "Pay within 24 hours.", href: "/styleguide#accounts", createdAt: ago(2), read: false },
                   { id: "sg2", userId: "sg", title: "Receipt verified", body: "Your down payment was verified. You're confirmed.", href: "/styleguide#accounts", createdAt: ago(30), read: true },
                 ]}
               />

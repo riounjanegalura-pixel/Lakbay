@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { FrameSkeleton } from "@/components/bookings/booking-frame";
 import { PayView } from "@/components/bookings/pay-view";
 
-export const metadata: Metadata = { title: "Pay and upload receipt" };
+export const metadata: Metadata = { title: "Pay" };
 
 export default function PayPage({ params }: PageProps<"/bookings/[id]/pay">) {
   return (

@@ -59,6 +59,8 @@ const PNG = Buffer.from(
 
 /** Upload a receipt on the open pay page and send it. */
 export async function uploadReceipt(page: Page) {
+  // QR is the main way to pay; the receipt form opens from here.
+  await page.getByRole("button", { name: "Pay another way and upload a receipt" }).click();
   await page.getByLabel("Reference number").fill("REF-12345");
   await page.getByLabel(/^receipt/i).setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: PNG });
   // The photo is shrunk in the browser first; sending before that finishes does nothing.

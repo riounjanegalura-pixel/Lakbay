@@ -1,5 +1,6 @@
 "use client";
 
+import { METHOD } from "@/components/bookings/booking-labels";
 import { useState, type ReactNode } from "react";
 import type { DisputeEvidence, Payment, Role, TimelineEvent } from "@/lib/db/repo";
 import { formatDateTime } from "@/lib/format";
@@ -115,7 +116,7 @@ function PaymentRow({ p, onZoom }: { p: Payment; onZoom: () => void }) {
           <StatusChip kind="receipt" status={p.status} />
         </div>
         <p className="mt-1 text-sm text-ink-2">
-          {p.method === "gcash" ? "GCash" : p.method === "fund" ? "Travel fund" : "Bank transfer"} · uploaded{" "}
+          {METHOD[p.method]} · uploaded{" "}
           <time dateTime={p.submittedAt} className="font-mono tabular">
             {formatDateTime(p.submittedAt)}
           </time>

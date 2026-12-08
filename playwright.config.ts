@@ -15,8 +15,8 @@ export default defineConfig({
     command: `npm run build && npm start -- -p ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
-    // Tests never touch the shared Supabase data, whatever .env.local says. Blank wins over the file.
-    env: { NEXT_PUBLIC_SUPABASE_URL: " ", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: " " },
+    // Tests never touch the shared Supabase data, real money or real email, whatever .env.local says. Blank wins over the file.
+    env: { NEXT_PUBLIC_SUPABASE_URL: " ", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: " ", PAYMONGO_SECRET_KEY: " ", BREVO_API_KEY: " " },
     timeout: 300_000,
   },
 });

@@ -250,8 +250,8 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
         nextAction = {
           kind: "pay",
           waitingOn: "traveler",
-          label: "Pay and upload your receipt",
-          detail: "Send the amount to Lakbay, then upload the receipt.",
+          label: "Pay for your trip",
+          detail: "Scan the QR code, or send the amount another way and upload the receipt.",
           href: `${base}/pay`,
           deadline: booking.holdExpiresAt ?? undefined,
         };
@@ -265,7 +265,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
           kind: "pay_balance",
           waitingOn: "traveler",
           label: overdue ? "Balance is overdue" : "Pay your balance",
-          detail: overdue ? "Pay now and upload the receipt." : "Pay the balance by the due date.",
+          detail: overdue ? "Pay now to keep your seat." : "Pay the balance by the due date.",
           href: `${base}/pay`,
           deadline: `${booking.balanceDueDate}T23:59:59+08:00`,
         };

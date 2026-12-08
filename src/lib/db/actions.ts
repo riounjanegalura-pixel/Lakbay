@@ -27,6 +27,7 @@ import {
   canReschedule,
   canAnswerDateChange,
   holdPaused,
+  qrPending,
   manilaDate,
   missingForPublish,
   needsApproval,
@@ -140,7 +141,7 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
     const pkg = s.packages.find((p) => p.id === b.packageId);
     if (!pkg) continue;
 
-    if ((b.status === "pending" || b.status === "awaiting_payment") && b.holdExpiresAt && !holdPaused(b, now)) {
+    if ((b.status === "pending" || b.status === "awaiting_payment") && b.holdExpiresAt && !holdPaused(b, now) && !qrPending(b, now)) {
       if (new Date(b.holdExpiresAt).getTime() <= now.getTime()) {
         const why =
           b.holdReason === "organizer_reply"
@@ -220,7 +221,7 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
     if (isOverdue(b, payments, now) && !b.overdueNotifiedAt) {
       b.overdueNotifiedAt = iso(now);
       log(b, "overdue", "system", now, "Balance is past its due date.");
-      notify(s, b.travelerId, "Balance overdue", `${pkg.content.name}: pay your balance and upload the receipt.`, `/bookings/${b.id}/pay`, now);
+      notify(s, b.travelerId, "Balance overdue", `${pkg.content.name}: pay your balance now.`, `/bookings/${b.id}/pay`, now);
       notify(s, pkg.organizerId, "Balance overdue", `A joiner on ${pkg.content.name} is past the balance due date.`, `/organizer/requests`, now);
       changed = true;
     }
@@ -447,7 +448,7 @@ export function approveBooking(state: DbState, input: { bookingId: string; organ
   b.holdReason = "receipt_upload";
   log(b, "approved", "organizer", now);
   const left = applyFund(s, b, pkg, now);
-  if (left > 0) notify(s, b.travelerId, "Request approved", `Pay and upload your receipt within 24 hours for ${pkg.content.name}.`, `/bookings/${b.id}/pay`, now);
+  if (left > 0) notify(s, b.travelerId, "Request approved", `Pay within 24 hours for ${pkg.content.name}.`, `/bookings/${b.id}/pay`, now);
   else notify(s, b.travelerId, "Booking confirmed", `${pkg.content.name}: your travel fund covered the first payment.`, `/bookings/${b.id}`, now);
   refreshPayment(s, b);
   return s;
@@ -481,11 +482,9 @@ export interface SubmitReceiptInput {
   receiptData: string | null;
 }
 
-export function submitReceipt(state: DbState, input: SubmitReceiptInput, now = nowOf(state)): DbState {
-  const s = clone(reconcile(state, now));
-  const b = bookingOf(s, input.bookingId);
-  const pkg = packageOf(s, b.packageId);
-  if (b.travelerId !== input.travelerId) throw new RuleError("This is not your booking.");
+/** The next amount this traveler can pay on this booking right now. Throws when they can't. */
+function payable(s: DbState, b: Booking, travelerId: string) {
+  if (b.travelerId !== travelerId) throw new RuleError("This is not your booking.");
   if (b.status === "expired") throw new RuleError("This booking expired: no receipt was uploaded within 24 hours of approval, so the slots were released. Request the trip again.");
   if (s.refunds.some((r) => r.bookingId === b.id && (isOpenRefund(r))))
     throw new RuleError("A refund is open on this booking, so no more payments can be sent.");
@@ -495,6 +494,99 @@ export function submitReceipt(state: DbState, input: SubmitReceiptInput, now = n
   const next = nextRequiredPayment(b, payments);
   if (!next) throw new RuleError("Nothing left to pay on this booking.");
   if (payments.some((p) => p.status === "submitted")) throw new RuleError("A receipt is already waiting for review.");
+  return next;
+}
+
+// ── traveler: pay by QR ────────────────────────────────────────────────────
+
+/** Keeps the code PayMongo just made, so it survives a reload and anyone's browser can check on it. */
+export function startQrPayment(state: DbState, input: { bookingId: string; travelerId: string; intentId: string; image: string }, now = nowOf(state)): DbState {
+  const s = clone(reconcile(state, now));
+  const b = bookingOf(s, input.bookingId);
+  const next = payable(s, b, input.travelerId);
+  if (qrPending(b, now)) throw new RuleError("A QR code is already waiting on this booking.");
+  b.qr = { intentId: input.intentId, kind: next.kind, amount: next.amount, image: input.image, createdAt: iso(now) };
+  return s;
+}
+
+/** The code expired or the payment failed: nothing was paid, and the clock runs again. */
+export function dropQrPayment(state: DbState, input: { bookingId: string; intentId: string }): DbState {
+  if (state.bookings.find((b) => b.id === input.bookingId)?.qr?.intentId !== input.intentId) return state;
+  const s = clone(state);
+  delete bookingOf(s, input.bookingId).qr;
+  return s;
+}
+
+/**
+ * PayMongo says the code was paid. Safe to call more than once: only the booking's waiting code counts.
+ * Money for a booking that is no longer on, or more than was owed, is queued to go back.
+ */
+export function settleQrPayment(state: DbState, input: { bookingId: string; intentId: string; paymentId: string }, now = nowOf(state)): DbState {
+  const waiting = state.bookings.find((b) => b.id === input.bookingId)?.qr;
+  if (waiting?.intentId !== input.intentId || state.payments.some((p) => p.intentId === input.intentId)) return state;
+  const s = clone(state);
+  const b = bookingOf(s, input.bookingId);
+  const pkg = packageOf(s, b.packageId);
+  delete b.qr;
+  const p: Payment = {
+    id: nextId(s, "pay"),
+    bookingId: b.id,
+    kind: waiting.kind,
+    amount: waiting.amount,
+    method: "qr",
+    intentId: input.intentId,
+    referenceNumber: input.paymentId,
+    receiptName: "QR Ph payment",
+    receiptData: null,
+    status: "submitted",
+    submittedAt: iso(now),
+  };
+  s.payments.push(p);
+  // A backup receipt for the same money is no longer needed.
+  for (const other of s.payments.filter((x) => x.bookingId === b.id && x.status === "submitted" && x !== p)) {
+    other.status = "rejected";
+    other.rejectReason = "Paid by QR instead, so this receipt is not needed.";
+    other.decidedAt = iso(now);
+  }
+
+  if (b.status !== "awaiting_payment" && b.status !== "confirmed") {
+    p.status = "verified";
+    p.decidedAt = iso(now);
+    log(b, "receipt_verified", "system", now, "Paid by QR.");
+    oweBack(s, b, p.amount, "Paid after the booking had ended", now);
+    notify(s, b.travelerId, "Payment received", `${pkg.content.name}: your payment arrived after the booking had ended. It will be refunded.`, `/bookings/${b.id}`, now);
+    refreshPayment(s, b);
+    return s;
+  }
+
+  settle(s, b, pkg, p, p.amount, now, { actor: "system", note: "Paid by QR." });
+  const extra = verifiedPaid(s.payments, b.id) - bookingTotal(b);
+  if (extra > 0 && b.status === "confirmed") {
+    oweBack(s, b, extra, "Paid more than the price", now);
+    refreshPayment(s, b);
+  }
+  return s;
+}
+
+/** Queues exactly `amount` to go back, on top of any refund already open. */
+function oweBack(s: DbState, b: Booking, amount: number, reason: string, now: Date) {
+  const open = s.refunds.find((r) => r.bookingId === b.id && isOpenRefund(r));
+  if (open) {
+    open.amount += amount;
+    open.mandatory = true;
+  } else {
+    s.refunds.push({ id: nextId(s, "rf"), bookingId: b.id, amount, reason, origin: "organizer", status: "organizer_approved", requestedAt: iso(now), decidedAt: iso(now), decisionNote: reason, mandatory: true });
+  }
+  log(b, "refund_approved", "system", now, `${reason}. Waiting for Lakbay.`);
+  for (const u of s.users.filter((x) => x.role === "admin"))
+    notify(s, u.id, "Refund to approve", `${packageOf(s, b.packageId).content.name}: a refund is waiting for you.`, "/admin/refunds", now);
+}
+
+export function submitReceipt(state: DbState, input: SubmitReceiptInput, now = nowOf(state)): DbState {
+  const s = clone(reconcile(state, now));
+  const b = bookingOf(s, input.bookingId);
+  const pkg = packageOf(s, b.packageId);
+  const next = payable(s, b, input.travelerId);
   const referenceNumber = input.referenceNumber?.trim();
   if (!referenceNumber) throw new RuleError("Enter the reference number on your receipt.");
   if (!input.receiptName) throw new RuleError("Attach your receipt.");
@@ -539,6 +631,13 @@ export function verifyReceipt(state: DbState, input: { paymentId: string; adminI
   const got = input.amountReceived;
   if (!Number.isInteger(got) || got < 1 || got > p.amount)
     throw new RuleError(`Enter what arrived, from 1 to ${p.amount.toLocaleString("en-PH")} pesos. If nothing arrived, reject the receipt.`);
+  settle(s, b, pkg, p, got, now, { actor: "admin", lateReceipt });
+  return s;
+}
+
+/** Applies money that arrived (a verified receipt or a paid QR) to its booking. Changes `s`. */
+function settle(s: DbState, b: Booking, pkg: Package, p: Payment, got: number, now: Date, how: { actor: "admin" | "system"; note?: string; lateReceipt?: boolean }) {
+  const lateReceipt = how.lateReceipt ?? false;
   const asked = p.amount;
   p.amount = got;
   p.status = "verified";
@@ -555,12 +654,12 @@ export function verifyReceipt(state: DbState, input: { paymentId: string; adminI
     b.holdExpiresAt = iso(new Date(now.getTime() + HOLD_MS));
     b.holdReason = "receipt_upload";
   }
-  log(b, "receipt_verified", "admin", now, got < asked ? `Received ${got} of ${asked}.` : undefined);
+  log(b, "receipt_verified", how.actor, now, got < asked ? `Received ${got} of ${asked}.` : how.note);
   refreshPayment(s, b);
   if (lateReceipt) {
     approveFullRefund(s, b, { reason: "Receipt verified after the booking was cancelled", decisionNote: b.reason ?? "Booking cancelled" }, now);
     notify(s, b.travelerId, "Payment verified", `${pkg.content.name}: your payment arrived after the booking was cancelled. It will be refunded in full.`, `/bookings/${b.id}`, now);
-    return s;
+    return;
   }
   // A down payment checked late must not cost the traveler: the balance could not be paid while we had not confirmed them.
   let dueNote = "";
@@ -574,7 +673,7 @@ export function verifyReceipt(state: DbState, input: { paymentId: string; adminI
       approveFullRefund(s, b, { reason: "Payment checked after the trip had started", decisionNote: b.reason }, now);
       notify(s, b.travelerId, "Booking cancelled", `${pkg.content.name}: your payment was checked after the trip had started, so it will be refunded in full.`, `/bookings/${b.id}`, now);
       refreshPayment(s, b);
-      return s;
+      return;
     }
     const soon = daysBefore(manilaDate(now), -3);
     if (b.balanceDueDate < soon) {
@@ -595,7 +694,6 @@ export function verifyReceipt(state: DbState, input: { paymentId: string; adminI
     now,
   );
   if (confirms) notify(s, pkg.organizerId, "Joiner confirmed", `${pkg.content.name}: ${b.travelerNames[0]}'s payment was verified.`, "/organizer/departures", now);
-  return s;
 }
 
 export function rejectReceipt(state: DbState, input: { paymentId: string; adminId: string; reason: string }, now = nowOf(state)): DbState {
@@ -679,6 +777,7 @@ export function requestRefund(state: DbState, input: { bookingId: string; travel
   if (paid <= 0) throw new RuleError("Nothing has been paid on this booking.");
   if (s.payments.some((p) => p.bookingId === b.id && p.status === "submitted"))
     throw new RuleError("Your latest receipt is still being checked. Wait for the result, then request the refund.");
+  if (qrPending(b, now)) throw new RuleError("A QR payment is still open on this booking. Pay it, or wait for it to expire, then request the refund.");
   if (s.refunds.some((r) => r.bookingId === b.id && (isOpenRefund(r))))
     throw new RuleError("A refund request is already open.");
   if (!input.reason.trim()) throw new RuleError("Tell the organizer why you are cancelling.");
@@ -1213,7 +1312,7 @@ export function rejectRefund(state: DbState, input: { refundId: string; actorId:
 }
 
 /** Whoever holds the money sent it back outside the app and records the reference here. */
-export function recordRefund(state: DbState, input: { refundId: string; actorId: string; reference: string }, now = nowOf(state)): DbState {
+export function recordRefund(state: DbState, input: { refundId: string; actorId: string; reference: string; claimLinks?: string[] }, now = nowOf(state)): DbState {
   const s = clone(state);
   const { r, b, pkg } = refundOf(s, input.refundId);
   const actor = refundActor(s, pkg, input.actorId);
@@ -1224,6 +1323,7 @@ export function recordRefund(state: DbState, input: { refundId: string; actorId:
   r.status = "recorded";
   r.reference = reference;
   r.recordedAt = iso(now);
+  if (input.claimLinks?.length) r.claimLinks = input.claimLinks;
   log(b, "refund_recorded", actor, now, reference);
   if (b.status !== "cancelled") {
     b.status = "cancelled";
@@ -1233,7 +1333,7 @@ export function recordRefund(state: DbState, input: { refundId: string; actorId:
     b.cancelKind = "refund";
     log(b, "cancelled", actor, now, b.reason);
   }
-  notify(s, b.travelerId, "Refund sent", `${pkg.content.name}: your refund was sent. Reference ${reference}.`, `/bookings/${b.id}`, now);
+  notify(s, b.travelerId, "Refund sent", input.claimLinks?.length ? `${pkg.content.name}: open your booking and claim your refund within 3 days.` : `${pkg.content.name}: your refund was sent. Reference ${reference}.`, `/bookings/${b.id}`, now);
   refreshPayment(s, b);
   return s;
 }

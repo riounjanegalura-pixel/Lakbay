@@ -173,6 +173,14 @@ export function nextRequiredPayment(
   return null;
 }
 
+/**
+ * A QR code PayMongo has not answered about yet. Like a receipt waiting for review, it stops the clock:
+ * the money may already be paid. After a day it stops counting, so an unanswerable code holds nothing forever.
+ */
+export function qrPending(booking: Pick<Booking, "qr">, now: Date): boolean {
+  return !!booking.qr && now.getTime() - new Date(booking.qr.createdAt).getTime() < HOLD_MS;
+}
+
 export function isOverdue(booking: Booking, payments: Payment[], now: Date): boolean {
   if (booking.status !== "confirmed" || booking.plan !== "down_plus_balance") return false;
   // Payments pause while new trip dates wait for an answer; accepting sets a fresh due date.
@@ -183,6 +191,7 @@ export function isOverdue(booking: Booking, payments: Payment[], now: Date): boo
   // A balance receipt waiting for review is not overdue.
   if (payments.some((p) => p.bookingId === booking.id && p.kind === "balance" && p.status === "submitted"))
     return false;
+  if (booking.qr?.kind === "balance" && qrPending(booking, now)) return false;
   return now.getTime() > endOfDay(booking.balanceDueDate).getTime();
 }
 

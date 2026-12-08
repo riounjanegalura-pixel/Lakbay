@@ -24,8 +24,8 @@ const SECTIONS = [
 const STEPS = [
   ["Request", "Choose a trip, say how many are going and name each joiner. Nothing is paid yet."],
   ["Organizer approves", "The organizer accepts or declines. If they decline, you see their reason and nothing is charged."],
-  ["Pay and upload receipt", "Send the amount shown to Lakbay by GCash or bank transfer, then upload a photo or PDF of the receipt with its reference number."],
-  ["Lakbay verifies", "Lakbay checks the receipt against what it received."],
+  ["Pay", "Scan the QR code on the pay page with GCash, Maya or your bank app. You can also send the money another way and upload the receipt with its reference number."],
+  ["Lakbay verifies", "A QR payment is checked by itself. Lakbay checks an uploaded receipt against what it received."],
   ["Confirmed", "Your seat is yours. If you chose a down payment, the balance is due by the date on the trip."],
 ];
 
@@ -93,12 +93,11 @@ export default function HelpPage() {
 
         <Section id="paying" title="Paying">
           <p>
-            <strong>Lakbay holds your payment.</strong> You send it to Lakbay by GCash or bank transfer, from your own app. The pay page
-            shows Lakbay&apos;s details and the exact amount, and Lakbay releases the money to the organizer later. This prototype only
-            records it: no real money moves.
+            <strong>Lakbay holds your payment.</strong> You pay it to Lakbay by QR, or by GCash or bank transfer from your own app, and
+            Lakbay releases the money to the organizer later. Capstone demo: the QR code charges ₱1, whatever the price shown.
           </p>
           <p>
-            After you pay, <strong>upload the receipt</strong> (a screenshot, photo or PDF). Lakbay checks it. If it is rejected, you see the
+            If you pay without the QR code, <strong>upload the receipt</strong> (a screenshot, photo or PDF). Lakbay checks it. If it is rejected, you see the
             reason and can upload a corrected one.
           </p>
           <p>
@@ -121,7 +120,7 @@ export default function HelpPage() {
           </p>
           <ul className="list-disc space-y-1.5 pl-5">
             <li>The organizer has 24 hours to answer your request.</li>
-            <li>Once approved, you have 24 hours to upload your receipt.</li>
+            <li>Once approved, you have 24 hours to pay by QR or upload your receipt.</li>
             <li>A submitted receipt stops the clock. A rejected receipt starts a new 24 hours.</li>
           </ul>
           <p>If a hold runs out, the slots are released and the booking shows as expired. Nothing is charged.</p>

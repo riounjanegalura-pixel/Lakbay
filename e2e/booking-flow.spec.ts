@@ -14,7 +14,7 @@ test("request, approve, pay with a receipt, verify, confirmed", async ({ page })
 
   await signInAs(page, EMAILS.ben);
   await page.goto(bookingUrl + "/pay");
-  await expect(page.getByRole("heading", { name: /pay and upload your receipt/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /pay for your trip/i })).toBeVisible();
   await uploadReceipt(page);
 
   await verifyReceipt(page);
