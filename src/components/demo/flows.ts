@@ -97,7 +97,7 @@ export const FLOWS: Flow[] = [
     steps: [
       request,
       approve,
-      traveler("Press Show QR code and pay with GCash. The screen shows the real price; the code charges ₱1.", (db, run) => at(db, run, paying, (b) => `/bookings/${b.id}/pay`)),
+      traveler("Press Show QR code, then Simulate payment (test mode: do not scan). The screen shows the real price.", (db, run) => at(db, run, paying, (b) => `/bookings/${b.id}/pay`)),
       traveler("The booking confirmed by itself. Show the ledger, the checklist and the group chat.", (db, run) => at(db, run, confirmed, (b) => `/bookings/${b.id}`)),
       organizer("The new joiner is on this departure and its passenger list.", (db, run) => at(db, run, confirmed, (b) => `/organizer/departures/${b.packageId}`)),
       admin("Lakbay holds the money. Show the queues, payouts and charts.", (db, run) => at(db, run, confirmed, () => "/admin")),

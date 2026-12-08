@@ -1084,7 +1084,7 @@ function ClaimLinks({ r }: { r: Refund }) {
           </a>
         </p>
       ))}
-      <p className="text-sm text-ink-3">PayMongo opens in a new tab. The page works for 3 days. Capstone demo: it returns ₱1 per payment.</p>
+      <p className="text-sm text-ink-3">PayMongo opens in a new tab. The page works for 3 days.</p>
     </div>
   );
 }

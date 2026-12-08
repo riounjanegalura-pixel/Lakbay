@@ -7,7 +7,7 @@
 export const BOOKING_STEPS = [
   { title: "Request", body: "Say who's going. Your slots are held for 24 hours while the organizer replies." },
   { title: "Organizer approves", body: "Once they say yes, you see how much to pay first." },
-  { title: "Pay by QR or receipt", body: "Pay it to Lakbay within 24 hours by scanning the QR with GCash, Maya or your bank app, or send it to Lakbay another way and upload the receipt." },
+  { title: "Pay by QR or receipt", body: "Pay it to Lakbay within 24 hours with the QR code on the pay page, or send it to Lakbay another way and upload the receipt." },
   { title: "Lakbay verifies", body: "An admin checks your receipt against the amount that arrived." },
   {
     title: "Confirmed",

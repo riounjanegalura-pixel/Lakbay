@@ -6,7 +6,7 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 /** Stands in for PayMongo: tests never move real money. */
 async function fakePayMongo(page: Page) {
   const fake = { paid: false, refunded: [] as string[] };
-  await page.route("**/api/qr", (r) => r.fulfill({ json: { intentId: "pi_test12345", image: PNG } }));
+  await page.route("**/api/qr", (r) => r.fulfill({ json: { intentId: "pi_test12345", image: PNG, test: true, testUrl: "https://test.paymongo.com/simulate" } }));
   await page.route("**/api/qr/check", (r) => r.fulfill({ json: fake.paid ? { state: "paid", paymentId: "pay_test1" } : { state: "waiting" } }));
   await page.route("**/api/refund", (r) => {
     fake.refunded.push(r.request().postDataJSON().intentId);
@@ -30,9 +30,11 @@ test("pay by QR, then get it back through PayMongo", async ({ page }) => {
   const paymongo = await fakePayMongo(page);
   const url = await approvedTrip(page);
 
-  await expect(page.getByText("Capstone demo: this QR code charges ₱1, not the amount shown.")).toBeVisible();
+  await expect(page.getByText("Capstone demo: the amount shown is never charged.")).toBeVisible();
   await page.getByRole("button", { name: "Show QR code" }).click();
   await expect(page.getByRole("img", { name: "QR Ph code to scan" })).toBeVisible();
+  await expect(page.getByText("Test mode: do not scan this code.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Simulate payment" })).toHaveAttribute("href", "https://test.paymongo.com/simulate");
   // The code survives leaving the page, as when switching to a banking app.
   await page.reload();
   await expect(page.getByRole("img", { name: "QR Ph code to scan" })).toBeVisible();

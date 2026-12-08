@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Money, Notice } from "@/components/ui/surface";
 
-export const DEMO_CHARGE = "Capstone demo: this QR code charges ₱1, not the amount shown.";
+/** True of both PayMongo modes: test moves nothing, live charges ₱1. */
+const DEMO_CHARGE = "Capstone demo: the amount shown is never charged.";
 
 /** The main way to pay: a QR Ph code any bank or e-wallet app can scan. */
 export function QrPay({ v, travelerId }: { v: BookingView; travelerId: string }) {
@@ -43,10 +44,29 @@ export function QrPay({ v, travelerId }: { v: BookingView; travelerId: string })
         <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-card p-5 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element -- data URL from PayMongo */}
           <img src={qr.image} alt="QR Ph code to scan" width={256} height={256} className="size-64 max-w-full object-contain" />
-          <p>Scan with GCash, Maya or your bank app. On this phone? Save the code and open it from the app.</p>
-          <a href={qr.image} download="lakbay-qr.png" className="inline-flex min-h-11 items-center font-semibold text-harbor underline underline-offset-2">
-            Save the QR code
-          </a>
+          {qr.test ? (
+            <>
+              <p className="font-semibold">Test mode: do not scan this code.</p>
+              {qr.testUrl ? (
+                <>
+                  <a href={qr.testUrl} target="_blank" rel="noreferrer" className="btn btn-primary">
+                    Simulate payment
+                  </a>
+                  <p className="text-sm text-ink-3">PayMongo opens in a new tab. Approve the test payment there, then come back.</p>
+                </>
+              ) : (
+                <p className="text-sm text-ink-2">PayMongo sent no test page for this code. Upload a receipt below instead.</p>
+              )}
+            </>
+          ) : (
+            <>
+              <p>Scan with GCash, Maya or your bank app. On this phone? Save the code and open it from the app.</p>
+              <p className="text-sm font-semibold">This code charges ₱1.</p>
+              <a href={qr.image} download="lakbay-qr.png" className="inline-flex min-h-11 items-center font-semibold text-harbor underline underline-offset-2">
+                Save the QR code
+              </a>
+            </>
+          )}
           <p role="status" className="flex items-center gap-2 font-semibold text-harbor-ink">
             <Icon name="hourglass" size={18} />
             Waiting for your payment. This page updates by itself.

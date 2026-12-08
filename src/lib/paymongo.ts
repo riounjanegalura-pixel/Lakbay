@@ -2,6 +2,10 @@
  * PayMongo QR Ph, used only by the API routes: the secret key never reaches the browser.
  * https://docs.paymongo.com/docs/payment-acceptance-qr-ph-api
  * https://docs.paymongo.com/docs/qrph-refunds
+ *
+ * With an sk_test_ key no money moves: the code must NOT be scanned (PayMongo says it would process a
+ * real transaction), and the payment is simulated on the test page PayMongo sends with the code.
+ * https://docs.paymongo.com/docs/payment-acceptance-testing
  */
 
 /** Capstone demo: every code charges ₱1, whatever the booking costs. Not a setting, so nothing can charge the real price by mistake. */
@@ -48,7 +52,20 @@ async function call(url: string, body?: object): Promise<Resource> {
   return json.data;
 }
 
-export async function createQr(bookingId: string): Promise<{ intentId: string; image: string }> {
+/** The docs name `test_url` without saying where it sits in the answer, so look anywhere inside the next action. */
+function testUrlIn(value: unknown): string | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  for (const [key, v] of Object.entries(value)) {
+    if (key === "test_url" && typeof v === "string" && v.startsWith("https://")) return v;
+    const inner = testUrlIn(v);
+    if (inner) return inner;
+  }
+  return undefined;
+}
+
+export type QrCode = { intentId: string; image: string; test?: true; testUrl?: string };
+
+export async function createQr(bookingId: string): Promise<QrCode> {
   const intent = await call(`${API}/payment_intents`, {
     amount: QR_CHARGE_CENTAVOS,
     currency: "PHP",
@@ -58,9 +75,16 @@ export async function createQr(bookingId: string): Promise<{ intentId: string; i
   });
   const method = await call(`${API}/payment_methods`, { type: "qrph" });
   const attached = await call(`${API}/payment_intents/${intent.id}/attach`, { payment_method: method.id });
-  const code = (attached.attributes as Intent).next_action?.code?.image_url;
+  const action = (attached.attributes as Intent).next_action;
+  const code = action?.code?.image_url;
   if (!code) throw new PayMongoError("PayMongo did not send a QR code.");
-  return { intentId: intent.id, image: /^(data:|https:)/.test(code) ? code : `data:image/png;base64,${code}` };
+  const made: QrCode = { intentId: intent.id, image: /^(data:|https:)/.test(code) ? code : `data:image/png;base64,${code}` };
+  if (process.env.PAYMONGO_SECRET_KEY?.trim().startsWith("sk_test_")) {
+    made.test = true;
+    const url = testUrlIn(action);
+    if (url) made.testUrl = url;
+  }
+  return made;
 }
 
 /** One of Lakbay's own intents. Anything else on the PayMongo account is refused. */

@@ -94,7 +94,7 @@ export default function HelpPage() {
         <Section id="paying" title="Paying">
           <p>
             <strong>Lakbay holds your payment.</strong> You pay it to Lakbay by QR, or by GCash or bank transfer from your own app, and
-            Lakbay releases the money to the organizer later. Capstone demo: the QR code charges ₱1, whatever the price shown.
+            Lakbay releases the money to the organizer later. Capstone demo: the price shown is never charged. Payments run in PayMongo test mode, or charge ₱1 at most.
           </p>
           <p>
             If you pay without the QR code, <strong>upload the receipt</strong> (a screenshot, photo or PDF). Lakbay checks it. If it is rejected, you see the

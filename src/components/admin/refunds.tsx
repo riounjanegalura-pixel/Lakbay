@@ -37,8 +37,8 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
   return (
     <>
       <PageHead title="Refunds">
-        Approve what organizers passed on. While Lakbay holds the money you send it and record the reference; after release the organizer does. Capstone demo: only
-        ₱1 per payment was really received.
+        Approve what organizers passed on. While Lakbay holds the money you send it and record the reference; after release the organizer does. Capstone demo: the
+        amounts shown were never received.
       </PageHead>
       {flash.node}
 
@@ -178,14 +178,14 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
               repo.recordRefund({ refundId: sending.refund.id, actorId: ctx.user.id, reference, claimLinks });
               flash.show(
                 <>
-                  PayMongo is refunding {sending.view.booking.travelerNames[0]}.{failed ? ` ${failed} payment could not be refunded: send ₱1 for it yourself.` : ""}
+                  PayMongo is refunding {sending.view.booking.travelerNames[0]}.{failed ? ` ${failed} payment could not be refunded: record it by hand.` : ""}
                 </>,
               );
               setSending(null);
             }}
           />
         ) : null}
-        <p className="font-semibold">Sending it yourself? Capstone demo: send ₱1, never the amount shown.</p>
+        <p className="font-semibold">Sending it yourself? Capstone demo: never send the amount shown. At most ₱1 was received.</p>
       </ReasonDialog>
     </>
   );

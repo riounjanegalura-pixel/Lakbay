@@ -97,7 +97,7 @@ export const repo = {
   ),
   verifyReceipt: wrap((s, input: { paymentId: string; adminId: string; amountReceived: number }) => actions.verifyReceipt(s, input)),
   rejectReceipt: wrap((s, input: { paymentId: string; adminId: string; reason: string }) => actions.rejectReceipt(s, input)),
-  startQrPayment: wrap((s, input: { bookingId: string; travelerId: string; intentId: string; image: string }) => actions.startQrPayment(s, input)),
+  startQrPayment: wrap((s, input: { bookingId: string; travelerId: string; intentId: string; image: string; test?: boolean; testUrl?: string }) => actions.startQrPayment(s, input)),
   settleQrPayment: wrap((s, input: { bookingId: string; intentId: string; paymentId: string }) => actions.settleQrPayment(s, input)),
   dropQrPayment: wrap((s, input: { bookingId: string; intentId: string }) => actions.dropQrPayment(s, input)),
   releasePayout: wrap((s, input: { adminId: string; bookingId: string }) => actions.releasePayout(s, input)),

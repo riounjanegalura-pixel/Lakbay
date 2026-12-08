@@ -51,11 +51,11 @@ export function PayMongoRefund({ intentIds, onDone }: { intentIds: string[]; onD
       <Button type="button" variant="primary" loading={busy} onClick={send}>
         {busy ? "Asking PayMongo" : "Refund through PayMongo"}
       </Button>
-      <p className="text-sm text-ink-3">The traveler gets a page on their booking to claim it within 3 days.</p>
+      <p className="text-sm text-ink-3">If PayMongo gives a claim page, the traveler finds it on their booking.</p>
       {error ? (
         <div role="alert">
           <Notice tone="danger" icon="alert" title="PayMongo didn't refund it">
-            {error} Send ₱1 yourself and record the reference below.
+            {error} Record a reference below instead.
           </Notice>
         </div>
       ) : null}

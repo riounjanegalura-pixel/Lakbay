@@ -29,11 +29,28 @@ afterEach(() => {
 describe("PayMongo QR", () => {
   it("charges exactly one peso and returns the code", async () => {
     answer(data("pi_abc123", {}), data("pm_1", {}), data("pi_abc123", { next_action: { code: { image_url: "aGVsbG8=" } } }));
-    expect(await createQr("bk_1")).toEqual({ intentId: "pi_abc123", image: "data:image/png;base64,aGVsbG8=" });
+    expect(await createQr("bk_1")).toEqual({ intentId: "pi_abc123", image: "data:image/png;base64,aGVsbG8=", test: true });
     expect(calls[0].body).toMatchObject({ amount: 100, currency: "PHP", payment_method_allowed: ["qrph"], metadata: mine });
     expect(calls[2].url).toBe("https://api.paymongo.com/v1/payment_intents/pi_abc123/attach");
     expect(calls[2].body).toEqual({ payment_method: "pm_1" });
     expect(calls[0].auth).toBe(`Basic ${Buffer.from("sk_test_x:").toString("base64")}`);
+  });
+
+  it("with a test key sends back the page that simulates the payment, wherever it sits", async () => {
+    for (const next_action of [
+      { code: { image_url: "aGk=", test_url: "https://test.paymongo.com/pay" } },
+      { code: { image_url: "aGk=" }, test_url: "https://test.paymongo.com/pay" },
+    ]) {
+      answer(data("pi_abc123", {}), data("pm_1", {}), data("pi_abc123", { next_action }));
+      expect(await createQr("bk_1")).toMatchObject({ test: true, testUrl: "https://test.paymongo.com/pay" });
+    }
+  });
+
+  it("with a live key never marks a code as a test", async () => {
+    vi.stubEnv("PAYMONGO_SECRET_KEY", "sk_live_x");
+    const attached = { next_action: { code: { image_url: "aGk=", test_url: "https://test.paymongo.com/pay" } } };
+    answer(data("pi_abc123", {}), data("pm_1", {}), data("pi_abc123", attached));
+    expect(await createQr("bk_1")).toEqual({ intentId: "pi_abc123", image: "data:image/png;base64,aGk=" });
   });
 
   it("says it isn't set up without a key, and calls nobody", async () => {

@@ -500,12 +500,12 @@ function payable(s: DbState, b: Booking, travelerId: string) {
 // ── traveler: pay by QR ────────────────────────────────────────────────────
 
 /** Keeps the code PayMongo just made, so it survives a reload and anyone's browser can check on it. */
-export function startQrPayment(state: DbState, input: { bookingId: string; travelerId: string; intentId: string; image: string }, now = nowOf(state)): DbState {
+export function startQrPayment(state: DbState, input: { bookingId: string; travelerId: string; intentId: string; image: string; test?: boolean; testUrl?: string }, now = nowOf(state)): DbState {
   const s = clone(reconcile(state, now));
   const b = bookingOf(s, input.bookingId);
   const next = payable(s, b, input.travelerId);
   if (qrPending(b, now)) throw new RuleError("A QR code is already waiting on this booking.");
-  b.qr = { intentId: input.intentId, kind: next.kind, amount: next.amount, image: input.image, createdAt: iso(now) };
+  b.qr = { intentId: input.intentId, kind: next.kind, amount: next.amount, image: input.image, test: input.test, testUrl: input.testUrl, createdAt: iso(now) };
   return s;
 }
 

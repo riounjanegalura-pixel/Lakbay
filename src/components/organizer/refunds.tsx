@@ -134,7 +134,7 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
         }}
       >
         <p>Recording cancels the booking if it is still active.</p>
-        <p className="font-semibold">Capstone demo: only ₱1 per payment was really received. Send ₱1, never the amount shown.</p>
+        <p className="font-semibold">Capstone demo: never send the amount shown. At most ₱1 per payment was received.</p>
       </ReasonDialog>
 
       <ReasonDialog

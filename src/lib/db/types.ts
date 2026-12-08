@@ -226,6 +226,9 @@ export interface QrRequest {
   amount: number;
   /** The QR picture, as PayMongo sent it. */
   image: string;
+  /** Made with a PayMongo test key: not to be scanned. testUrl is where the payment is simulated. */
+  test?: boolean;
+  testUrl?: string;
   createdAt: string;
 }
 
