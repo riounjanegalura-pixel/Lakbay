@@ -162,6 +162,7 @@ function TripHeader({ trip, canSave }: { trip: TripView; canSave: boolean }) {
       <p className="mt-1.5 text-ink-2">
         {place}
         {region ? `, ${region}` : ""}
+        {c.international ? " · International" : ""}
         <span aria-hidden="true" className="mx-2 text-line-3">
           ·
         </span>

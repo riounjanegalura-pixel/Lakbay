@@ -73,6 +73,8 @@ export interface ItineraryDay {
 export interface PackageContent {
   name: string;
   destination: string;
+  /** A trip outside the Philippines. Left out means domestic. */
+  international?: boolean;
   /** Manila calendar date, YYYY-MM-DD */
   startDate: string;
   endDate: string;
@@ -396,6 +398,15 @@ export interface DbState {
   notifications: AppNotification[];
   reports: Report[];
   travelFunds?: TravelFund[];
+  /** What admins and organizers did outside a single booking. Booking events live on each booking's timeline. */
+  audit?: AuditEntry[];
+}
+
+export interface AuditEntry {
+  at: string;
+  actorId: string;
+  action: string;
+  subject: string;
 }
 
 export class RuleError extends Error {

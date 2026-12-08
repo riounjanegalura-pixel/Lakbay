@@ -165,7 +165,7 @@ function ReceiptCard({
           </div>
         ) : null}
         <div className="flex gap-2">
-          <Button type="submit" variant={first ? "primary" : "secondary"} className="flex-1 sm:flex-none">
+          <Button type="submit" variant="primary" className="flex-1 sm:flex-none">
             <Icon name="check" size={18} />
             Verify<span className="sr-only"> receipt from {lead}</span>
           </Button>

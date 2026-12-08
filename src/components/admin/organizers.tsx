@@ -228,7 +228,7 @@ function PendingCard({
       ) : null}
 
       <div className="mt-4 flex gap-2">
-        <Button variant={first ? "primary" : "secondary"} className="flex-1 sm:flex-none" onClick={onApprove} aria-describedby={`${id}-help`}>
+        <Button variant="primary" className="flex-1 sm:flex-none" onClick={onApprove} aria-describedby={`${id}-help`}>
           <Icon name="check" size={18} />
           Approve<span className="sr-only"> {o.brand}</span>
         </Button>

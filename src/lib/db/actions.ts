@@ -198,6 +198,8 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
       changed = true;
     }
 
+    // While the organizer is suspended the traveler may be waiting to see: no forfeit, no chasing.
+    if (isSuspended(s, pkg.organizerId)) continue;
     const payments = s.payments.filter((p) => p.bookingId === b.id);
     // A week before departure an unpaid balance cancels the booking: the down payment is not refundable, and the
     // seat stays empty because there is no time left to sell it again.
@@ -601,6 +603,7 @@ export function rejectReceipt(state: DbState, input: { paymentId: string; adminI
 export function releasePayout(state: DbState, input: { adminId: string; bookingId: string }, now = nowOf(state)): DbState {
   const s = clone(reconcile(state, now));
   assertAdmin(s, input.adminId);
+  audit(s, input.adminId, "Released a payout", `Booking ${input.bookingId}`, now);
   const b = bookingOf(s, input.bookingId);
   const pkg = packageOf(s, b.packageId);
   const refusal = releaseRefusal(s, b.id, now);
@@ -896,6 +899,10 @@ function approveFullRefund(s: DbState, b: Booking, input: { reason: string; deci
   return owed;
 }
 
+const audit = (s: DbState, actorId: string, action: string, subject: string, now: Date) => {
+  (s.audit ??= []).push({ at: iso(now), actorId, action, subject });
+};
+
 const SUSPENDED = "This organizer is suspended, so their trips take no requests or approvals.";
 const isSuspended = (s: DbState, organizerId: string) => !!s.organizers.find((o) => o.userId === organizerId)?.suspended;
 
@@ -903,6 +910,15 @@ function suspend(s: DbState, organizerId: string, reason: string, now: Date) {
   const o = must(s.organizers.find((x) => x.userId === organizerId), "Organizer not found.");
   if (o.suspended) throw new RuleError("This organizer is already suspended.");
   o.suspended = { at: iso(now), reason };
+  for (const { b, pkg } of upcomingBookings(s, organizerId, now))
+    notify(
+      s,
+      b.travelerId,
+      "Your organizer is suspended",
+      `${pkg.content.name}: your booking stays. You can wait for the suspension to be lifted, or cancel now and get back everything you paid.`,
+      `/bookings/${b.id}`,
+      now,
+    );
   notify(s, organizerId, "Your account is suspended", `${reason} Your trips are hidden and you can't approve requests. Confirmed bookings stay.`, "/organizer", now);
 }
 
@@ -913,6 +929,7 @@ export function setOrganizerSuspended(
 ): DbState {
   const s = clone(state);
   assertAdmin(s, input.adminId);
+  audit(s, input.adminId, input.suspended ? "Suspended an organizer" : "Lifted a suspension", s.organizers.find((o) => o.userId === input.organizerId)?.brand ?? input.organizerId, now);
   const reason = input.reason.trim();
   if (!reason) throw new RuleError("Give a reason. The organizer receives it.");
   if (input.suspended) suspend(s, input.organizerId, reason, now);
@@ -921,7 +938,54 @@ export function setOrganizerSuspended(
     if (!o.suspended) throw new RuleError("This organizer is not suspended.");
     delete o.suspended;
     notify(s, o.userId, "Your account is active again", reason, "/organizer", now);
+    // A balance that fell due while the organizer was suspended gets three more days, so nobody loses a down payment for waiting.
+    const soon = daysBefore(manilaDate(now), -3);
+    for (const { b, pkg } of upcomingBookings(s, o.userId, now)) {
+      const owes = b.status === "confirmed" && verifiedPaid(s.payments, b.id) < bookingTotal(b) && b.balanceDueDate < soon;
+      if (owes) {
+        b.balanceDueDate = soon;
+        delete b.overdueNotifiedAt;
+      }
+      notify(
+        s,
+        b.travelerId,
+        "Your organizer is active again",
+        `${pkg.content.name}: the trip goes on.${owes ? ` Pay your balance by ${soon}.` : ""}`,
+        `/bookings/${b.id}`,
+        now,
+      );
+    }
   }
+  return s;
+}
+
+/** Live bookings on this organizer's trips that have not started: the people a suspension affects. */
+function upcomingBookings(s: DbState, organizerId: string, now: Date) {
+  return s.bookings.flatMap((b) => {
+    if (b.status !== "pending" && b.status !== "awaiting_payment" && b.status !== "confirmed") return [];
+    const pkg = s.packages.find((p) => p.id === b.packageId);
+    if (!pkg || pkg.organizerId !== organizerId || pkg.status !== "published") return [];
+    return now.getTime() < startOfDay(pkg.content.startDate).getTime() ? [{ b, pkg }] : [];
+  });
+}
+
+/** The organizer is suspended and the traveler would rather not wait: out now, everything paid comes back, whatever the policy says. */
+export function leaveSuspendedTrip(state: DbState, input: { bookingId: string; travelerId: string }, now = nowOf(state)): DbState {
+  const s = clone(reconcile(state, now));
+  const b = bookingOf(s, input.bookingId);
+  const pkg = packageOf(s, b.packageId);
+  if (b.travelerId !== input.travelerId) throw new RuleError("This is not your booking.");
+  if (!isSuspended(s, pkg.organizerId)) throw new RuleError("The organizer is not suspended, so the usual refund terms apply.");
+  if (!upcomingBookings(s, pkg.organizerId, now).some((x) => x.b.id === b.id)) throw new RuleError("This booking can no longer be cancelled this way.");
+  b.status = "cancelled";
+  b.holdExpiresAt = null;
+  b.holdReason = null;
+  b.reason = "The organizer was suspended.";
+  b.cancelKind = "traveler";
+  log(b, "cancelled", "traveler", now, b.reason);
+  const owed = approveFullRefund(s, b, { reason: "The organizer was suspended", decisionNote: "Full refund: the traveler chose not to wait." }, now);
+  notify(s, pkg.organizerId, "A joiner cancelled", `${pkg.content.name}: they chose not to wait out the suspension.${owed > 0 ? " Their payments go back in full." : ""}`, `/organizer/departures/${pkg.id}`, now);
+  refreshPayment(s, b);
   return s;
 }
 
@@ -929,6 +993,7 @@ export function setOrganizerSuspended(
 export function removeTrip(state: DbState, input: { adminId: string; packageId: string; reason: string }, now = nowOf(state)): DbState {
   const s = clone(state);
   assertAdmin(s, input.adminId);
+  audit(s, input.adminId, "Removed a trip", packageOf(s, input.packageId).content.name, now);
   const pkg = packageOf(s, input.packageId);
   if (pkg.status !== "published") throw new RuleError("Only a published trip can be removed.");
   if (now.getTime() > endOfDay(pkg.content.endDate).getTime()) throw new RuleError("This trip has already ended.");
@@ -942,6 +1007,7 @@ export function removeTrip(state: DbState, input: { adminId: string; packageId: 
 export function cancelDeparture(state: DbState, input: { packageId: string; organizerId: string; reason: string }, now = nowOf(state)): DbState {
   const s = clone(state);
   const pkg = ownPackage(s, input.packageId, input.organizerId);
+  audit(s, input.organizerId, "Cancelled a departure", pkg.content.name, now);
   if (pkg.status !== "published") throw new RuleError("Only a published departure can be cancelled.");
   if (now.getTime() > endOfDay(pkg.content.endDate).getTime()) throw new RuleError("This trip has already ended.");
   if (!input.reason.trim()) throw new RuleError("Give joiners a reason for the cancellation.");
@@ -1158,6 +1224,7 @@ export function cancelOverdueBooking(state: DbState, input: { bookingId: string;
   const s = clone(state);
   const b = bookingOf(s, input.bookingId);
   const pkg = packageOf(s, b.packageId);
+  if (isSuspended(s, pkg.organizerId)) throw new RuleError("A suspended organizer can't cancel a booking for an unpaid balance.");
   assertOrganizerOf(s, pkg, input.organizerId);
   const payments = s.payments.filter((p) => p.bookingId === b.id);
   if (!canOrganizerCancelOverdue(b, payments, now))
@@ -1444,6 +1511,7 @@ export function reviewOrganizer(
 ): DbState {
   const s = clone(state);
   assertAdmin(s, input.adminId);
+  audit(s, input.adminId, input.approve ? "Verified an organizer" : "Sent organizer documents back", s.organizers.find((o) => o.userId === input.organizerId)?.brand ?? input.organizerId, now);
   const o = must(s.organizers.find((x) => x.userId === input.organizerId), "Organizer not found.");
   if (o.verification !== "pending") throw new RuleError("This organizer is not waiting for verification.");
   if (input.approve) {
@@ -1564,6 +1632,7 @@ export function rescheduleDeparture(
 export function approvePackage(state: DbState, input: { adminId: string; packageId: string }, now = nowOf(state)): DbState {
   const s = clone(state);
   assertAdmin(s, input.adminId);
+  audit(s, input.adminId, "Approved a listing", packageOf(s, input.packageId).content.name, now);
   const pkg = packageOf(s, input.packageId);
   const org = must(s.organizers.find((o) => o.userId === pkg.organizerId), "Organizer not found.");
   if (pkg.status === "pending_review") {
@@ -1596,6 +1665,7 @@ export function approvePackage(state: DbState, input: { adminId: string; package
 export function rejectPackage(state: DbState, input: { adminId: string; packageId: string; note: string }, now = nowOf(state)): DbState {
   const s = clone(state);
   assertAdmin(s, input.adminId);
+  audit(s, input.adminId, "Sent a listing back", packageOf(s, input.packageId).content.name, now);
   const pkg = packageOf(s, input.packageId);
   if (!input.note.trim()) throw new RuleError("Tell the organizer what to change.");
   const note = input.note.trim();
@@ -1694,6 +1764,7 @@ export function resolveReport(
 ): DbState {
   const s = clone(state);
   assertAdmin(s, input.adminId);
+  audit(s, input.adminId, "Resolved a report", `Report ${input.reportId}`, now);
   const r = must(s.reports.find((x) => x.id === input.reportId), "Report not found.");
   if (r.status === "resolved") throw new RuleError("This report is already resolved.");
   if (!input.resolution.trim()) throw new RuleError("Write a resolution note.");

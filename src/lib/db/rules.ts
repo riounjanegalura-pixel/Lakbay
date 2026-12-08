@@ -391,6 +391,7 @@ export function releaseRefusal(s: DbState, bookingId: string, now: Date): string
   const pkg = b && s.packages.find((p) => p.id === b.packageId);
   if (!b || !pkg) return "Booking not found.";
   if (b.release) return "This booking's money was already released.";
+  if (s.organizers.find((o) => o.userId === pkg.organizerId)?.suspended) return "The organizer is suspended, so the money stays with Lakbay.";
   if (b.status !== "confirmed" && b.status !== "completed" && b.status !== "cancelled") return "Nothing to release on this booking.";
   if (s.refunds.some((r) => r.bookingId === b.id && (isOpenRefund(r)))) return "A refund is open on this booking.";
   if (b.status !== "cancelled" && verifiedPaid(s.payments, b.id) < bookingTotal(b)) return "The booking is not fully paid yet.";

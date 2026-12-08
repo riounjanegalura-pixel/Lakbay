@@ -87,7 +87,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                   <div className="mt-4 flex flex-wrap gap-2">
                     {rf.status === "organizer_approved" ? (
                       <>
-                        <Button variant={i === 0 ? "primary" : "secondary"} onClick={() => approve(r)}>
+                        <Button variant="primary" onClick={() => approve(r)}>
                           <Icon name="check" size={18} />
                           Approve<span className="sr-only"> refund for {lead}</span>
                         </Button>

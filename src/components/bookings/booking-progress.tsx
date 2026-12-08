@@ -76,6 +76,14 @@ export function journeyOf(v: BookingView, now: Date): Journey {
   const submitted = v.payments.some((p) => p.status === "submitted");
   const openRefund = v.refunds.find(isOpenRefund);
 
+  // Suspended organizer: nothing is owed or "all set" until it is lifted (or the traveler leaves).
+  if (v.organizerSuspended && !openRefund)
+    return {
+      current: b.status === "pending" ? 1 : b.status === "awaiting_payment" ? (submitted ? 3 : 2) : 5,
+      waitingOn: "lakbay",
+      now: `${org} is suspended. You can wait, or cancel and get back everything you paid.`,
+    };
+
   // The organizer moved the dates: nothing moves (no payment) until the traveler answers.
   if (dateChangeOpen(v, now))
     return {

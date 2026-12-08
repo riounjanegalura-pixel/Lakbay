@@ -257,7 +257,7 @@ function ListingCard({
         ) : null}
         <div className="flex flex-wrap items-start gap-2">
           {approvable ? (
-            <Button variant={next ? "primary" : "secondary"} className="flex-1 sm:flex-none" onClick={onApprove} aria-describedby={`${id}-help`}>
+            <Button variant="primary" className="flex-1 sm:flex-none" onClick={onApprove} aria-describedby={`${id}-help`}>
               <Icon name="check" size={18} />
               {kind === "new" ? "Approve and publish" : "Approve edit"}
               <span className="sr-only"> for {shown.name}</span>
@@ -405,6 +405,7 @@ function FullSummary({ c }: { c: PackageContent }) {
             items={[
               ["Dates", <span key="d" className="font-mono font-medium tabular">{formatDateRange(c.startDate, c.endDate)}</span>],
               ["Length", `${days} ${days === 1 ? "day" : "days"}`],
+              ["Trip type", c.international ? "International" : "Domestic"],
               ["Destination", c.destination],
               ["Meeting point", c.meetingPoint],
               ["Call time", c.callTime ? formatTime(c.callTime) : "Not set"],
@@ -487,6 +488,7 @@ function ItemList({ items, empty }: { items: string[]; empty: string }) {
 export const FIELD_LABEL: Record<keyof PackageContent, string> = {
   name: "Trip name",
   destination: "Destination",
+  international: "Trip type",
   startDate: "Start date",
   endDate: "End date",
   meetingPoint: "Meeting point",
@@ -593,6 +595,8 @@ function FieldValue({ field, value }: { field: keyof PackageContent; value: Pack
       return <span className="font-mono tabular">{value === undefined ? "Not set" : formatPeso(value as number)}</span>;
     case "totalSlots":
       return <span className="font-mono tabular">{value as number}</span>;
+    case "international":
+      return <span>{value ? "International" : "Domestic"}</span>;
     case "refundable":
       return <span>{value === false ? "Non-refundable once paid" : "Refundable until a cut-off"}</span>;
     case "refundDaysBefore":

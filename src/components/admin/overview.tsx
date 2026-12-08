@@ -4,6 +4,7 @@ import Link from "next/link";
 import { adminOverview, adminReceipts, adminRefunds, payoutRows, pendingListings, reportsForAdmin } from "@/lib/db/repo";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { Trends } from "@/components/ui/trends";
 import { PageHead } from "@/components/organizer/kit";
 import { TodayLine, WaitingOnYou, type QueueSpec } from "@/components/organizer/overview";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
@@ -125,6 +126,8 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
       </PageHead>
 
       <WaitingOnYou id="aq-h" queues={queues} />
+
+      <Trends db={ctx.db} now={ctx.now} className="mt-10" />
 
       <section aria-labelledby="at-h" className="mt-10">
         <h2 id="at-h" className="mb-3 text-xl font-bold">

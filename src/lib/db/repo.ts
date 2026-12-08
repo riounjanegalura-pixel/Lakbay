@@ -151,6 +151,7 @@ export const repo = {
   rejectPackage: wrap((s, input: { adminId: string; packageId: string; note: string }) => actions.rejectPackage(s, input)),
   replyToReport: wrap((s, input: { reportId: string; organizerId: string; text: string }) => actions.replyToReport(s, input)),
   resolveReport: wrap((s, input: { adminId: string; reportId: string; resolution: string; outcome?: actions.ReportOutcome }) => actions.resolveReport(s, input)),
+  leaveSuspendedTrip: wrap((s, input: { bookingId: string; travelerId: string }) => actions.leaveSuspendedTrip(s, input)),
   setOrganizerSuspended: wrap((s, input: { adminId: string; organizerId: string; suspended: boolean; reason: string }) => actions.setOrganizerSuspended(s, input)),
   removeTrip: wrap((s, input: { adminId: string; packageId: string; reason: string }) => actions.removeTrip(s, input)),
 

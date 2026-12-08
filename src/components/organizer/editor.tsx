@@ -35,6 +35,7 @@ interface Day {
 interface Form {
   name: string;
   destination: string;
+  international: boolean;
   meetingPoint: string;
   callTime: string;
   thingsToBring: string;
@@ -65,6 +66,7 @@ function fromContent(c: PackageContent): Form {
   return {
     name: c.name,
     destination: c.destination,
+    international: !!c.international,
     meetingPoint: c.meetingPoint,
     callTime: c.callTime ?? "",
     thingsToBring: (c.thingsToBring ?? []).join("\n"),
@@ -96,6 +98,7 @@ function toContent(f: Form, photos: string[]): PackageContent {
   return {
     name: f.name.trim(),
     destination: f.destination.trim(),
+    ...(f.international ? { international: true } : {}),
     startDate: f.startDate,
     endDate: f.endDate,
     meetingPoint: f.meetingPoint.trim(),
@@ -125,6 +128,7 @@ function toContent(f: Form, photos: string[]): PackageContent {
 const LABEL: Record<keyof PackageContent, string> = {
   name: "Name",
   destination: "Destination",
+  international: "Trip type",
   startDate: "Start date",
   endDate: "End date",
   meetingPoint: "Meeting point",
@@ -449,7 +453,20 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 <Field id="f-name" label="Package name" error={shown("name")}>
                   {(ids) => <Input {...ids} value={form.name} maxLength={90} onChange={(e) => set("name", e.target.value)} onBlur={blur("name")} />}
                 </Field>
-                <Field id="f-destination" label="Destination" hint="Place, then province. For example: Siargao, Surigao del Norte." error={shown("destination")}>
+                <Field id="f-international" label="Trip type">
+                  {(ids) => (
+                    <Select {...ids} value={form.international ? "international" : "domestic"} onChange={(e) => set("international", e.target.value === "international")}>
+                      <option value="domestic">Domestic (in the Philippines)</option>
+                      <option value="international">International (abroad)</option>
+                    </Select>
+                  )}
+                </Field>
+                <Field
+                  id="f-destination"
+                  label="Destination"
+                  hint={form.international ? "City, then country. For example: Osaka, Japan." : "Place, then province. For example: Siargao, Surigao del Norte."}
+                  error={shown("destination")}
+                >
                   {(ids) => <Input {...ids} value={form.destination} maxLength={80} onChange={(e) => set("destination", e.target.value)} onBlur={blur("destination")} />}
                 </Field>
                 <Field id="f-meetingPoint" label="Meeting point" hint="Where the group meets on day 1." error={shown("meetingPoint")}>

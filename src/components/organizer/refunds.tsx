@@ -248,7 +248,7 @@ function RefundCard({
       <div className="mt-4 flex gap-2">
         {requested ? (
           <>
-            <Button variant={first ? "primary" : "secondary"} className="flex-1 sm:flex-none" onClick={onApprove}>
+            <Button variant="primary" className="flex-1 sm:flex-none" onClick={onApprove}>
               <Icon name="check" size={18} />
               Approve<span className="sr-only"> refund for {lead}</span>
             </Button>

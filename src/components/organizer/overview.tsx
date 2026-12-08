@@ -20,6 +20,7 @@ import { Chip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
+import { Trends } from "@/components/ui/trends";
 import { useNow } from "@/components/ui/use-now";
 import { OrganizerScreen, PageHead, SlotsMeter, VERIFICATION, ViabilityChip, manilaToday, useCreatePackage, type OrgCtx } from "./kit";
 import { inProgressLine, quietQueuesLine, visibleQueues } from "./queue-rules";
@@ -201,6 +202,8 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
           </span>
         </p>
       ) : null}
+
+      <Trends db={db} now={now} organizerId={user.id} className="mt-10" />
 
       <section aria-labelledby="up-h" className="mt-10">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">

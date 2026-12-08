@@ -214,8 +214,7 @@ export function BookingDetail({ id }: { id: string }) {
   return (
     <>
       <BackLink />
-      <BookingHeader v={v} />
-      <BookingProgress journey={journeyOf(v, now)} className="mt-4" />
+      <BookingProgress journey={journeyOf(v, now)} />
 
       <div className="mt-4 space-y-4">
         {lastRefund && b.status !== "cancelled" ? (
@@ -245,6 +244,10 @@ export function BookingDetail({ id }: { id: string }) {
             </p>
           </Notice>
         ) : null}
+        {/* From 1024px the ticket takes one half and what to do now takes the other. */}
+        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <BookingHeader v={v} />
+        <div className="min-w-0 space-y-4">
         {b.dateChange?.reason && !dateChangeOpen(v, now) && ["pending", "awaiting_payment", "confirmed"].includes(b.status) ? (
           <Notice tone="info" icon="calendar" title={`${v.trip.organizer.brand} rescheduled this trip`}>
             <p>Reason: {b.dateChange.reason}</p>
@@ -254,11 +257,14 @@ export function BookingDetail({ id }: { id: string }) {
           </Notice>
         ) : null}
         <DateAnswer v={v} userId={user.id} now={now} />
-        {dateChangeOpen(v, now) && v.nextAction.kind === "respond_dates" ? null : v.nextAction.kind === "ready" ? (
+        {v.organizerSuspended ? <SuspendedChoice v={v} userId={user.id} /> : null}
+        {v.organizerSuspended || (dateChangeOpen(v, now) && v.nextAction.kind === "respond_dates") ? null : v.nextAction.kind === "ready" ? (
           <MeetUpCard v={v} now={now} chat={chatStatus(db, user.id, `group:${b.packageId}`)} />
         ) : (
           <NextActionCard v={v} review={review} />
         )}
+        </div>
+        </div>
         {b.status === "awaiting_payment" || b.status === "confirmed" ? <TripChecklist v={v} userId={user.id} showMeet={v.nextAction.kind !== "ready"} /> : null}
         <YourReports rows={travelerReports(db, b.id)} />
       </div>
@@ -311,7 +317,7 @@ export function BookingDetail({ id }: { id: string }) {
                     hint="Announcements, group chat and the day-by-day plan"
                   />
                 ) : null}
-                {v.canTravelerCancel ? (
+                {v.canTravelerCancel && !v.organizerSuspended ? (
                   <ManageLink
                     href={`/bookings/${b.id}/cancel`}
                     icon="ban"
@@ -319,7 +325,7 @@ export function BookingDetail({ id }: { id: string }) {
                     hint={`Nothing is paid yet, so it cancels right away${b.seats > 1 ? `, for all ${b.seats} joiners` : ""}`}
                   />
                 ) : null}
-                {refundable && !dateChangeOpen(v, now) ? (
+                {refundable && !v.organizerSuspended && !dateChangeOpen(v, now) ? (
                   <ManageLink
                     href={`/bookings/${b.id}/cancel`}
                     icon={noRefund ? "ban" : "refund"}
@@ -400,6 +406,65 @@ function BookingHeader({ v }: { v: BookingView }) {
     </div>
   );
 }
+
+/** The organizer is suspended: waiting needs nothing, leaving brings back everything paid. */
+function SuspendedChoice({ v, userId }: { v: BookingView; userId: string }) {
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const b = v.booking;
+  const org = v.trip.organizer.brand;
+  const joiners = b.seats > 1 ? ` for all ${b.seats} joiners` : "";
+
+  const leave = () => {
+    try {
+      repo.leaveSuspendedTrip({ bookingId: b.id, travelerId: userId });
+      setConfirming(false);
+    } catch (e) {
+      setConfirming(false);
+      setError(errorText(e));
+    }
+  };
+
+  return (
+    <section aria-labelledby="susp-h" className="rounded-lg border border-sun/40 bg-card p-5 shadow-lift sm:p-6">
+      <h2 id="susp-h" className="text-xl font-bold leading-snug">
+        {org} is suspended
+      </h2>
+      <p className="mt-1 text-ink-2">
+        Your booking stays and Lakbay keeps your money. You can wait: if the suspension is lifted, the trip goes on and you will be told. You don&apos;t need to pay
+        anything more while you wait.
+      </p>
+      <p className="mt-2 font-semibold text-ink">
+        {v.paid > 0 ? "Or cancel now and get back everything you paid." : "Or cancel now. Nothing is paid yet."}
+      </p>
+      {error ? (
+        <div role="alert" className="mt-3">
+          <Notice tone="danger" icon="alert" title="Not cancelled">
+            {error}
+          </Notice>
+        </div>
+      ) : null}
+      <Button variant="secondary" className="mt-4 max-sm:w-full" aria-haspopup="dialog" onClick={() => setConfirming(true)}>
+        {v.paid > 0 ? "Cancel and get a full refund" : "Cancel my booking"}
+      </Button>
+      <Sheet open={confirming} onClose={() => setConfirming(false)} title="Cancel this booking?" description={v.trip.c.name}>
+        <p>
+          Your booking is cancelled{joiners} and can&apos;t be brought back.
+          {v.paid > 0 ? ` A full refund of ${formatPeso(v.paid)} goes to Lakbay for approval.` : ""}
+        </p>
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+          <Button variant="danger" onClick={leave}>
+            Yes, cancel my booking
+          </Button>
+          <Button variant="secondary" onClick={() => setConfirming(false)}>
+            Keep waiting
+          </Button>
+        </div>
+      </Sheet>
+    </section>
+  );
+}
+
 
 /**
  * The organizer moved the dates (admin approved). The traveler accepts (the one orange action)

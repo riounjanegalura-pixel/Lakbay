@@ -24,10 +24,11 @@ interface Filters {
   month: string;
   slots: string;
   org: string;
+  type: string;
   sort: Sort;
 }
 
-const EMPTY: Filters = { q: "", min: "", max: "", month: "", slots: "", org: "", sort: "soonest" };
+const EMPTY: Filters = { q: "", min: "", max: "", month: "", slots: "", org: "", type: "", sort: "soonest" };
 const SORTS: { value: Sort; label: string }[] = [
   { value: "soonest", label: "Leaving soonest" },
   { value: "price_asc", label: "Price: low to high" },
@@ -44,6 +45,7 @@ function fromParams(p: URLSearchParams): Filters {
     month: p.get("month") ?? "",
     slots: p.get("slots") ?? "",
     org: p.get("org") ?? "",
+    type: ["domestic", "international"].includes(p.get("type") ?? "") ? p.get("type")! : "",
     sort: sort && SORTS.some((s) => s.value === sort) ? sort : "soonest",
   };
 }
@@ -75,6 +77,7 @@ function apply(trips: TripView[], f: Filters): TripView[] {
     if (f.month && t.c.startDate.slice(0, 7) !== f.month) return false;
     if (slots !== null && t.slotsLeft < slots) return false;
     if (f.org && t.pkg.organizerId !== f.org) return false;
+    if (f.type && (t.c.international ? "international" : "domestic") !== f.type) return false;
     return true;
   });
   const by: Record<Sort, (a: TripView, b: TripView) => number> = {
@@ -101,7 +104,7 @@ function TripList({ trips }: { trips: TripView[] }) {
 }
 
 function activeCount(f: Filters) {
-  return [f.min, f.max, f.month, f.slots, f.org].filter((v) => v.trim() !== "").length;
+  return [f.min, f.max, f.month, f.slots, f.org, f.type].filter((v) => v.trim() !== "").length;
 }
 
 export function TripDiscovery() {
@@ -134,6 +137,11 @@ export function TripDiscovery() {
 
   const filterFields = (prefix: string) => (
     <div className="space-y-5">
+      <SelectField label="Domestic or international" value={f.type} onChange={(e) => set({ type: e.target.value })}>
+        <option value="">All trips</option>
+        <option value="domestic">Domestic</option>
+        <option value="international">International</option>
+      </SelectField>
       <PriceRange
         id={`${prefix}-price`}
         bounds={priceBounds}
@@ -172,7 +180,7 @@ export function TripDiscovery() {
     <>
       <header className="mb-5 md:mb-7">
         <h1 className="text-3xl font-bold md:text-4xl">Trips</h1>
-        <p className="mt-1 text-ink-2">Group trips around the Philippines, open for requests.</p>
+        <p className="mt-1 text-ink-2">Group trips in the Philippines and abroad, open for requests.</p>
       </header>
       <TripTabs active="all" className="mb-5" />
 

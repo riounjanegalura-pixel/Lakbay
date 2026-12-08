@@ -15,6 +15,7 @@ import {
   refundSender,
   canAnswerDateChange,
   manilaDate,
+  startOfDay,
 } from "./rules";
 import type { Booking, DateChange, DbState, Organizer, Package, Payment, Refund, RefundStatus, Review, TravelFund, User } from "./types";
 
@@ -104,6 +105,7 @@ export type NextActionKind =
   | "reviewed"
   | "refund_pending"
   | "respond_dates"
+  | "suspended"
   | "find_trip";
 
 export interface NextAction {
@@ -139,6 +141,8 @@ export interface BookingView {
   dateRefund: boolean;
   /** The travel fund this booking's money went into, if the traveler chose one. */
   travelFund: TravelFund | null;
+  /** The organizer is suspended and the trip has not started: the traveler may wait, or leave with a full refund. */
+  organizerSuspended: boolean;
   overdue: boolean;
   /** Organizer may cancel this overdue booking now (after the 3-day grace). */
   graceEndsAt: string | null;
@@ -161,7 +165,13 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
   const refunds = s.refunds.filter((r) => r.bookingId === booking.id);
   const total = bookingTotal(booking);
   const paid = verifiedPaid(payments, booking.id);
-  const overdue = isOverdue(booking, payments, now);
+  const organizerSuspended =
+    !!trip.organizer.suspended &&
+    (booking.status === "pending" || booking.status === "awaiting_payment" || booking.status === "confirmed") &&
+    trip.pkg.status === "published" &&
+    now.getTime() < startOfDay(trip.c.startDate).getTime();
+  // Nobody is chased for a balance while the organizer is suspended.
+  const overdue = !organizerSuspended && isOverdue(booking, payments, now);
   const hasOpenRefund = refunds.some((r) => isOpenRefund(r));
   // Answerable only until the new start day, even before reconcile marks the change lapsed.
   const dateOpen = canAnswerDateChange(booking, now) && (booking.status === "pending" || booking.status === "awaiting_payment" || booking.status === "confirmed");
@@ -272,7 +282,17 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
       nextAction = { kind: "find_trip", waitingOn: "none", label: "Find another trip", detail: "", href: "/trips" };
   }
 
+  if (organizerSuspended && nextAction.kind !== "refund_pending")
+    nextAction = {
+      kind: "suspended",
+      waitingOn: "lakbay",
+      label: "Organizer suspended",
+      detail: "Wait for the suspension to be lifted, or cancel and get back everything you paid.",
+      href: base,
+    };
+
   return {
+    organizerSuspended,
     booking,
     trip,
     payments,

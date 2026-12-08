@@ -37,7 +37,7 @@ export function SwapReview({ v, organizerId }: { v: BookingView; organizerId: st
       </p>
       <Problem text={error} />
       <div className="mt-2 flex flex-wrap gap-2">
-        <Button variant="secondary" size="sm" onClick={() => decide(true)}>
+        <Button variant="primary" size="sm" onClick={() => decide(true)}>
           <Icon name="check" size={16} />
           Approve change
         </Button>

@@ -69,12 +69,13 @@ export function TripCard({
             {place}
           </p>
           {feature ? (
-            region ? <p className="mt-1 text-sm font-medium opacity-85">{region}</p> : null
+            region || c.international ? <p className="mt-1 text-sm font-medium opacity-85">{[region, c.international ? "International" : ""].filter(Boolean).join(" · ")}</p> : null
           ) : (
             <p className="mt-1 font-mono text-sm tabular">
               <span className="font-semibold uppercase">{formatDate(c.startDate, { month: "short", day: "numeric" })}</span>
               {" · "}
               {trip.days} {trip.days === 1 ? "day" : "days"}
+              {c.international ? " · Intl" : ""}
             </p>
           )}
         </div>
