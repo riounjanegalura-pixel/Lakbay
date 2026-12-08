@@ -17,6 +17,8 @@ export const JOURNEY_STEPS = [
   { long: "Confirmed", short: "Confirmed" },
 ] as const;
 
+const AUTO_VERIFIED = { long: "Verified automatically", short: "Verify" } as const;
+
 export interface Journey {
   /** Index of the current step, 0–4. 5 = every step done. */
   current: number;
@@ -26,6 +28,8 @@ export interface Journey {
   /** Who is waiting on whom, in one sentence. */
   now: string;
   next?: string;
+  /** The first payment was by QR, so PayMongo confirmed it and nobody at Lakbay checked it. */
+  autoVerified?: boolean;
 }
 
 /** Before a booking exists (the request form). */
@@ -70,6 +74,11 @@ export function gaveUpSeat(v: Pick<BookingView, "seatGivenUp">): boolean {
 }
 
 export function journeyOf(v: BookingView, now: Date): Journey {
+  const first = v.payments.filter((p) => p.status === "verified").sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))[0];
+  return { ...stepsOf(v, now), autoVerified: first?.method === "qr" };
+}
+
+function stepsOf(v: BookingView, now: Date): Journey {
   const b = v.booking;
   const org = v.trip.organizer.brand;
   const had = (k: string) => b.timeline.some((e) => e.kind === k);
@@ -290,13 +299,14 @@ export function BookingProgress({
         Booking progress
       </h2>
       <ol className="grid grid-cols-5">
-        {JOURNEY_STEPS.map((s, i) => {
+        {JOURNEY_STEPS.map((step, i) => {
+          const s = i === 3 && j.autoVerified ? AUTO_VERIFIED : step;
           const st = stateOf(i, j);
           const yours = st === "current" && j.waitingOn === "you";
           const label = st === "ended" && j.ended ? j.ended.label : null;
           return (
             <li
-              key={s.long}
+              key={step.long}
               className="journey-step relative flex min-w-0 flex-col items-center gap-1.5 text-center"
               data-state={st}
               data-yours={yours || undefined}

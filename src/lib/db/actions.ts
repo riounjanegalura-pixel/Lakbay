@@ -535,6 +535,7 @@ export function settleQrPayment(state: DbState, input: { bookingId: string; inte
     amount: waiting.amount,
     method: "qr",
     intentId: input.intentId,
+    test: waiting.test,
     referenceNumber: input.paymentId,
     receiptName: "QR Ph payment",
     receiptData: null,

@@ -130,10 +130,10 @@ export const FLOWS: Flow[] = [
     steps: [
       traveler("Ask for a refund and give a reason.", (db, run) => at(db, run, () => true, (b) => `/bookings/${b.id}/cancel`)),
       organizer("First approval: the organizer agrees.", (db, run) => (db.refunds.some((r) => r.bookingId === run.bookingId) ? "/organizer/refunds" : null)),
-      admin("Second approval, then Record refund sent. For a QR payment press Refund through PayMongo.", (db, run) =>
+      admin("Second approval, then Record refund sent. For a QR payment press Simulate refund.", (db, run) =>
         db.refunds.some((r) => r.bookingId === run.bookingId && r.status !== "requested" && r.status !== "rejected") ? "/admin/refunds" : null,
       ),
-      traveler("The refund shows here. After a PayMongo refund, press Claim your refund.", (db, run) =>
+      traveler("The refund shows here as sent, with its reference, and the booking is cancelled.", (db, run) =>
         db.refunds.some((r) => r.bookingId === run.bookingId && r.status === "recorded") ? `/bookings/${run.bookingId}` : null,
       ),
     ],

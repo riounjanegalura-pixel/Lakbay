@@ -17,7 +17,7 @@ export function refundableQr(payments: Payment[], refunds: Refund[]): string[] {
 }
 
 /** One click: PayMongo makes the claim pages, and the refund is recorded with them. */
-export function PayMongoRefund({ intentIds, onDone }: { intentIds: string[]; onDone: (reference: string, claimLinks: string[], failed: number) => void }) {
+export function PayMongoRefund({ intentIds, test, onDone }: { intentIds: string[]; test: boolean; onDone: (reference: string, claimLinks: string[], failed: number) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sending = useRef(false);
@@ -49,12 +49,14 @@ export function PayMongoRefund({ intentIds, onDone }: { intentIds: string[]; onD
   return (
     <div className="space-y-2">
       <Button type="button" variant="primary" loading={busy} onClick={send}>
-        {busy ? "Asking PayMongo" : "Refund through PayMongo"}
+        {busy ? "Asking PayMongo" : test ? "Simulate refund" : "Refund through PayMongo"}
       </Button>
-      <p className="text-sm text-ink-3">If PayMongo gives a claim page, the traveler finds it on their booking.</p>
+      <p className="text-sm text-ink-3">
+        {test ? "Test mode: no money moves. Lakbay records a test reference." : "If PayMongo gives a claim page, the traveler finds it on their booking."}
+      </p>
       {error ? (
         <div role="alert">
-          <Notice tone="danger" icon="alert" title="PayMongo didn't refund it">
+          <Notice tone="danger" icon="alert" title="The refund didn't go through">
             {error} Record a reference below instead.
           </Notice>
         </div>

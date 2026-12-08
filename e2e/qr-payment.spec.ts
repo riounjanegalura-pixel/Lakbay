@@ -10,7 +10,7 @@ async function fakePayMongo(page: Page) {
   await page.route("**/api/qr/check", (r) => r.fulfill({ json: fake.paid ? { state: "paid", paymentId: "pay_test1" } : { state: "waiting" } }));
   await page.route("**/api/refund", (r) => {
     fake.refunded.push(r.request().postDataJSON().intentId);
-    return r.fulfill({ json: { refundId: "ref_test1", claimUrl: "https://transfer.paymongo.com/test-claim" } });
+    return r.fulfill({ json: { refundId: "TEST-REFUND-T12345", claimUrl: null, test: true } });
   });
   return fake;
 }
@@ -41,6 +41,8 @@ test("pay by QR, then get it back through PayMongo", async ({ page }) => {
 
   paymongo.paid = true;
   await expect(page.getByRole("heading", { level: 1, name: "Payment received" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Verified automatically").filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(/PayMongo confirmed your .* QR payment, so nobody needs to check it/)).toBeVisible();
 
   await page.goto(`${url}/cancel`);
   await page.getByRole("textbox").first().fill("Family emergency");
@@ -55,13 +57,13 @@ test("pay by QR, then get it back through PayMongo", async ({ page }) => {
   const row = page.getByRole("listitem").filter({ hasText: "Ben Lim" }).filter({ visible: true }).first();
   await row.getByRole("button", { name: /^Approve/ }).click();
   await row.getByRole("button", { name: /record|send/i }).click();
-  await page.getByRole("button", { name: "Refund through PayMongo" }).click();
-  await expect(page.getByText(/PayMongo is refunding Ben Lim/)).toBeVisible();
+  await page.getByRole("button", { name: "Simulate refund" }).click();
+  await expect(page.getByText(/Refund simulated for Ben Lim/)).toBeVisible();
   expect(paymongo.refunded).toEqual(["pi_test12345"]);
 
   await signInAs(page, EMAILS.ben);
   await page.goto(url);
-  await expect(page.getByRole("link", { name: "Claim your refund" }).filter({ visible: true }).first()).toHaveAttribute("href", "https://transfer.paymongo.com/test-claim");
+  await expect(page.getByText("TEST-REFUND-T12345").filter({ visible: true }).first()).toBeVisible();
 });
 
 test("without a PayMongo key the page says so and the receipt backup still works", async ({ page }) => {

@@ -9,4 +9,4 @@ async function post<T>(url: string, body: object): Promise<T> {
 export const makeQr = (bookingId: string) => post<{ intentId: string; image: string; test?: boolean; testUrl?: string }>("/api/qr", { bookingId });
 export const askQr = (bookingId: string, intentId: string) =>
   post<{ state: "waiting" | "expired" } | { state: "paid"; paymentId: string }>("/api/qr/check", { bookingId, intentId });
-export const refundQrPayment = (intentId: string) => post<{ refundId: string; claimUrl: string | null }>("/api/refund", { intentId });
+export const refundQrPayment = (intentId: string) => post<{ refundId: string; claimUrl: string | null; test?: boolean }>("/api/refund", { intentId });

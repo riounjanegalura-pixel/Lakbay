@@ -293,6 +293,8 @@ export interface Payment {
   fundId?: string;
   /** The PayMongo payment intent behind a "qr" payment. */
   intentId?: string;
+  /** Paid in PayMongo test mode: no money moved. */
+  test?: boolean;
   id: string;
   bookingId: string;
   kind: PaymentKind;

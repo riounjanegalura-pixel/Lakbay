@@ -90,7 +90,14 @@ describe("PayMongo QR", () => {
     expect(calls.every((c) => c.method === "GET")).toBe(true);
   });
 
-  it("refunds what was paid through the QR refunds host and returns the claim page", async () => {
+  it("in test mode only simulates the refund, after checking the code was paid", async () => {
+    answer(data("pi_abc123", { metadata: mine, payments: [paid] }));
+    expect(await refundQr("pi_abc123")).toEqual({ refundId: "TEST-REFUND-ABC123", claimUrl: null, test: true });
+    expect(calls.map((c) => c.method)).toEqual(["GET"]);
+  });
+
+  it("with a live key refunds through the QR refunds host and returns the claim page", async () => {
+    vi.stubEnv("PAYMONGO_SECRET_KEY", "sk_live_x");
     answer(data("pi_1", { metadata: mine, payments: [paid] }), data("ref_1", { transfer_link: "https://transfer.paymongo.com/x" }));
     expect(await refundQr("pi_1")).toEqual({ refundId: "ref_1", claimUrl: "https://transfer.paymongo.com/x" });
     expect(calls[1].url).toBe("https://refunds-api.paymongo.com/v1/refunds");

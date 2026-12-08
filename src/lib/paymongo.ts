@@ -63,6 +63,8 @@ function testUrlIn(value: unknown): string | undefined {
   return undefined;
 }
 
+const testMode = () => !!process.env.PAYMONGO_SECRET_KEY?.trim().startsWith("sk_test_");
+
 export type QrCode = { intentId: string; image: string; test?: true; testUrl?: string };
 
 export async function createQr(bookingId: string): Promise<QrCode> {
@@ -79,7 +81,7 @@ export async function createQr(bookingId: string): Promise<QrCode> {
   const code = action?.code?.image_url;
   if (!code) throw new PayMongoError("PayMongo did not send a QR code.");
   const made: QrCode = { intentId: intent.id, image: /^(data:|https:)/.test(code) ? code : `data:image/png;base64,${code}` };
-  if (process.env.PAYMONGO_SECRET_KEY?.trim().startsWith("sk_test_")) {
+  if (testMode()) {
     made.test = true;
     const url = testUrlIn(action);
     if (url) made.testUrl = url;
@@ -107,10 +109,14 @@ export async function checkQr(intentId: string, bookingId: string, now = Date.no
   return { state: a.status === "awaiting_payment_method" || old ? "expired" : "waiting" };
 }
 
-/** Starts the refund of a Lakbay QR payment. PayMongo answers with a page where the payer claims the money. */
-export async function refundQr(intentId: string): Promise<{ refundId: string; claimUrl: string | null }> {
+/**
+ * Starts the refund of a Lakbay QR payment. PayMongo answers with a page where the payer claims the money.
+ * PayMongo refuses QR Ph refunds in test mode, where no money was taken anyway, so there it is only simulated.
+ */
+export async function refundQr(intentId: string): Promise<{ refundId: string; claimUrl: string | null; test?: true }> {
   const paid = paidPayment(await intentOf(intentId));
   if (!paid) throw new PayMongoError("That code was never paid.", 409);
+  if (testMode()) return { refundId: `TEST-REFUND-${intentId.slice(-6).toUpperCase()}`, claimUrl: null, test: true };
   const refund = await call(REFUNDS, {
     payment_id: paid.id,
     amount: paid.attributes.amount ?? QR_CHARGE_CENTAVOS,

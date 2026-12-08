@@ -174,11 +174,12 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
         {sending && refundableQr(sending.view.payments, sending.view.refunds).length ? (
           <PayMongoRefund
             intentIds={refundableQr(sending.view.payments, sending.view.refunds)}
+            test={sending.view.payments.some((p) => p.method === "qr" && p.test)}
             onDone={(reference, claimLinks, failed) => {
               repo.recordRefund({ refundId: sending.refund.id, actorId: ctx.user.id, reference, claimLinks });
               flash.show(
                 <>
-                  PayMongo is refunding {sending.view.booking.travelerNames[0]}.{failed ? ` ${failed} payment could not be refunded: record it by hand.` : ""}
+                  {reference.startsWith("TEST-") ? "Refund simulated for" : "PayMongo is refunding"} {sending.view.booking.travelerNames[0]}.{failed ? ` ${failed} payment could not be refunded: record it by hand.` : ""}
                 </>,
               );
               setSending(null);
