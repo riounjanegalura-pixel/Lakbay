@@ -28,7 +28,9 @@ test("joiner change and check-in", async ({ page }, info) => {
 
   // Check-in on the passenger list, on a phone.
   await page.goto("/organizer/departures/pk_siargao/manifest");
-  await expect(page.getByRole("rowheader", { name: /leo tan/i })).toBeVisible();
+  const passengers = page.getByRole("list", { name: "Passengers" });
+  await expect(passengers.getByText("Leo Tan", { exact: true })).toBeVisible();
+  await expect(passengers.getByRole("link", { name: /Emergency/ }).first()).toBeInViewport();
   await page.getByRole("checkbox", { name: "Leo Tan is present" }).check();
   await expect(page.getByText("1 present")).toBeVisible();
   await page.reload();

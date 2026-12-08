@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markChatRead } from "./actions";
+import { dmChannel, markChatRead, sendMessage } from "./actions";
 import { chatStatus } from "./phase5-selectors";
 import { createSeed } from "./seed";
 import type { DbState } from "./types";
@@ -44,5 +44,16 @@ describe("group chat unread", () => {
     const { s, me, other } = withMessages();
     const read = markChatRead(s, { userId: me, channel });
     expect(chatStatus(read, other, channel).unread).toBe(1);
+  });
+});
+
+describe("an organizer opening a question", () => {
+  it("reads its notification too", () => {
+    const now = new Date("2026-11-03T09:00:00+08:00");
+    const channel = dmChannel("pk_siargao", "u_ben");
+    const sent = sendMessage(createSeed(now), { channel, authorId: "u_ben", text: "Is lunch included?" }, now);
+    const mine = (s: typeof sent) => s.notifications.find((n) => n.userId === "u_org1" && n.href.startsWith("/organizer/messages?thread="))!;
+    expect(mine(sent).read).toBe(false);
+    expect(mine(markChatRead(sent, { userId: "u_org1", channel })).read).toBe(true);
   });
 });

@@ -752,9 +752,20 @@ export function emptyContent(): PackageContent {
   };
 }
 
+/** Key order is ignored: synced rows can come back with their keys moved around. */
+const stable = (v: unknown) =>
+  JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
+
+/** A draft nobody has touched since it was made. Drafts can't be deleted, so it is opened again instead of adding a twin. */
+function untouchedDraft(s: DbState, organizerId: string, content: PackageContent): Package | undefined {
+  return s.packages.find((p) => p.organizerId === organizerId && p.status === "draft" && stable(p.content) === stable(content));
+}
+
 export function createPackageDraft(state: DbState, input: { organizerId: string }, now = nowOf(state)): { state: DbState; packageId: string } {
   const s = clone(state);
   if (!s.organizers.some((o) => o.userId === input.organizerId)) throw new RuleError("Only organizers can create packages.");
+  const blank = untouchedDraft(s, input.organizerId, emptyContent());
+  if (blank) return { state: s, packageId: blank.id };
   const pkg: Package = {
     id: nextId(s, "pk"),
     organizerId: input.organizerId,
@@ -830,12 +841,15 @@ export function submitPackageForReview(state: DbState, input: { packageId: strin
 export function duplicatePackage(state: DbState, input: { packageId: string; organizerId: string }, now = nowOf(state)): { state: DbState; packageId: string } {
   const s = clone(state);
   const src = ownPackage(s, input.packageId, input.organizerId);
+  // New departure: same content, dates must be set again. Goes through admin approval like any new package.
+  const content = { ...structuredClone(src.content), name: `${src.content.name} (new departure)`, startDate: "", endDate: "", balanceDueDate: "" };
+  const unused = untouchedDraft(s, src.organizerId, content);
+  if (unused) return { state: s, packageId: unused.id };
   const copy: Package = {
     id: nextId(s, "pk"),
     organizerId: src.organizerId,
     status: "draft",
-    // New departure: same content, dates must be set again. Goes through admin approval like any new package.
-    content: { ...structuredClone(src.content), name: `${src.content.name} (new departure)`, startDate: "", endDate: "", balanceDueDate: "" },
+    content,
     pendingEdit: null,
     createdAt: iso(now),
   };
@@ -1290,8 +1304,9 @@ export function markChatRead(state: DbState, input: { userId: string; channel: s
   const newest = state.messages.filter((m) => m.channel === input.channel).reduce((t, m) => (m.createdAt > t ? m.createdAt : t), "");
   const had = state.users.find((x) => x.id === input.userId)?.chatReadAt?.[input.channel] ?? "";
   const newer = newest > had;
-  const href = `/messages?thread=${encodeURIComponent(input.channel)}`;
-  const aboutIt = (n: { userId: string; href: string; read: boolean }) => n.userId === input.userId && n.href === href && !n.read;
+  const thread = `/messages?thread=${encodeURIComponent(input.channel)}`;
+  // Travelers and organizers open the same conversation at their own address.
+  const aboutIt = (n: { userId: string; href: string; read: boolean }) => n.userId === input.userId && (n.href === thread || n.href === `/organizer${thread}`) && !n.read;
   if (!newer && !state.notifications.some(aboutIt)) return state;
   const s = clone(state);
   const u = must(s.users.find((x) => x.id === input.userId), "Account not found.");

@@ -9,7 +9,7 @@ import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { Chip } from "@/components/ui/chip";
-import { BornOn, DateAnswerChip, Facts, OrganizerScreen, PageHead, ReasonDialog, errorText, useFlash, type OrgCtx } from "./kit";
+import { BornOn, DateAnswerChip, OrganizerScreen, PageHead, ReasonDialog, errorText, useFlash, type OrgCtx } from "./kit";
 import { dateChangeOpen } from "@/components/bookings/booking-progress";
 
 /**
@@ -44,7 +44,7 @@ function Requests({ ctx }: { ctx: OrgCtx }) {
   return (
     <>
       <PageHead title="Booking requests">
-        Each request holds its slots for 24 hours. Answer before the time is up, or it expires and the slots are released.
+        Each request holds its slots for 24 hours. Unanswered ones expire.
       </PageHead>
       {flash.node}
 
@@ -148,7 +148,7 @@ function RequestCard({
         {b.seats > 1 ? <span className="font-sans font-medium text-ink-2"> + {b.seats - 1}</span> : null}
         <span className="block font-sans text-base font-medium text-ink-2">{v.trip.c.name}</span>
       </h2>
-      <p className="mt-0.5 font-mono text-sm tabular text-ink-3">{formatDateRange(v.trip.c.startDate, v.trip.c.endDate)}</p>
+      <p className="font-mono text-sm tabular text-ink-3">{formatDateRange(v.trip.c.startDate, v.trip.c.endDate)}</p>
       {row.samePerson ? (
         <p className="mt-2">
           <Chip tone="neutral" icon="user">
@@ -172,7 +172,7 @@ function RequestCard({
         </div>
       ) : null}
 
-      <div className="mt-4">
+      <div className="mt-3">
         <h3 className="text-sm font-semibold text-ink-3">
           {b.seats === 1 ? "Joiner" : `Joiners (${b.seats})`}
         </h3>
@@ -188,15 +188,21 @@ function RequestCard({
         </ol>
       </div>
 
-      <Facts
-        className="mt-4 border-t border-line pt-3"
-        items={[
-          ["Seats", <span key="s" className="font-mono tabular">{b.seats}</span>],
-          ["Total", <Money key="t" amount={v.total} />],
-          ["Plan", planLabel(v)],
-          ["Slots left on trip", <span key="l" className="font-mono tabular">{row.slotsLeft}</span>],
-        ]}
-      />
+      {/* One line each, so Approve stays on a phone's first screen. The seat count is already in the joiner list. */}
+      <dl className="mt-3 space-y-1 border-t border-line pt-3 text-[0.9375rem]">
+        {(
+          [
+            ["Total", <Money key="t" amount={v.total} />],
+            ["Plan", planLabel(v)],
+            ["Slots left", <span key="l" className="font-mono tabular">{row.slotsLeft}</span>],
+          ] as const
+        ).map(([k, val]) => (
+          <div key={k} className="flex gap-3">
+            <dt className="w-20 flex-none text-ink-3">{k}</dt>
+            <dd className="min-w-0 font-semibold">{val}</dd>
+          </div>
+        ))}
+      </dl>
 
       {error ? (
         <div role="alert" className="mt-4">

@@ -95,7 +95,48 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
           <p>Joiners appear here once Lakbay verifies their payment.</p>
         </EmptyState>
       ) : (
-        <div className="relative overflow-x-auto rounded-lg border border-line bg-card print:overflow-visible print:border-0" tabIndex={0} role="region" aria-label="Passenger table">
+        <>
+        {/* Phones: the table would hide contacts and balances past the right edge. */}
+        <ul aria-label="Passengers" className="divide-y divide-line rounded-lg border border-line bg-card sm:hidden print:hidden">
+          {rows.map((r) => (
+            <li key={`${r.bookingId}-${r.no}`} className="px-3 py-3">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3">
+                <input
+                  type="checkbox"
+                  className="size-6 flex-none"
+                  checked={r.present}
+                  onChange={(e) => repo.setCheckIn({ bookingId: r.bookingId, organizerId: ctx.user.id, index: r.index, present: e.target.checked })}
+                  aria-label={`${r.name} is present`}
+                />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <span className="font-semibold">{r.name}</span>
+                  <span className="block text-sm text-ink-3">
+                    {[r.age === null || r.age === undefined ? null : `Age ${r.age}`, r.name !== r.bookedBy ? `with ${r.bookedBy}` : null, r.samePerson ? "same person" : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </span>
+              </label>
+              <div className="pl-9 text-sm">
+                <p className="flex flex-wrap items-center gap-2">
+                  <StatusChip kind="payment" status={r.paymentStatus} />
+                  {r.balance ? (
+                    <span>
+                      Owes <Money amount={r.balance} className="font-semibold" />
+                    </span>
+                  ) : null}
+                </p>
+                <p>
+                  <Phone label="Call" number={r.phone} />
+                </p>
+                <p>
+                  <Phone label={`Emergency: ${r.emergencyName || "—"}`} number={r.emergencyPhone} />
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="relative overflow-x-auto rounded-lg border border-line bg-card max-sm:hidden print:block print:overflow-visible print:border-0" tabIndex={0} role="region" aria-label="Passenger table">
           <table className="manifest w-full min-w-[46rem] border-collapse text-left text-sm print:min-w-0">
             <thead>
               <tr className="border-b border-line-2 text-ink-3">
@@ -151,7 +192,18 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
+  );
+}
+
+function Phone({ label, number }: { label: string; number: string }) {
+  if (!number) return <span className="text-ink-3">{label}: no number</span>;
+  return (
+    <a href={`tel:${number.replace(/\s/g, "")}`} className="inline-flex min-h-11 flex-wrap items-center gap-x-2 text-harbor-ink">
+      <span>{label}</span>
+      <span className="font-mono tabular font-semibold">{number}</span>
+    </a>
   );
 }

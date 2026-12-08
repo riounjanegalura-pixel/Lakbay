@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { organizerThreads, repo, threadMessages, type ThreadRow } from "@/lib/db/repo";
-import { formatDateRange, formatDateTime } from "@/lib/format";
+import { chatStatus, organizerThreads, repo, threadMessages, type ThreadRow } from "@/lib/db/repo";
+import { formatDateRange } from "@/lib/format";
 import { ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Notice } from "@/components/ui/surface";
-import { Composer, MessageList } from "@/components/messages/chat";
+import { CHAT_BOX, Composer, MessageList, useNow, useOpenChat } from "@/components/messages/chat";
+import { listTime } from "@/components/messages/chat-layout";
 import { splitDestination } from "@/components/trips/trip-meta";
 import { OrganizerScreen, PageHead, type OrgCtx } from "./kit";
 
@@ -36,7 +37,8 @@ export function OrganizerMessages() {
 function Messages({ ctx }: { ctx: OrgCtx }) {
   const params = useSearchParams();
   const thread = params.get("thread");
-  const threads = organizerThreads(ctx.db, ctx.user.id);
+  // Whoever is waiting for a reply sits on top; each group stays newest first.
+  const threads = organizerThreads(ctx.db, ctx.user.id).sort((a, b) => Number(!awaitsReply(a, ctx.user.id)) - Number(!awaitsReply(b, ctx.user.id)));
   const open = thread ? (threads.find((t) => t.channel === thread) ?? null) : null;
   const drilled = Boolean(thread);
   const waiting = threadsAwaitingReply(threads, ctx.user.id);
@@ -112,6 +114,7 @@ function Messages({ ctx }: { ctx: OrgCtx }) {
 }
 
 function ThreadList({ threads, organizerId, current }: { threads: ThreadRow[]; organizerId: string; current: string | null }) {
+  const now = useNow();
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-card shadow-paper">
       {threads.map((t) => {
@@ -135,7 +138,7 @@ function ThreadList({ threads, organizerId, current }: { threads: ThreadRow[]; o
                   <span className={cx("min-w-0 text-ink", waiting ? "font-bold" : "font-semibold")}>{t.traveler.name}</span>
                   {t.last ? (
                     <time dateTime={t.last.createdAt} className="flex-none font-mono text-xs text-ink-3 tabular">
-                      {formatDateTime(t.last.createdAt)}
+                      {listTime(t.last.createdAt, now)}
                     </time>
                   ) : null}
                 </span>
@@ -174,12 +177,14 @@ function ThreadList({ threads, organizerId, current }: { threads: ThreadRow[]; o
 
 function Conversation({ ctx, t }: { ctx: OrgCtx; t: ThreadRow }) {
   const msgs = threadMessages(ctx.db, t.channel);
+  const chat = chatStatus(ctx.db, ctx.user.id, t.channel);
+  const { box, newFrom } = useOpenChat({ active: true, userId: ctx.user.id, channel: t.channel, unread: chat.unread, firstUnreadId: chat.firstUnreadId });
   const { place } = splitDestination(t.trip.c.destination);
   const pkg = t.trip.pkg;
   const tripHref = pkg.status === "published" || pkg.status === "cancelled" ? `/organizer/departures/${pkg.id}` : `/organizer/packages/${pkg.id}`;
   const first = t.traveler.name.split(/\s+/)[0] || t.traveler.name;
   return (
-    <>
+    <div ref={box} className={CHAT_BOX}>
       <header className="mb-4 border-b border-line pb-4">
         <p className="font-mono text-sm font-semibold uppercase tracking-wide text-harbor tabular">
           {place} · {formatDateRange(t.trip.c.startDate, t.trip.c.endDate)}
@@ -202,6 +207,7 @@ function Conversation({ ctx, t }: { ctx: OrgCtx; t: ThreadRow }) {
       <MessageList
         messages={msgs}
         viewerId={ctx.user.id}
+        newFromId={newFrom}
         label={`Conversation with ${t.traveler.name}`}
         author={(m) => {
           const a = msgs.find((x) => x.id === m.id)?.author;
@@ -214,6 +220,6 @@ function Conversation({ ctx, t }: { ctx: OrgCtx; t: ThreadRow }) {
         hint={`${first} is notified`}
         onSend={(text) => repo.sendMessage({ channel: t.channel, authorId: ctx.user.id, text })}
       />
-    </>
+    </div>
   );
 }

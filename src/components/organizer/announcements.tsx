@@ -33,7 +33,10 @@ function Announcements({ ctx }: { ctx: OrgCtx }) {
 
   const confirmedOn = (id: string) =>
     new Set(ctx.db.bookings.filter((b) => b.packageId === id && b.status === "confirmed").map((b) => b.travelerId)).size;
+  // One notice per person who booked, not per joiner: say it that way.
   const recipients = pkgId ? confirmedOn(pkgId) : 0;
+  const people = `${recipients} ${recipients === 1 ? "person" : "people"}`;
+  const chosen = deps.find((d) => d.pkg.id === pkgId);
   const titleErr = (touched.title || tried) && !title.trim() ? "Add a short title." : undefined;
   const textErr = (touched.text || tried) && !text.trim() ? "Write the message." : undefined;
   const past = ctx.db.announcements.filter((a) => a.organizerId === ctx.user.id);
@@ -46,7 +49,12 @@ function Announcements({ ctx }: { ctx: OrgCtx }) {
     if (!text.trim()) return textRef.current?.focus();
     try {
       repo.postAnnouncement({ packageId: pkgId, organizerId: ctx.user.id, title, text });
-      flash.show(<>Posted to {nameOf(pkgId)}. {recipients} confirmed {recipients === 1 ? "joiner was" : "joiners were"} notified.</>, { focus: false });
+      // Focus moves to the message: on a phone the button is a screen below it.
+      flash.show(
+        <>
+          Posted to {nameOf(pkgId)}. {recipients ? `${people} who booked ${recipients === 1 ? "was" : "were"} notified.` : "Nobody is confirmed yet, so nobody was notified."}
+        </>,
+      );
       setTitle("");
       setText("");
       setTouched({ title: false, text: false });
@@ -82,7 +90,12 @@ function Announcements({ ctx }: { ctx: OrgCtx }) {
             </EmptyState>
           ) : (
             <form noValidate onSubmit={submit} className="mt-4 space-y-5">
-              <Field label="Departure" hint={`${recipients} confirmed ${recipients === 1 ? "joiner" : "joiners"} will be notified. Pending requests are not.`}>
+              <Field
+                label="Departure"
+                hint={`${chosen ? `${formatDateRange(chosen.pkg.content.startDate, chosen.pkg.content.endDate)}. ` : ""}${
+                  recipients ? `Notifies ${people} with a confirmed booking.` : "Nobody has a confirmed booking yet."
+                }`}
+              >
                 {(ids) => (
                   <Select {...ids} value={pkgId} onChange={(e) => setPkgId(e.target.value)}>
                     {deps.map((d) => (
@@ -129,7 +142,7 @@ function Announcements({ ctx }: { ctx: OrgCtx }) {
               ) : null}
               <Button type="submit" variant="primary" className="max-sm:w-full">
                 <Icon name="megaphone" size={18} />
-                Post and notify {recipients} {recipients === 1 ? "joiner" : "joiners"}
+                {recipients ? `Post and notify ${people}` : "Post"}
               </Button>
             </form>
           )}

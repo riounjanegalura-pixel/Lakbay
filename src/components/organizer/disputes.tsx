@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { bookingView, organizerDisputes, repo, type DbState, type ReportRow } from "@/lib/db/repo";
 import { formatDateRange, formatDateTime } from "@/lib/format";
@@ -15,8 +16,8 @@ const MAX = 1000;
 
 /**
  * Booking disputes travelers filed about this organizer's trips. The organizer
- * gives their side once, before the admin resolves it. Open first (oldest at the
- * top; the first one still waiting for a reply is "Next up" with the one orange
+ * gives their side once, before the admin resolves it. Open first (unanswered,
+ * oldest at the top; the first one still waiting for a reply is "Next up" with the one orange
  * Send), resolved below with the admin's resolution.
  */
 export function OrganizerDisputes() {
@@ -25,7 +26,10 @@ export function OrganizerDisputes() {
 
 function Disputes({ ctx }: { ctx: OrgCtx }) {
   const rows = organizerDisputes(ctx.db, ctx.user.id);
-  const open = rows.filter((r) => r.report.status === "open").sort((a, b) => a.report.createdAt.localeCompare(b.report.createdAt));
+  // Waiting for your reply first, then oldest.
+  const open = rows
+    .filter((r) => r.report.status === "open")
+    .sort((a, b) => Number(!!a.report.organizerReply) - Number(!!b.report.organizerReply) || a.report.createdAt.localeCompare(b.report.createdAt));
   const resolved = rows.filter((r) => r.report.status === "resolved");
   const nextUpId = open.find((r) => !r.report.organizerReply)?.report.id ?? null;
 
@@ -115,7 +119,7 @@ function DisputeCard({ db, row, organizerId, nextUp }: { db: DbState; row: Repor
         )}
       </div>
 
-      {/* Booking summary only: no links to traveler-only pages. */}
+      {/* Booking summary, linked to the organizer's own page: never to traveler-only pages. */}
       <div className="mt-3 rounded-md bg-paper-2 px-3 py-2.5 text-[0.9375rem]">
         <p>
           {v ? (
@@ -134,8 +138,11 @@ function DisputeCard({ db, row, organizerId, nextUp }: { db: DbState; row: Repor
           ) : null}
         </p>
         {v ? (
-          <p className="mt-1.5 flex flex-wrap gap-1.5">
+          <p className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
             <StatusChip kind="booking" status={v.booking.status} />
+            <Link href={`/organizer/departures/${v.booking.packageId}`} className="inline-flex min-h-11 items-center font-semibold text-harbor-ink underline pointer-fine:min-h-0">
+              See the departure
+            </Link>
           </p>
         ) : null}
       </div>

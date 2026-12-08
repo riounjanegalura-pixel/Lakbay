@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { organizerReviews } from "@/lib/db/repo";
 import { ButtonLink } from "@/components/ui/button";
 import { RATING_WORDS, ReviewQuote, Stars } from "@/components/ui/rating";
@@ -45,18 +46,15 @@ function Reviews({ ctx }: { ctx: OrgCtx }) {
 
   return (
     <>
-      <PageHead
-        title="Reviews"
-        action={
-          <ButtonLink href={`/organizers/${ctx.user.id}`} variant="secondary">
-            See your public page
-          </ButtonLink>
-        }
-      >
-        What joiners say after their trips. It shows on your public page.
+      <PageHead title="Reviews">
+        What joiners say after their trips. It shows on your{" "}
+        <Link href={`/organizers/${ctx.user.id}`} className="font-semibold text-harbor-ink underline">
+          public page
+        </Link>
+        .
       </PageHead>
 
-      <div className="grid gap-8 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start">
+      <div className="grid gap-5 lg:gap-8 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start">
         <section aria-labelledby="rsum-h" className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5 lg:sticky lg:top-6">
           <h2 id="rsum-h" className="text-sm font-semibold text-ink-3">
             Average rating
@@ -67,13 +65,15 @@ function Reviews({ ctx }: { ctx: OrgCtx }) {
               of 5 · <span className="font-semibold text-ink">{RATING_WORDS[Math.max(0, Math.round(avg) - 1)]}</span>
             </span>
           </p>
-          <Stars value={avg} size={18} className="mt-2" />
-          <p className="mt-1 text-sm text-ink-2">
-            From <span className="font-mono tabular">{count}</span> {count === 1 ? "review" : "reviews"}
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-ink-2">
+            <Stars value={avg} size={18} />
+            <span>
+              From <span className="font-mono tabular">{count}</span> {count === 1 ? "review" : "reviews"}
+            </span>
           </p>
 
           <h3 className="sr-only">How the ratings spread</h3>
-          <ul className="mt-4 space-y-2 border-t border-line pt-4">
+          <ul className="mt-3 space-y-1 border-t border-line pt-3">
             {dist.map((d) => (
               <li key={d.n} className="grid grid-cols-[5.75rem_minmax(0,1fr)_2rem] items-center gap-2 text-sm">
                 <span>

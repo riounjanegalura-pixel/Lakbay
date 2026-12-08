@@ -33,6 +33,8 @@ export function DepartureGroupChat({ ctx, pkg, canPost, sendVariant }: { ctx: Or
       />
       {canPost ? (
         <Composer
+          // Not sticky: this page is more than the chat, and a floating box covered the joiners.
+          sticky={false}
           label="Message to the group"
           hint="Every confirmed joiner can read it"
           sendVariant={sendVariant}

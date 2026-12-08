@@ -150,13 +150,15 @@ export const PACKAGE_STATUS: Record<PackageStatus, Meta> = {
   cancelled: { label: "Cancelled", tone: "neutral", icon: "ban" },
 };
 
-export function PackageChips({ pkg }: { pkg: Pick<Package, "status" | "pendingEdit"> }) {
+export function PackageChips({ pkg, hideStatus }: { pkg: Pick<Package, "status" | "pendingEdit">; hideStatus?: boolean }) {
   const m = PACKAGE_STATUS[pkg.status];
   return (
     <span className="inline-flex flex-wrap gap-1.5">
-      <Chip tone={m.tone} icon={m.icon}>
-        {m.label}
-      </Chip>
+      {hideStatus ? null : (
+        <Chip tone={m.tone} icon={m.icon}>
+          {m.label}
+        </Chip>
+      )}
       {pkg.pendingEdit ? (
         <Chip tone="warn" icon="clock">
           Edit waiting for admin

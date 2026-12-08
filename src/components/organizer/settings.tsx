@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { repo } from "@/lib/db/repo";
 import { Button } from "@/components/ui/button";
@@ -18,11 +19,17 @@ function Settings({ ctx }: { ctx: OrgCtx }) {
   const needsDocs = ctx.org.verification === "unverified" || ctx.org.verification === "rejected";
   return (
     <>
-      <PageHead title="Business settings">Your public profile, where Lakbay can send your money, and your verification documents.</PageHead>
+      <PageHead title="Business settings">
+        Your{" "}
+        <Link href={`/organizers/${ctx.user.id}`} className="font-semibold text-harbor-ink underline">
+          public profile
+        </Link>
+        , where Lakbay can send your money, and your verification documents.
+      </PageHead>
       {flash.node}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
-        <ProfileForm ctx={ctx} primary={!needsDocs} onSaved={() => flash.show("Profile saved.", { focus: false })} />
-        <Verification ctx={ctx} onSent={() => flash.show("Documents sent. An admin will check them; you can keep drafting meanwhile.", { focus: false })} />
+        <ProfileForm ctx={ctx} primary={!needsDocs} onSaved={() => flash.show("Profile saved.")} />
+        <Verification ctx={ctx} onSent={() => flash.show("Documents sent. An admin will check them; you can keep drafting meanwhile.")} />
       </div>
     </>
   );
@@ -120,7 +127,8 @@ function Verification({ ctx, onSent }: { ctx: OrgCtx; onSent: () => void }) {
   };
 
   return (
-    <section id="verification" aria-labelledby="vf-h" className="scroll-mt-6 rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
+    // Documents still to send are the urgent job, so on a phone they come before the profile.
+    <section id="verification" aria-labelledby="vf-h" className={cx("scroll-mt-6 rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5", needsDocs && "max-lg:order-first")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="vf-h" className="text-xl font-bold">
           Verification

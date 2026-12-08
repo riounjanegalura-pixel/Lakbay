@@ -14,7 +14,7 @@ function progress(r: Refund): { done: number; rejectedBy: string | null } {
 export function RefundSteps({ refund, className }: { refund: Refund; className?: string }) {
   const { done, rejectedBy } = progress(refund);
   return (
-    <ol className={cx("grid gap-1.5 sm:grid-cols-4", className)} aria-label="Refund steps">
+    <ol className={cx("grid grid-cols-2 gap-1.5 sm:grid-cols-4", className)} aria-label="Refund steps">
       {STEPS.map((label, i) => {
         const state = i < done ? "done" : i === done ? (rejectedBy ? "rejected" : "current") : "todo";
         return (

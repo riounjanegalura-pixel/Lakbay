@@ -82,7 +82,8 @@ function fromContent(c: PackageContent): Form {
     totalSlots: c.totalSlots ? String(c.totalSlots) : "",
     minSlots: c.minSlots ? String(c.minSlots) : "",
     refundPolicy: c.refundPolicy,
-    processingFeePercent: String(c.processingFeePercent ?? 10),
+    // Left empty when unset: filling in the default would read as a change that needs admin approval.
+    processingFeePercent: c.processingFeePercent !== undefined ? String(c.processingFeePercent) : "",
     refundable: c.refundable !== false,
     refundDaysBefore: c.refundDaysBefore !== undefined ? String(c.refundDaysBefore) : "",
   };
@@ -246,7 +247,9 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
   const org = ctx.org;
   const [form, setForm] = useState<Form>(() => fromContent(base));
   const [photos, setPhotos] = useState<string[]>(base.photos);
-  const [saved, setSaved] = useState<PackageContent>(base);
+  // Run through the form once, so what is stored in another shape (key order) doesn't read as unsaved.
+  const [saved, setSaved] = useState<PackageContent>(() => toContent(fromContent(base), base.photos));
+  const [savedHere, setSavedHere] = useState(false);
   const [touched, setTouched] = useState<Partial<Record<Key, boolean>>>({});
   const [tried, setTried] = useState<"save" | "full" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -255,7 +258,10 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
   const formRef = useRef<HTMLFormElement>(null);
 
   const published = pkg.status === "published";
-  const readOnly = pkg.status === "cancelled" || (published && pkg.pendingEdit !== null);
+  const today = manilaToday(ctx.now);
+  const ended = published && !!pkg.content.endDate && pkg.content.endDate < today;
+  const started = published && !!pkg.content.startDate && pkg.content.startDate <= today;
+  const readOnly = pkg.status === "cancelled" || ended || (published && pkg.pendingEdit !== null);
   const canSubmit = pkg.status === "draft" || pkg.status === "rejected";
   const verified = org.verification === "verified";
 
@@ -317,6 +323,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
     setTried(full ? "full" : "save");
     const e = problems(form, { full, minSlots: published ? taken : 0 });
     if (focusFirst(e)) {
+      flash.clear();
       setLive(`${Object.keys(e).length} ${Object.keys(e).length === 1 ? "field needs" : "fields need"} attention. The first one is focused.`);
       return;
     }
@@ -324,13 +331,14 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
       if (dirty) repo.savePackage({ packageId: pkg.id, organizerId: ctx.user.id, content });
       if (mode === "submit") {
         repo.submitPackageForReview({ packageId: pkg.id, organizerId: ctx.user.id });
-        flash.show("Submitted for admin review. You'll be notified when it is approved or needs changes.", { focus: false });
+        flash.show("Submitted for admin review. You'll be notified when it is approved or needs changes.");
       } else if (published && needAdmin.length) {
-        flash.show("Edit sent to the admin. The approved version stays public while it waits.", { focus: false });
+        flash.show("Edit sent to the admin. The approved version stays public while it waits.");
       } else {
         flash.show(published ? "Saved. The changes are live now." : "Draft saved.", { focus: false });
       }
       setSaved(content);
+      setSavedHere(true);
       setTried(null);
     } catch (err) {
       setError(errorText(err));
@@ -389,12 +397,23 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
       <PageHead title={title} eyebrow={<PackageChips pkg={pkg} />}>
         {pkg.status === "cancelled"
           ? "This departure was cancelled, so it can't be edited."
-          : published
+          : ended
+            ? "This trip has ended. To run it again, duplicate it from Packages."
+            : published
             ? "Live on Lakbay. Some edits need admin approval, others go live at once."
             : pkg.status === "pending_review"
               ? "An admin is reviewing this package. You can still adjust it while you wait."
               : "Save as often as you like. Submit for review once everything on the checklist is done."}
       </PageHead>
+
+      {published && !ended ? (
+        <p className="-mt-4 mb-5">
+          <Link href={`/trips/${pkg.id}`} className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-harbor-ink underline pointer-fine:min-h-0">
+            See what travelers see
+            <Icon name="arrow-right" size={16} />
+          </Link>
+        </p>
+      ) : null}
 
       {search.get("copied") && pkg.status === "draft" ? (
         <Notice tone="info" icon="copy" title="Copied as a new departure" className="mb-5">
@@ -409,7 +428,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0">
-          {!readOnly ? (
+          {!readOnly && !published ? (
             <details className="mb-6 rounded-lg border border-line bg-card shadow-paper lg:hidden">
               <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
                 <span className="font-semibold">Ready to publish</span>
@@ -433,7 +452,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 <Field id="f-destination" label="Destination" hint="Place, then province. For example: Siargao, Surigao del Norte." error={shown("destination")}>
                   {(ids) => <Input {...ids} value={form.destination} maxLength={80} onChange={(e) => set("destination", e.target.value)} onBlur={blur("destination")} />}
                 </Field>
-                <Field id="f-meetingPoint" label="Meeting point" hint="Where and when the group meets on day 1." error={shown("meetingPoint")}>
+                <Field id="f-meetingPoint" label="Meeting point" hint="Where the group meets on day 1." error={shown("meetingPoint")}>
                   {(ids) => <Input {...ids} value={form.meetingPoint} maxLength={120} onChange={(e) => set("meetingPoint", e.target.value)} onBlur={blur("meetingPoint")} />}
                 </Field>
                 <Field id="f-callTime" label="Call time (optional)" hint="When joiners must be at the meeting point.">
@@ -441,13 +460,13 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 </Field>
               </Section>
 
-              <Section title="Dates" note={published ? "Date changes need admin approval. Once approved, people who already booked are asked to accept the new dates or cancel (refunded only if their booking's terms still allow it)." : undefined}>
+              <Section title="Dates" note={started ? "This trip has started, so the start and end dates can't change." : published ? "Date changes need admin approval. Once approved, people who already booked are asked to accept the new dates or cancel (refunded only if their booking's terms still allow it)." : undefined}>
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field id="f-startDate" label="Start date" error={shown("startDate")}>
-                    {(ids) => <Input {...ids} type="date" min={manilaToday(ctx.now)} value={form.startDate} onChange={(e) => set("startDate", e.target.value)} onBlur={blur("startDate")} />}
+                    {(ids) => <Input {...ids} type="date" disabled={started} min={today} value={form.startDate} onChange={(e) => set("startDate", e.target.value)} onBlur={blur("startDate")} />}
                   </Field>
                   <Field id="f-endDate" label="End date" error={shown("endDate")}>
-                    {(ids) => <Input {...ids} type="date" min={form.startDate || undefined} value={form.endDate} onChange={(e) => set("endDate", e.target.value)} onBlur={blur("endDate")} />}
+                    {(ids) => <Input {...ids} type="date" disabled={started} min={form.startDate || undefined} value={form.endDate} onChange={(e) => set("endDate", e.target.value)} onBlur={blur("endDate")} />}
                   </Field>
                 </div>
                 <Field
@@ -498,7 +517,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 <div className="grid gap-4 sm:grid-cols-2">
                   {(["childPricePerSeat", "infantPricePerSeat"] as const).map((k) => (
                     <Field key={k} id={`f-${k}`} label={k === "childPricePerSeat" ? "Child price, ages 3 to 11 (optional)" : "Infant price, under 3 (optional)"} hint="Empty means the adult price." error={shown(k)}>
-                      {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form[k]} onChange={(e) => set(k, e.target.value)} />}
+                      {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form[k]} onChange={(e) => set(k, e.target.value)} onBlur={blur(k)} />}
                     </Field>
                   ))}
                 </div>
@@ -539,8 +558,8 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                     {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.refundDaysBefore} onChange={(e) => set("refundDaysBefore", e.target.value)} onBlur={blur("refundDaysBefore")} />}
                   </Field>
                 ) : null}
-                <Field id="f-processingFeePercent" label="Processing fee (%)" hint="Kept from the refund when a traveler cancels. 10 unless you change it." error={shown("processingFeePercent")}>
-                  {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.processingFeePercent} onChange={(e) => set("processingFeePercent", e.target.value)} />}
+                <Field id="f-processingFeePercent" label="Processing fee (%)" hint="Kept from the refund when a traveler cancels. Empty means 10%." error={shown("processingFeePercent")}>
+                  {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.processingFeePercent} onChange={(e) => set("processingFeePercent", e.target.value)} onBlur={blur("processingFeePercent")} />}
                 </Field>
                 <Field id="f-refundPolicy" label="Refund policy" hint="Plain words joiners agree to when they book. Say what happens if you cancel, too." error={shown("refundPolicy")}>
                   {(ids) => <Textarea {...ids} rows={4} value={form.refundPolicy} onChange={(e) => set("refundPolicy", e.target.value)} onBlur={blur("refundPolicy")} />}
@@ -559,8 +578,8 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
             {!readOnly ? (
               <SubmitBar
                 className="mt-8 lg:hidden"
-                figureLabel={dirty ? "Unsaved changes" : published ? "No changes" : "Ready"}
-                figure={published ? `${changed.length} changed` : `${done}/${CHECKLIST.length}`}
+                figureLabel={dirty ? "Unsaved changes" : savedHere ? "Saved" : published ? "No changes" : "Checklist"}
+                figure={published ? (changed.length ? `${changed.length} changed` : "Live") : `${done}/${CHECKLIST.length}`}
                 note={submitBlocked ? undefined : published && needAdmin.length ? "Waits for admin" : undefined}
               >
                 <div className="flex gap-2 [&>*]:flex-1">{actions("bar")}</div>
@@ -574,7 +593,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
         </div>
 
         <aside aria-label="Publishing" className="hidden space-y-4 lg:sticky lg:top-6 lg:block">
-          {!readOnly ? (
+          {!readOnly && !published ? (
             <div className="rounded-lg border border-line bg-card p-4 shadow-paper">
               <h2 className="flex items-baseline justify-between gap-2 text-lg font-bold">
                 Ready to publish
@@ -692,13 +711,13 @@ function StatusNotice({ pkg, org }: { pkg: Package; org: Organizer }) {
   if (pkg.status === "rejected")
     return (
       <Notice tone="danger" icon="x" title="The admin asked for changes" className="mb-6">
-        {pkg.reviewNote ? <>Admin note: {pkg.reviewNote}. </> : null}Fix it, then submit for review again.
+        {pkg.reviewNote ? <>Admin note: {pkg.reviewNote.replace(/\.\s*$/, "")}. </> : null}Fix it, then submit for review again.
       </Notice>
     );
   if (pkg.status === "published" && !pkg.pendingEdit && pkg.reviewNote)
     return (
       <Notice tone="warn" icon="rotate" title="The admin sent your last edit back" className="mb-6">
-        Admin note: {pkg.reviewNote}. The approved version is still the public one. Change it and send the edit again if you still need it.
+        Admin note: {pkg.reviewNote.replace(/\.\s*$/, "")}. The approved version is still the public one. Change it and send the edit again if you still need it.
       </Notice>
     );
   if (pkg.status === "draft" && org.verification !== "verified")
@@ -724,6 +743,9 @@ function PendingEdit({ pkg }: { pkg: Package }) {
     if (k === "startDate" || k === "endDate" || k === "balanceDueDate") return v ? formatDate(v as string) : "not set";
     if (k === "minSlots") return v ? String(v) : "No minimum";
     if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? "item" : "items"}`;
+    if (k === "refundable") return v === false ? "No" : "Yes";
+    if (v === undefined || v === "") return "not set";
+    if (k === "processingFeePercent") return `${v}%`;
     return String(v);
   };
   return (

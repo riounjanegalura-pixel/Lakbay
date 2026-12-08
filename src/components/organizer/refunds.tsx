@@ -30,8 +30,9 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
   const [sending, setSending] = useState<RefundRow | null>(null);
   const [rejecting, setRejecting] = useState<RefundRow | null>(null);
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
-  // Requests to decide come first.
-  const ordered = [...open].sort((a, b) => Number(a.refund.status !== "requested") - Number(b.refund.status !== "requested"));
+  // The organizer's turn comes first: to decide, or to send money already paid out to them.
+  const myTurn = (r: RefundRow) => r.refund.status === "requested" || (r.refund.status === "approved" && refundSender(r.view.booking) === "organizer");
+  const ordered = [...open].sort((a, b) => Number(!myTurn(a)) - Number(!myTurn(b)));
 
   const approve = (r: RefundRow) => {
     setError(null);
@@ -46,7 +47,7 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
   return (
     <>
       <PageHead title="Refunds">
-        You approve first, then Lakbay. You send the money only for bookings already paid out to you. No money moves in this prototype.
+        You approve first, then Lakbay. You send the money only for bookings already paid out to you.
       </PageHead>
       {flash.node}
 
@@ -64,7 +65,7 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
               <RefundCard
                 key={r.refund.id}
                 row={r}
-                first={i === 0}
+                first={i === 0 && myTurn(r)}
                 error={error?.id === r.refund.id ? error.text : null}
                 onApprove={() => approve(r)}
                 onReject={() => setRejecting(r)}
@@ -75,42 +76,40 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
         )}
       </section>
 
-      <section aria-labelledby="closed-h" className="mt-10">
-        <h2 id="closed-h" className="mb-3 text-xl font-bold">
-          Closed <span className="font-mono text-base font-semibold tabular text-ink-3">{closed.length}</span>
-        </h2>
-        {closed.length === 0 ? (
-          <p className="text-ink-3">Rejected and recorded refunds show here.</p>
-        ) : (
-          <ul className="divide-y divide-line rounded-lg border border-line bg-card">
-            {closed.map((r) => (
-              <li key={r.refund.id} className="px-4 py-3 sm:px-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
-                    {r.view.booking.travelerNames[0]} <span className="font-normal text-ink-2">· {r.view.trip.c.name}</span>
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <Money amount={r.refund.amount} className={cx("font-semibold", r.refund.status === "rejected" && "text-ink-3 line-through")} />
-                    <RefundStateChip status={r.refund.status} />
-                  </span>
-                </div>
-                <p className="mt-1 text-sm text-ink-3">
-                  {r.refund.status === "recorded" && r.refund.recordedAt ? (
-                    <>
-                      Sent <span className="tabular">{formatDateTime(r.refund.recordedAt)}</span>
-                    </>
-                  ) : r.refund.decidedAt ? (
-                    <>
-                      Decided <span className="tabular">{formatDateTime(r.refund.decidedAt)}</span>
-                    </>
-                  ) : null}
-                  {r.refund.decisionNote ? <> · {r.refund.rejectedBy === "admin" ? "Lakbay" : "Note"}: {r.refund.decisionNote}</> : null}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {closed.length ? (
+        <section aria-labelledby="closed-h" className="mt-10">
+          <h2 id="closed-h" className="mb-3 text-xl font-bold">
+            Closed <span className="font-mono text-base font-semibold tabular text-ink-3">{closed.length}</span>
+          </h2>
+            <ul className="divide-y divide-line rounded-lg border border-line bg-card">
+              {closed.map((r) => (
+                <li key={r.refund.id} className="px-4 py-3 sm:px-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
+                      {r.view.booking.travelerNames[0]} <span className="font-normal text-ink-2">· {r.view.trip.c.name}</span>
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <Money amount={r.refund.amount} className={cx("font-semibold", r.refund.status === "rejected" && "text-ink-3 line-through")} />
+                      <RefundStateChip status={r.refund.status} />
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-ink-3">
+                    {r.refund.status === "recorded" && r.refund.recordedAt ? (
+                      <>
+                        Sent <span className="tabular">{formatDateTime(r.refund.recordedAt)}</span>
+                      </>
+                    ) : r.refund.decidedAt ? (
+                      <>
+                        Decided <span className="tabular">{formatDateTime(r.refund.decidedAt)}</span>
+                      </>
+                    ) : null}
+                    {r.refund.decisionNote ? <> · {r.refund.rejectedBy === "admin" ? "Lakbay" : "Note"}: {r.refund.decisionNote}</> : null}
+                  </p>
+                </li>
+              ))}
+            </ul>
+        </section>
+      ) : null}
 
       <div className="mt-6">
         <MoneyOutsideNote />
@@ -249,7 +248,7 @@ function RefundCard({
       <div className="mt-4 flex gap-2">
         {requested ? (
           <>
-            <Button variant={first ? "primary" : "secondary"} className="flex-1 sm:flex-none" onClick={onApprove} aria-haspopup="dialog">
+            <Button variant={first ? "primary" : "secondary"} className="flex-1 sm:flex-none" onClick={onApprove}>
               <Icon name="check" size={18} />
               Approve<span className="sr-only"> refund for {lead}</span>
             </Button>

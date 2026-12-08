@@ -12,7 +12,8 @@ import { EmptyState, Notice } from "@/components/ui/surface";
 import { OrganizerScreen, PackageChips, PageHead, errorText, useCreatePackage, type OrgCtx } from "./kit";
 
 /**
- * Packages in three groups: live, in progress, cancelled. This page is about
+ * Packages in groups: in progress (first, because the next step is the
+ * organizer's or admin's), published, past, cancelled. This page is about
  * editing and status; slots and joiners live on Departures. Row actions are
  * small outlined/quiet buttons; the screen's one orange button is New package.
  */
@@ -25,8 +26,14 @@ function Packages({ ctx }: { ctx: OrgCtx }) {
   const create = useCreatePackage(ctx.user.id);
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const live = rows.filter((r) => r.pkg.status === "published");
-  const working = rows.filter((r) => r.pkg.status === "draft" || r.pkg.status === "rejected" || r.pkg.status === "pending_review");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(ctx.now);
+  const published = rows.filter((r) => r.pkg.status === "published");
+  const live = published.filter((r) => r.pkg.content.endDate >= today).sort((a, b) => a.pkg.content.startDate.localeCompare(b.pkg.content.startDate));
+  const past = published.filter((r) => r.pkg.content.endDate < today).sort((a, b) => b.pkg.content.endDate.localeCompare(a.pkg.content.endDate));
+  const rank = { rejected: 0, draft: 1, pending_review: 2, published: 3, cancelled: 3 };
+  const working = rows
+    .filter((r) => r.pkg.status === "draft" || r.pkg.status === "rejected" || r.pkg.status === "pending_review")
+    .sort((a, b) => rank[a.pkg.status] - rank[b.pkg.status]);
   const cancelled = rows.filter((r) => r.pkg.status === "cancelled");
 
   const duplicate = (r: PackageRow) => {
@@ -50,8 +57,14 @@ function Packages({ ctx }: { ctx: OrgCtx }) {
           </Button>
         }
       >
-        One package is one dated departure. To run a trip again, duplicate it and set new dates; the copy goes through admin approval like any new package.
+        One package is one dated departure. To run a trip again, duplicate it and set new dates.
       </PageHead>
+
+      {ctx.org.suspended ? (
+        <Notice tone="danger" icon="ban" title="Your account is suspended" className="mb-5">
+          {ctx.org.suspended.reason} Travelers can&apos;t see your trips.
+        </Notice>
+      ) : null}
 
       {error ? (
         <div role="alert" className="mb-5">
@@ -67,16 +80,34 @@ function Packages({ ctx }: { ctx: OrgCtx }) {
         </EmptyState>
       ) : (
         <div className="space-y-10">
-          <Group title="Published" rows={live} onDuplicate={duplicate} empty="Nothing is live yet. Submit a draft for admin review to publish it." />
-          <Group title="In progress" rows={working} onDuplicate={duplicate} empty="No drafts or packages in review." />
-          {cancelled.length ? <Group title="Cancelled" rows={cancelled} onDuplicate={duplicate} empty="" /> : null}
+          {working.length ? <Group title="In progress" rows={working} onDuplicate={duplicate} /> : null}
+          <Group
+            title="Published"
+            rows={live}
+            onDuplicate={duplicate}
+            empty={past.length ? "No upcoming trips. Duplicate a past one to run it again." : "Nothing is live yet. Submit a draft for admin review to publish it."}
+          />
+          {past.length ? <Group title="Past trips" rows={past} onDuplicate={duplicate} past /> : null}
+          {cancelled.length ? <Group title="Cancelled" rows={cancelled} onDuplicate={duplicate} /> : null}
         </div>
       )}
     </>
   );
 }
 
-function Group({ title, rows, onDuplicate, empty }: { title: string; rows: PackageRow[]; onDuplicate: (r: PackageRow) => void; empty: string }) {
+function Group({
+  title,
+  rows,
+  onDuplicate,
+  empty,
+  past,
+}: {
+  title: string;
+  rows: PackageRow[];
+  onDuplicate: (r: PackageRow) => void;
+  empty?: string;
+  past?: boolean;
+}) {
   const id = `g-${title.replace(/\s+/g, "-").toLowerCase()}`;
   return (
     <section aria-labelledby={id}>
@@ -88,7 +119,7 @@ function Group({ title, rows, onDuplicate, empty }: { title: string; rows: Packa
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
           {rows.map((r) => (
-            <PackageItem key={r.pkg.id} row={r} onDuplicate={() => onDuplicate(r)} />
+            <PackageItem key={r.pkg.id} row={r} past={past} onDuplicate={() => onDuplicate(r)} />
           ))}
         </ul>
       )}
@@ -96,7 +127,7 @@ function Group({ title, rows, onDuplicate, empty }: { title: string; rows: Packa
   );
 }
 
-function PackageItem({ row, onDuplicate }: { row: PackageRow; onDuplicate: () => void }) {
+function PackageItem({ row, past, onDuplicate }: { row: PackageRow; past?: boolean; onDuplicate: () => void }) {
   const { pkg, pendingRequests } = row;
   const c = pkg.content;
   const name = c.name.trim() || "Untitled package";
@@ -110,7 +141,8 @@ function PackageItem({ row, onDuplicate }: { row: PackageRow; onDuplicate: () =>
             {name}
           </Link>
         </h3>
-        <PackageChips pkg={pkg} />
+        {/* The group heading already says Published, Past or Cancelled. */}
+        <PackageChips pkg={pkg} hideStatus={live} />
       </div>
       <p className="mt-1 text-sm text-ink-3">
         {c.destination || "No destination yet"} ·{" "}
@@ -119,9 +151,11 @@ function PackageItem({ row, onDuplicate }: { row: PackageRow; onDuplicate: () =>
 
       {pendingRequests > 0 ? (
         <p className="mt-2">
-          <Chip tone="accent" icon="inbox">
-            {pendingRequests} {pendingRequests === 1 ? "request" : "requests"} waiting
-          </Chip>
+          <Link href="/organizer/requests" className="inline-flex min-h-11 items-center pointer-fine:min-h-0">
+            <Chip tone="accent" icon="inbox">
+              {pendingRequests} {pendingRequests === 1 ? "request" : "requests"} waiting
+            </Chip>
+          </Link>
         </p>
       ) : null}
       {pkg.status === "rejected" && pkg.reviewNote ? <p className="mt-2 text-sm text-danger">Admin note: {pkg.reviewNote}</p> : null}
@@ -134,7 +168,7 @@ function PackageItem({ row, onDuplicate }: { row: PackageRow; onDuplicate: () =>
 
       <div className="mt-auto flex flex-wrap gap-2 pt-4">
         <ButtonLink href={`/organizer/packages/${pkg.id}`} variant="secondary" size="sm">
-          {pkg.status === "cancelled" ? "View" : "Edit"}
+          {pkg.status === "cancelled" || past ? "View" : "Edit"}
           <span className="sr-only"> {name}</span>
         </ButtonLink>
         {live ? (

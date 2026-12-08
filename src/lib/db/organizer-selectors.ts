@@ -75,6 +75,18 @@ export function organizerReceipts(s: DbState, organizerId: string): ReceiptRow[]
     .map((r) => ({ ...r, traveler: userOf(s, r.view.booking.travelerId) }));
 }
 
+/** The latest receipts Lakbay has decided on, newest first. Travel fund payments have no receipt. */
+export function organizerCheckedReceipts(s: DbState, organizerId: string, limit = 8): ReceiptRow[] {
+  const mine = ownedBookingIds(s, organizerId);
+  return s.payments
+    .filter((p) => p.status !== "submitted" && p.method !== "fund" && mine.has(p.bookingId))
+    .sort((a, b) => (b.decidedAt ?? b.submittedAt).localeCompare(a.decidedAt ?? a.submittedAt))
+    .slice(0, limit)
+    .map((payment) => ({ payment, view: bookingView(s, payment.bookingId) }))
+    .filter((r): r is { payment: Payment; view: BookingView } => r.view !== null)
+    .map((r) => ({ ...r, traveler: userOf(s, r.view.booking.travelerId) }));
+}
+
 export interface RefundRow {
   refund: Refund;
   view: BookingView;

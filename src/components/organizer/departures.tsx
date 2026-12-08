@@ -40,12 +40,13 @@ function Departures({ ctx }: { ctx: OrgCtx }) {
     .filter((r) => r.pkg.status === "published" || r.pkg.status === "cancelled")
     .sort((a, b) => a.pkg.content.startDate.localeCompare(b.pkg.content.startDate));
   const upcoming = rows.filter((r) => r.pkg.status === "published" && r.pkg.content.endDate >= today);
-  const past = rows.filter((r) => r.pkg.status === "published" && r.pkg.content.endDate < today);
+  // Most recent first: that is the one still being wrapped up.
+  const past = rows.filter((r) => r.pkg.status === "published" && r.pkg.content.endDate < today).reverse();
   const cancelled = rows.filter((r) => r.pkg.status === "cancelled");
 
   return (
     <>
-      <PageHead title="Departures">Published trips with their slots and joiners. Open one to see who is going and what they have paid.</PageHead>
+      <PageHead title="Departures">Open a trip to see who is going and what they have paid.</PageHead>
       {rows.length === 0 ? (
         <EmptyState
           icon="departures"
@@ -95,14 +96,23 @@ function DepartureGroup({ title, rows, ctx, empty }: { title: string; rows: Pack
                   </h3>
                   {r.pkg.status === "cancelled" ? <PackageChips pkg={r.pkg} /> : null}
                 </div>
-                <p className="mt-0.5 font-mono text-sm tabular text-ink-3">{formatDateRange(r.pkg.content.startDate, r.pkg.content.endDate)}</p>
+                <p className="mt-0.5 font-mono text-sm tabular text-ink-3">
+                  {formatDateRange(r.pkg.content.startDate, r.pkg.content.endDate)}
+                  {title === "Upcoming" ? <span className="font-sans font-semibold text-ink-2"> · {leaving(r.pkg.content.startDate, ctx.now)}</span> : null}
+                </p>
                 {r.pkg.status === "published" ? (
                   <>
                     <SlotsMeter taken={r.taken} total={r.pkg.content.totalSlots} className="mt-3" />
                     <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-ink-2">
                       <span>
-                        <span className="font-mono tabular font-semibold text-ink">{joiners.length}</span> {joiners.length === 1 ? "booking" : "bookings"},{" "}
-                        <span className="font-mono tabular">{seats}</span> {seats === 1 ? "joiner" : "joiners"}
+                        {joiners.length ? (
+                          <>
+                            <span className="font-mono tabular font-semibold text-ink">{joiners.length}</span> {joiners.length === 1 ? "booking" : "bookings"},{" "}
+                            <span className="font-mono tabular">{seats}</span> {seats === 1 ? "joiner" : "joiners"}
+                          </>
+                        ) : (
+                          "No bookings yet"
+                        )}
                       </span>
                       {r.pkg.content.endDate >= manilaToday(ctx.now) ? <ViabilityChip status={minimumStatus(r.pkg, ctx.db.bookings, ctx.db.payments)} /> : null}
                       {r.pendingRequests > 0 ? (
@@ -121,10 +131,12 @@ function DepartureGroup({ title, rows, ctx, empty }: { title: string; rows: Pack
                         </Chip>
                       ) : null}
                     </p>
-                    <ButtonLink href={`/organizer/departures/${r.pkg.id}/manifest`} variant="quiet" size="sm" className="relative z-[1] mt-2 -ml-2">
-                      <Icon name="users" size={16} />
-                      Passenger list<span className="sr-only"> for {r.pkg.content.name}</span>
-                    </ButtonLink>
+                    {joiners.length ? (
+                      <ButtonLink href={`/organizer/departures/${r.pkg.id}/manifest`} variant="quiet" size="sm" className="relative z-[1] mt-2 -ml-2">
+                        <Icon name="users" size={16} />
+                        Passenger list<span className="sr-only"> for {r.pkg.content.name}</span>
+                      </ButtonLink>
+                    ) : null}
                   </>
                 ) : r.pkg.cancelReason ? (
                   <p className="mt-2 text-sm text-ink-2">Reason: {r.pkg.cancelReason}</p>
@@ -136,6 +148,13 @@ function DepartureGroup({ title, rows, ctx, empty }: { title: string; rows: Pack
       )}
     </section>
   );
+}
+
+function leaving(startDate: string, now: Date): string {
+  const days = daysUntil(startDate, now);
+  if (days < 0) return "On the trip now";
+  if (days === 0) return "Leaves today";
+  return days === 1 ? "Leaves tomorrow" : `Leaves in ${days} days`;
 }
 
 /* ── Detail ─────────────────────────────────────────────────────────────── */
@@ -215,6 +234,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
         }
       >
         <span className="tabular">{formatDateRange(c.startDate, c.endDate)}</span> · {c.destination}
+        {live && !ended ? <span className="font-semibold text-ink"> · {leaving(c.startDate, ctx.now)}</span> : null}
       </PageHead>
       {flash.node}
 
@@ -307,7 +327,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
           ]}
         />
         {live ? (
-          <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4 max-sm:flex-col">
             <ButtonLink href={`/organizer/departures/${pkg.id}/manifest`} variant="secondary" size="sm">
               <Icon name="users" size={16} />
               Passenger list
@@ -388,22 +408,6 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
               );
             })}
           </ul>
-        </section>
-      ) : null}
-
-      {movable ? (
-        <section aria-labelledby="rs-h" className="mt-10 rounded-lg border border-line p-4 sm:p-5">
-          <h2 id="rs-h" className="text-lg font-bold">
-            Reschedule this departure
-          </h2>
-          <p className="mt-1 max-w-[62ch] text-ink-2">
-            For a typhoon, a road closure or anything that stops the trip on its date. Pick new dates and tell joiners why. Each joiner then accepts the new
-            dates or cancels, with a refund only if their booking&apos;s terms still allow it. No admin approval needed.
-          </p>
-          <Button variant="secondary" className="mt-3 max-sm:w-full" onClick={() => setRescheduleOpen(true)} aria-haspopup="dialog">
-            <Icon name="calendar" size={18} />
-            Reschedule this departure
-          </Button>
         </section>
       ) : null}
 

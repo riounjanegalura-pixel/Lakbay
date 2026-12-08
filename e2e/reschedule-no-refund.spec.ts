@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 import { approveRequest, dateIn, EMAILS, requestSeat, signInAs, slotsLeft, uploadReceipt, verifyReceipt } from "./helpers";
 
 test("non-refundable trip moved: declining the new dates still refunds everything and frees the seat", async ({ page }) => {
+  // Eight sign-ins long: near the 30 second default on a slow machine.
+  test.setTimeout(120_000);
   // Batanes is the seeded non-refundable package (Liza). Client rule: declining new dates refunds anyway.
   await signInAs(page, EMAILS.ben);
   await requestSeat(page, /Batanes/i);
