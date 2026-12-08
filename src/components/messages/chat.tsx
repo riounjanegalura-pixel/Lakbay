@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { RuleError } from "@/lib/db/repo";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { RuleError, repo } from "@/lib/db/repo";
 import { formatDateTime } from "@/lib/format";
+import { layoutLog, timeOf } from "./chat-layout";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Textarea } from "@/components/ui/field";
@@ -15,6 +16,58 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+const noSubscribe = () => () => {};
+const minuteNow = () => Math.floor(Date.now() / 60_000);
+/** The current time to the minute, read on the client only (a page built ahead of time has no clock to show). */
+export function useNow(): Date {
+  return new Date(useSyncExternalStore(noSubscribe, minuteNow, () => 0) * 60_000);
+}
+
+/**
+ * What opening a chat does: land on the "New messages" line, or on the newest message and the composer
+ * when nothing is new, and count it as read. Returns the ref for the box holding the log and composer,
+ * and the message the line goes above.
+ */
+export function useOpenChat({
+  active,
+  userId,
+  channel,
+  unread,
+  firstUnreadId,
+}: {
+  /** The chat is on screen (its tab or conversation is the open one). */
+  active: boolean;
+  userId: string;
+  channel: string;
+  unread: number;
+  firstUnreadId: string | null;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  // The "New messages" line stays for this visit, even after the messages count as read.
+  const [newFrom, setNewFrom] = useState<string | null | undefined>(undefined);
+  if (active && newFrom === undefined) setNewFrom(firstUnreadId);
+  useEffect(() => {
+    if (!active) return;
+    const line = box.current?.querySelector<HTMLElement>("[data-new-line]");
+    if (line) line.scrollIntoView({ block: "center" });
+    else box.current?.scrollIntoView({ block: "end" });
+  }, [active]);
+  // Read means the chat is on screen and the page is in front: a message that lands while you look is read at once.
+  useEffect(() => {
+    if (!active) return;
+    const mark = () => {
+      if (document.visibilityState === "visible") repo.markChatRead({ userId, channel });
+    };
+    mark();
+    document.addEventListener("visibilitychange", mark);
+    return () => document.removeEventListener("visibilitychange", mark);
+  }, [active, unread, userId, channel]);
+  return { box, newFrom: newFrom ?? null };
+}
+
+/** Keeps the end of a chat clear of the phone tab bar when scrolled to. */
+export const CHAT_BOX = "scroll-mb-[calc(var(--tabbar-h)+var(--safe-bottom)+0.5rem)] md:scroll-mb-4";
+
 /**
  * A conversation as a log (role="log" is polite by default, so new messages
  * from another tab are announced). Your own messages sit on the right in a
@@ -26,7 +79,10 @@ export function MessageList({
   author,
   label,
   empty,
+  newFromId = null,
 }: {
+  /** The first message you have not read: a "New messages" line goes above it. */
+  newFromId?: string | null;
   messages: ChatMessage[];
   viewerId: string;
   /** Display name and an optional tag (such as "Organizer") for each author. */
@@ -34,6 +90,7 @@ export function MessageList({
   label: string;
   empty: ReactNode;
 }) {
+  const now = useNow();
   const lastRef = useRef<HTMLLIElement>(null);
   const count = useRef(messages.length);
   useEffect(() => {
@@ -43,16 +100,32 @@ export function MessageList({
 
   if (messages.length === 0) return <div className="rounded-lg border border-dashed border-line-2 px-4 py-6 text-ink-2">{empty}</div>;
 
+  const items = layoutLog(messages, now, newFromId);
   return (
     <ol role="log" aria-label={label} className="flex flex-col gap-3">
-      {messages.map((m, i) => {
+      {items.map((item) => {
+        if (item.kind === "day")
+          return (
+            <li key={item.key} className="flex justify-center pt-1 text-xs font-semibold text-ink-3">
+              <span className="rounded-full bg-paper-2 px-2.5 py-0.5">{item.label}</span>
+            </li>
+          );
+        if (item.kind === "new")
+          return (
+            <li key={item.key} data-new-line className="flex scroll-mt-24 items-center gap-3 text-xs font-semibold text-danger">
+              <span className="h-px flex-1 bg-danger/40" aria-hidden="true" />
+              New messages
+              <span className="h-px flex-1 bg-danger/40" aria-hidden="true" />
+            </li>
+          );
+        const m = item.message;
         const mine = m.authorId === viewerId;
         const a = author(m);
         return (
           <li
             key={m.id}
-            ref={i === messages.length - 1 ? lastRef : undefined}
-            className={cx("flex scroll-mb-40", mine ? "justify-end" : "justify-start")}
+            ref={m.id === messages[messages.length - 1]?.id ? lastRef : undefined}
+            className={cx("flex scroll-mb-56 md:scroll-mb-40", mine ? "justify-end" : "justify-start", !item.head && "-mt-1.5")}
           >
             <div
               className={cx(
@@ -61,10 +134,10 @@ export function MessageList({
               )}
             >
               <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                <span className="font-semibold text-ink">{mine ? "You" : a.name}</span>
-                {a.tag && !mine ? <span className="rounded-sm border border-line-2 px-1 text-xs font-semibold text-ink-2">{a.tag}</span> : null}
-                <time dateTime={m.createdAt} className="font-mono text-xs text-ink-3 tabular">
-                  {formatDateTime(m.createdAt)}
+                {item.head ? <span className="font-semibold text-ink">{mine ? "You" : a.name}</span> : null}
+                {item.head && a.tag && !mine ? <span className="rounded-sm border border-line-2 px-1 text-xs font-semibold text-ink-2">{a.tag}</span> : null}
+                <time dateTime={m.createdAt} title={formatDateTime(m.createdAt)} className="font-mono text-xs text-ink-3 tabular">
+                  {timeOf(m.createdAt)}
                 </time>
               </p>
               <p className="mt-1 whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{m.text}</p>
@@ -153,6 +226,7 @@ export function Composer({
           maxLength={2000}
           enterKeyHint="send"
           autoComplete="off"
+          placeholder="Write a message"
           autoFocus={autoFocus}
           aria-describedby={[error ? `${id}-err` : null, `${id}-hint`].filter(Boolean).join(" ")}
           aria-invalid={error ? true : undefined}
@@ -177,7 +251,7 @@ export function Composer({
         </p>
       ) : null}
       <p id={`${id}-hint`} className="mt-1.5 text-xs text-ink-3">
-        {hint ?? label}. Ctrl + Enter also sends.
+        {hint ?? label}.<span className="pointer-coarse:hidden"> Ctrl + Enter also sends.</span>
       </p>
       <p role="status" className="sr-only">
         {status}

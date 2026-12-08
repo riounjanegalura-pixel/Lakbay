@@ -17,7 +17,7 @@ export * from "./phase5-selectors";
 export * from "./planning";
 export * from "./types";
 export { nowOf, graceEndsAt, refundEligibility, bookingTerms, bookingRefundEligibility, missingForPublish, needsApproval, APPROVAL_FIELDS, gcashNumber } from "./rules";
-export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal, swapRefusal } from "./actions";
+export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal, swapRefusal, PHONE_ERROR } from "./actions";
 export type { ReportOutcome } from "./actions";
 export { ILLUSTRATIVE_NOTE } from "./seed";
 export {
@@ -161,6 +161,7 @@ export const repo = {
   markNotificationRead: wrap((s, input: { id: string; userId: string }) => actions.markNotificationRead(s, input)),
 
   // Saved trips and trip checklist
+  markChatRead: wrap((s, input: { userId: string; channel: string }) => actions.markChatRead(s, input)),
   toggleSavedTrip: wrap((s, input: { userId: string; packageId: string }) => actions.toggleSavedTrip(s, input)),
   setChecklistItem: wrap((s, input: { bookingId: string; travelerId: string; key: string; done: boolean }) => actions.setChecklistItem(s, input)),
   addChecklistItem: wrap((s, input: { bookingId: string; travelerId: string; text: string }) => actions.addChecklistItem(s, input)),

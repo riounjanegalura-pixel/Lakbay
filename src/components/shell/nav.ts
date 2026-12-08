@@ -22,7 +22,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/bookings", label: "Bookings", icon: "ticket", primary: true, group: "Find and book" },
     { href: "/messages", label: "Messages", icon: "chat", primary: true, group: "Inbox" },
     { href: "/notifications", label: "Notifications", icon: "bell", primary: true, group: "Inbox" },
-    { href: "/wallet", label: "Travel fund", icon: "refund", group: "Account", accountMenu: true },
+    { href: "/wallet", label: "Travel fund", icon: "refund", group: "Account" },
     { href: "/profile", label: "Profile", icon: "user", primary: true, group: "Account", accountMenu: true },
   ],
   organizer: [
@@ -80,10 +80,15 @@ export function isActive(item: NavItem, pathname: string): boolean {
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
-/** Phone tab bar: all items if they fit in 5, else the primary four plus "More". */
+/**
+ * Phone tab bar: all items if they fit in 5, else the first four primary ones plus "More".
+ * "More" holds everything not on a tab (a fifth primary item must not fall through), except
+ * Profile, which the sheet already shows as the signed-in person's block.
+ */
 export function splitForTabs(items: NavItem[]): { tabs: NavItem[]; more: NavItem[] } {
   if (items.length <= 5) return { tabs: items, more: [] };
-  return { tabs: items.filter((i) => i.primary).slice(0, 4), more: items.filter((i) => !i.primary) };
+  const tabs = items.filter((i) => i.primary).slice(0, 4);
+  return { tabs, more: items.filter((i) => !tabs.includes(i) && i.href !== "/profile") };
 }
 
 export { ILLUSTRATIVE_NOTE } from "@/lib/db/repo";

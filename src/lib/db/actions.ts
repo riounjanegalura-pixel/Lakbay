@@ -45,6 +45,7 @@ import {
   releaseRefusal,
 } from "./rules";
 import { closeTrips, fundsFor } from "./selectors";
+import { formatDate, formatTime } from "../format";
 import {
   RuleError,
   type Booking,
@@ -90,6 +91,15 @@ function notify(s: DbState, userId: string, title: string, body: string, href: s
     createdAt: iso(now),
     read: false,
   });
+}
+
+/** One unread notice per conversation: it counts up, takes the latest words and moves to the top. */
+function notifyMessage(s: DbState, userId: string, from: string, body: string, href: string, now: Date) {
+  const had = s.notifications.find((n) => n.userId === userId && n.href === href && !n.read);
+  const count = had ? (had.count ?? 1) + 1 : 1;
+  if (had) s.notifications = s.notifications.filter((n) => n !== had);
+  notify(s, userId, count > 1 ? `${count} new messages from ${from}` : `New message from ${from}`, body, href, now);
+  if (count > 1) s.notifications[0].count = count;
 }
 
 function log(b: Booking, kind: TimelineKind, actor: Role | "system", now: Date, note?: string) {
@@ -240,7 +250,7 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
       !sent.includes("balance-3d") && !payments.some((p) => p.status === "submitted")
     ) {
       sent.push("balance-3d");
-      notify(s, b.travelerId, "Balance due soon", `${pkg.content.name}: pay ₱${(bookingTotal(b) - paid).toLocaleString("en-PH")} by ${b.balanceDueDate}.`, `/bookings/${b.id}/pay`, now);
+      notify(s, b.travelerId, "Balance due soon", `${pkg.content.name}: pay ₱${(bookingTotal(b) - paid).toLocaleString("en-PH")} by ${formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}.`, `/bookings/${b.id}/pay`, now);
       changed = true;
     }
     const d = daysUntil(pkg.content.startDate, now);
@@ -1165,8 +1175,9 @@ export function postAnnouncement(state: DbState, input: { packageId: string; org
     text: input.text.trim(),
     createdAt: iso(now),
   });
-  const joiners = new Set(s.bookings.filter((b) => b.packageId === pkg.id && b.status === "confirmed").map((b) => b.travelerId));
-  for (const id of joiners) notify(s, id, input.title.trim(), `${pkg.content.name}: ${input.text.trim()}`, "/bookings", now);
+  // One notice per joiner, opening their own group page.
+  const joiners = new Map(s.bookings.filter((b) => b.packageId === pkg.id && b.status === "confirmed").map((b) => [b.travelerId, b.id]));
+  for (const [id, bookingId] of joiners) notify(s, id, input.title.trim(), `${pkg.content.name}: ${input.text.trim()}`, `/bookings/${bookingId}/group`, now);
   return s;
 }
 
@@ -1245,12 +1256,17 @@ export function signOut(state: DbState): DbState {
   return { ...state, sessionUserId: null };
 }
 
+export const PHONE_ERROR = "Enter a mobile number like 0917 123 4567.";
+
 export function updateProfile(state: DbState, input: { userId: string; name: string; phone: string }): DbState {
   const s = clone(state);
   const u = must(s.users.find((x) => x.id === input.userId), "Account not found.");
   if (input.name.trim().length < 2) throw new RuleError("Enter your full name.");
+  const phone = input.phone.trim();
+  // Checked only when it changes, so an old number never blocks a new name. Blank is allowed.
+  if (phone && phone !== u.phone && !gcashNumber(phone)) throw new RuleError(PHONE_ERROR);
   u.name = input.name.trim();
-  u.phone = input.phone.trim();
+  u.phone = phone;
   return s;
 }
 
@@ -1266,6 +1282,21 @@ export function toggleSavedTrip(state: DbState, input: { userId: string; package
     packageOf(s, input.packageId);
     u.savedTripIds = [input.packageId, ...saved];
   }
+  return s;
+}
+
+/** The person has read a chat up to its newest message, and its message notifications. Nothing changes when there is neither. */
+export function markChatRead(state: DbState, input: { userId: string; channel: string }): DbState {
+  const newest = state.messages.filter((m) => m.channel === input.channel).reduce((t, m) => (m.createdAt > t ? m.createdAt : t), "");
+  const had = state.users.find((x) => x.id === input.userId)?.chatReadAt?.[input.channel] ?? "";
+  const newer = newest > had;
+  const href = `/messages?thread=${encodeURIComponent(input.channel)}`;
+  const aboutIt = (n: { userId: string; href: string; read: boolean }) => n.userId === input.userId && n.href === href && !n.read;
+  if (!newer && !state.notifications.some(aboutIt)) return state;
+  const s = clone(state);
+  const u = must(s.users.find((x) => x.id === input.userId), "Account not found.");
+  if (newer) u.chatReadAt = { ...(u.chatReadAt ?? {}), [input.channel]: newest };
+  s.notifications = s.notifications.map((n) => (aboutIt(n) ? { ...n, read: true } : n));
   return s;
 }
 
@@ -1418,7 +1449,7 @@ function noticeMeetingChange(s: DbState, pkg: Package, before: PackageContent, n
   const c = pkg.content;
   if (before.meetingPoint === c.meetingPoint && before.callTime === c.callTime) return;
   for (const b of s.bookings.filter((x) => x.packageId === pkg.id && (x.status === "pending" || x.status === "awaiting_payment" || x.status === "confirmed")))
-    notify(s, b.travelerId, "Meeting details changed", `${c.name}: meet at ${c.meetingPoint}${c.callTime ? `, call time ${c.callTime}` : ""}.`, `/bookings/${b.id}`, now);
+    notify(s, b.travelerId, "Meeting details changed", `${c.name}: meet at ${c.meetingPoint}${c.callTime ? `, call time ${formatTime(c.callTime)}` : ""}.`, `/bookings/${b.id}`, now);
 }
 
 /** People who already booked did not agree to new dates: they accept, or cancel (see `dateChangeRefundable`). */
@@ -1739,7 +1770,8 @@ export function sendMessage(state: DbState, input: { channel: string; authorId: 
     s.messages.push({ id: nextId(s, "m"), channel: input.channel, authorId: author.id, text, createdAt: iso(now) });
     const to = isOrganizer ? travelerId : pkg.organizerId;
     const href = isOrganizer ? `/messages?thread=${encodeURIComponent(input.channel)}` : `/organizer/messages?thread=${encodeURIComponent(input.channel)}`;
-    notify(s, to, `New message from ${author.name}`, `${pkg.content.name}: ${text.slice(0, 80)}`, href, now);
+    const from = isOrganizer ? (s.organizers.find((o) => o.userId === author.id)?.brand ?? author.name) : author.name;
+    notifyMessage(s, to, from, `${pkg.content.name}: ${text.slice(0, 80)}`, href, now);
     return s;
   }
 

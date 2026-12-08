@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  chatStatus,
   currentUser,
   dmChannel,
   repo,
   threadMessages,
-  travelerThreads,
+  travelerInbox,
   tripView,
   useDb,
   type DbState,
-  type ThreadRow,
+  type InboxRow,
   type User,
 } from "@/lib/db/repo";
 import { formatDateRange, formatDateTime } from "@/lib/format";
@@ -19,14 +20,16 @@ import { ButtonLink } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Loading, Skeleton } from "@/components/ui/surface";
-import { SignInGate, notTravelerText } from "@/components/account/session";
+import { SignInGate, notTravelerText, shortName } from "@/components/account/session";
+import { ChatBadge } from "@/components/bookings/chat-badge";
 import { splitDestination } from "@/components/trips/trip-meta";
-import { Composer, MessageList } from "./chat";
+import { CHAT_BOX, Composer, MessageList, useNow, useOpenChat } from "./chat";
+import { listTime } from "./chat-layout";
 
 export const threadHref = (channel: string) => `/messages?thread=${encodeURIComponent(channel)}`;
 
 /**
- * Traveler conversations with organizers, one per trip. Phones: the list,
+ * Traveler conversations with organizers (one per trip) and group chats. Phones: the list,
  * then the conversation as a drill-down with a back link (the URL carries the
  * open thread, so the browser back gesture works too). From 1024px: two
  * panes, list beside the conversation.
@@ -70,7 +73,7 @@ export function MessagesView() {
       </EmptyState>
     );
 
-  const threads = travelerThreads(db, user.id);
+  const threads = travelerInbox(db, user.id);
   const open = thread ? resolveThread(db, user, thread, threads) : null;
   const drilled = Boolean(thread);
 
@@ -101,7 +104,7 @@ export function MessagesView() {
         <h1 id="threads-h" className="mb-5 text-3xl font-bold md:text-4xl">
           Messages
         </h1>
-        <ThreadList threads={threads} current={open?.channel ?? null} />
+        <ThreadList rows={threads} userId={user.id} current={open?.channel ?? null} />
       </section>
 
       <section aria-labelledby={open ? "conv-h" : undefined} aria-label={open ? undefined : "Conversation"} className={cx(!drilled && "max-lg:hidden", "min-w-0")}>
@@ -132,51 +135,55 @@ export function MessagesView() {
 }
 
 /** A channel this traveler may open: an existing thread, or their own (empty) DM about a trip. */
-function resolveThread(db: DbState, user: User, channel: string, threads: ThreadRow[]): { channel: string; packageId: string } | null {
-  const found = threads.find((t) => t.channel === channel);
+function resolveThread(db: DbState, user: User, channel: string, rows: InboxRow[]): { channel: string; packageId: string } | null {
+  const found = rows.find((t) => t.kind === "dm" && t.channel === channel);
   if (found) return { channel, packageId: found.packageId };
   const [kind, packageId, travelerId] = channel.split(":");
   if (kind === "dm" && travelerId === user.id && packageId && tripView(db, packageId)) return { channel: dmChannel(packageId, user.id), packageId };
   return null;
 }
 
-function ThreadList({ threads, current }: { threads: ThreadRow[]; current: string | null }) {
-  if (threads.length === 0) return <p className="text-ink-2">No other conversations.</p>;
+function ThreadList({ rows, userId, current }: { rows: InboxRow[]; userId: string; current: string | null }) {
+  const now = useNow();
+  if (rows.length === 0) return <p className="text-ink-2">No other conversations.</p>;
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-card shadow-paper">
-      {threads.map((t) => {
+      {rows.map((t) => {
         const on = t.channel === current;
-        const { place } = splitDestination(t.trip.c.destination);
-        const lastMine = t.last?.authorId === t.traveler.id;
+        const group = t.kind === "group";
+        const who =
+          t.last.authorId === userId ? "You: " : group && t.last.authorId !== t.trip.pkg.organizerId ? `${shortName(t.last.author.name)}: ` : "";
         return (
           <li key={t.channel}>
             <Link
-              href={threadHref(t.channel)}
+              href={group ? `/bookings/${t.bookingId}/group?tab=chat` : threadHref(t.channel)}
               aria-current={on ? "true" : undefined}
               data-current={on || undefined}
               className={cx(
-                "nav-item flex min-h-16 gap-3 px-4 py-3 no-underline before:left-0 before:top-3 before:bottom-3 before:w-[3px]",
+                "nav-item flex min-h-16 gap-3 px-4 py-3 font-normal no-underline before:left-0 before:top-3 before:bottom-3 before:w-[3px]",
                 on ? "bg-harbor-wash/60" : "hover:bg-paper",
               )}
             >
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className="min-w-0 font-semibold text-ink">{t.organizerName}</span>
-                  {t.last ? (
-                    <time dateTime={t.last.createdAt} className="flex-none font-mono text-xs text-ink-3 tabular">
-                      {formatDateTime(t.last.createdAt)}
-                    </time>
-                  ) : null}
+                  <span className="min-w-0 font-semibold text-ink">{t.trip.organizer.brand}</span>
+                  <time dateTime={t.last.createdAt} title={formatDateTime(t.last.createdAt)} className="flex-none font-mono text-xs text-ink-3 tabular">
+                    {listTime(t.last.createdAt, now)}
+                  </time>
                 </span>
-                <span className="block truncate text-sm text-ink-2" title={`${place} · ${t.trip.c.name}`}>
-                  {place} · {t.trip.c.name}
+                <span className="flex items-center gap-1.5 text-sm text-ink-2">
+                  {group ? <span className="flex-none rounded-sm border border-line-2 px-1 text-xs font-semibold">Group chat</span> : null}
+                  <span className="truncate" title={t.trip.c.name}>
+                    {t.trip.c.name}
+                  </span>
                 </span>
-                {t.last ? (
-                  <span className="mt-0.5 block truncate text-sm text-ink-3" title={t.last.text}>
-                    {lastMine ? "You: " : ""}
+                <span className="mt-0.5 flex items-center gap-2">
+                  <span className={cx("min-w-0 flex-1 truncate text-sm", t.unread ? "text-ink" : "text-ink-3")} title={t.last.text}>
+                    {who}
                     {t.last.text}
                   </span>
-                ) : null}
+                  {t.unread ? <ChatBadge unread={t.unread} total={t.unread} className="flex-none" /> : null}
+                </span>
               </span>
               <Icon name="chevron-right" size={18} className="mt-0.5 text-ink-3 lg:hidden" />
             </Link>
@@ -188,31 +195,31 @@ function ThreadList({ threads, current }: { threads: ThreadRow[]; current: strin
 }
 
 function Conversation({ db, user, channel, packageId }: { db: DbState; user: User; channel: string; packageId: string }) {
+  const chat = chatStatus(db, user.id, channel);
+  const { box, newFrom } = useOpenChat({ active: true, userId: user.id, channel, unread: chat.unread, firstUnreadId: chat.firstUnreadId });
   const trip = tripView(db, packageId);
   if (!trip) return null;
   const msgs = threadMessages(db, channel);
   const { place } = splitDestination(trip.c.destination);
   return (
-    <>
-      <header className="mb-4 border-b border-line pb-4">
-        <p className="font-mono text-sm font-semibold uppercase tracking-wide text-harbor tabular">
-          {place} · {formatDateRange(trip.c.startDate, trip.c.endDate)}
-        </p>
-        <h2 id="conv-h" className="mt-1 text-2xl font-bold leading-tight">
-          <Link href={`/trips/${trip.pkg.id}`} className="no-underline hover:underline">
-            {trip.c.name}
-          </Link>
-        </h2>
-        <p className="mt-1 text-ink-2">
-          With{" "}
-          <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-semibold text-harbor underline">
+    <div ref={box} className={CHAT_BOX}>
+      <header className="mb-4 border-b border-line pb-3">
+        <h2 id="conv-h" className="text-xl font-bold leading-tight md:text-2xl">
+          <Link href={`/organizers/${trip.pkg.organizerId}`} className="no-underline hover:underline pointer-coarse:inline-block pointer-coarse:min-h-11">
             {trip.organizer.brand}
           </Link>
+        </h2>
+        <p className="text-sm text-ink-2">
+          <Link href={`/trips/${trip.pkg.id}`} className="font-semibold text-harbor underline">
+            {trip.c.name}
+          </Link>{" "}
+          · {place} · <span className="whitespace-nowrap font-mono tabular">{formatDateRange(trip.c.startDate, trip.c.endDate)}</span>
         </p>
       </header>
       <MessageList
         messages={msgs}
         viewerId={user.id}
+        newFromId={newFrom}
         label={`Conversation with ${trip.organizer.brand}`}
         author={(m) =>
           m.authorId === trip.pkg.organizerId ? { name: trip.organizer.brand, tag: "Organizer" } : { name: msgs.find((x) => x.id === m.id)?.author.name ?? "Traveler" }
@@ -224,6 +231,6 @@ function Conversation({ db, user, channel, packageId }: { db: DbState; user: Use
         hint={`${trip.organizer.brand} is notified`}
         onSend={(text) => repo.sendMessage({ channel, authorId: user.id, text })}
       />
-    </>
+    </div>
   );
 }

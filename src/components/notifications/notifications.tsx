@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef } from "react";
-import { currentUser, notificationsFor, repo, unreadCount, useDb, type AppNotification } from "@/lib/db/repo";
+import { bookingView, currentUser, notificationsFor, nowOf, repo, unreadCount, useDb, type AppNotification, type DbState } from "@/lib/db/repo";
 import { formatDateTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
@@ -10,11 +10,27 @@ import { Icon } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
 import { EmptyState, Loading, Skeleton } from "@/components/ui/surface";
 import { SignInGate } from "@/components/account/session";
+import { dayOf, timeOf } from "@/components/messages/chat-layout";
+
+/** A payment notice whose booking is still waiting for the traveler's money. */
+function needsPayment(db: DbState, n: AppNotification): boolean {
+  const id = /^\/bookings\/([^/]+)\/pay$/.exec(n.href)?.[1];
+  const kind = id ? bookingView(db, id)?.nextAction.kind : undefined;
+  return kind === "pay" || kind === "reupload" || kind === "pay_balance";
+}
+
+/** Newest first, split into Today, Yesterday and Earlier (Manila days); empty headings are left out. */
+function byDay(items: AppNotification[], now: Date) {
+  const today = dayOf(now);
+  const yesterday = dayOf(new Date(now.getTime() - 86_400_000));
+  const label = (n: AppNotification) => (dayOf(n.createdAt) === today ? "Today" : dayOf(n.createdAt) === yesterday ? "Yesterday" : "Earlier");
+  return ["Today", "Yesterday", "Earlier"].map((day) => ({ day, rows: items.filter((n) => label(n) === day) })).filter((g) => g.rows.length > 0);
+}
 
 /**
  * One list for the bell sheet and the page. Unread is never color alone: a
- * filled dot, the word "New" and a heavier title; read items say "Read" to
- * screen readers. Opening an item marks it read.
+ * filled dot against a hollow one and a heavier title, and screen readers hear
+ * "unread" or "read". Opening an item marks it read.
  */
 export function NotificationList({
   items,
@@ -27,9 +43,15 @@ export function NotificationList({
   onOpen?: () => void;
   dense?: boolean;
 }) {
+  const db = useDb();
+  if (!db) return null;
   return (
-    <ul className={cx("divide-y divide-line", !dense && "rounded-lg border border-line bg-card shadow-paper")}>
-      {items.map((n) => (
+    <div className="space-y-5">
+      {byDay(items, nowOf(db)).map(({ day, rows }) => (
+        <section key={day} aria-label={day}>
+          <h2 className="mb-2 text-sm font-semibold text-ink-3">{day}</h2>
+          <ul className={cx("divide-y divide-line", !dense && "rounded-lg border border-line bg-card shadow-paper")}>
+            {rows.map((n) => (
         <li key={n.id}>
           <Link
             href={n.href}
@@ -48,21 +70,23 @@ export function NotificationList({
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-baseline gap-x-2">
                 <span className={cx("[overflow-wrap:anywhere]", dense && "line-clamp-2", n.read ? "font-medium text-ink-2" : "font-semibold text-ink")}>{n.title}</span>
-                {n.read ? (
-                  <span className="sr-only">(read)</span>
-                ) : (
-                  <span className="rounded-sm bg-harbor-wash px-1.5 text-xs font-semibold text-harbor-ink">New</span>
-                )}
+                <span className="sr-only">({n.read ? "read" : "unread"})</span>
+                {needsPayment(db, n) ? <span className="rounded-sm bg-danger px-1.5 text-xs font-semibold text-white">Payment needed</span> : null}
               </span>
               {/* The bell sheet previews (three lines at most); the full text is on /notifications. */}
               <span className={cx("mt-0.5 block text-sm text-ink-2 [overflow-wrap:anywhere]", dense && "line-clamp-3")}>{n.body}</span>
-              <span className="mt-1 block font-mono text-xs text-ink-3 tabular">{formatDateTime(n.createdAt)}</span>
+              <time dateTime={n.createdAt} className="mt-1 block font-mono text-xs text-ink-3 tabular">
+                {day === "Today" ? timeOf(n.createdAt) : formatDateTime(n.createdAt)}
+              </time>
             </span>
             <Icon name="chevron-right" size={18} className="mt-1 text-ink-3" />
           </Link>
         </li>
+            ))}
+          </ul>
+        </section>
       ))}
-    </ul>
+    </div>
   );
 }
 

@@ -24,6 +24,7 @@ export function TripCard({
   compareToggle = true,
   feature = false,
   slots = "chip",
+  organizerLine = true,
 }: {
   trip: TripView;
   headingLevel?: "h2" | "h3";
@@ -36,6 +37,8 @@ export function TripCard({
   feature?: boolean;
   /** "stamp": the rubber-stamp slots-left mark (home), instead of the status chip. */
   slots?: "chip" | "stamp";
+  /** Off on the organizer's own page, whose header already says who and how well rated. */
+  organizerLine?: boolean;
 }) {
   const { c } = trip;
   const { place, region } = splitDestination(c.destination);
@@ -106,15 +109,17 @@ export function TripCard({
           <span className="sr-only">Meeting point: </span>
           {c.meetingPoint}
         </p>
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-          <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-medium text-ink-2 underline-offset-2">
-            {trip.organizer.brand}
-          </Link>
-          <span aria-hidden="true" className="text-line-3">
-            ·
-          </span>
-          <RatingLine rating={trip.rating} reviewCount={trip.reviewCount} />
-        </p>
+        {organizerLine ? (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+            <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-medium text-ink-2 underline-offset-2">
+              {trip.organizer.brand}
+            </Link>
+            <span aria-hidden="true" className="text-line-3">
+              ·
+            </span>
+            <RatingLine rating={trip.rating} reviewCount={trip.reviewCount} />
+          </p>
+        ) : null}
         {feature ? (
           <>
             {c.inclusions.length > 0 ? (

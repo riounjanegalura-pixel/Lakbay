@@ -3,8 +3,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
+  disputesAwaitingReply,
   organizerOverdue,
   organizerOverview,
+  organizerThreads,
   moneySummary,
   minimumStatus,
   organizerReceipts,
@@ -21,10 +23,11 @@ import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { useNow } from "@/components/ui/use-now";
 import { OrganizerScreen, PageHead, SlotsMeter, VERIFICATION, ViabilityChip, manilaToday, useCreatePackage, type OrgCtx } from "./kit";
 import { inProgressLine, quietQueuesLine, visibleQueues } from "./queue-rules";
+import { threadsAwaitingReply } from "./messages";
 
 /**
  * The organizer's first glance: what is waiting on them (only the queues
- * with something in them), what is coming up (departures and their slots),
+ * with something in them), the money, what is coming up (departures and their slots),
  * and one line on what is still in progress (admin review, drafts). One
  * orange action: the most urgent queue.
  */
@@ -48,6 +51,8 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
   const receipts = organizerReceipts(db, user.id);
   const refunds = organizerRefundTurns(organizerRefunds(db, user.id).open);
   const overdue = organizerOverdue(db, user.id);
+  const disputes = disputesAwaitingReply(db, user.id);
+  const unanswered = threadsAwaitingReply(organizerThreads(db, user.id), user.id);
   const toDecide = refunds.filter((r) => r.refund.status === "requested").length;
   const toSend = refunds.length - toDecide;
   const today = manilaToday(now);
@@ -56,7 +61,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
   const verified = org.verification === "verified";
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-  const primaryIsNew = !requests.length && !refunds.length && (verified || org.verification === "pending");
+  const primaryIsNew = !requests.length && !refunds.length && !disputes && !unanswered && (verified || org.verification === "pending");
   const primary =
     requests.length > 0 ? (
       <ButtonLink href="/organizer/requests" variant="primary">
@@ -66,6 +71,16 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
     ) : refunds.length > 0 ? (
       <ButtonLink href="/organizer/refunds" variant="primary">
         Handle {plural(refunds.length, "refund", "refunds")}
+        <Icon name="arrow-right" size={18} />
+      </ButtonLink>
+    ) : disputes > 0 ? (
+      <ButtonLink href="/organizer/disputes" variant="primary">
+        Reply to {plural(disputes, "dispute", "disputes")}
+        <Icon name="arrow-right" size={18} />
+      </ButtonLink>
+    ) : unanswered > 0 ? (
+      <ButtonLink href="/organizer/messages" variant="primary">
+        Answer {plural(unanswered, "message", "messages")}
         <Icon name="arrow-right" size={18} />
       </ButtonLink>
     ) : !verified && org.verification !== "pending" ? (
@@ -90,20 +105,28 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
       urgent: nextHold ? new Date(nextHold).getTime() - now.getTime() < 6 * 3_600_000 : false,
     },
     {
-      key: "receipts",
-      href: "/organizer/receipts",
-      icon: "receipt",
-      label: "Receipts with Lakbay",
-      count: receipts.length,
-      baseline: receipts[0] ? <>oldest <span className="font-mono tabular">{ago(receipts[0].payment.submittedAt, now)}</span> ago</> : null,
-    },
-    {
       key: "refunds",
       href: "/organizer/refunds",
       icon: "refund",
       label: "Refund requests",
       count: refunds.length,
       baseline: refunds.length ? [toDecide ? `${toDecide} to decide` : null, toSend ? `${toSend} to send` : null].filter(Boolean).join(" · ") : null,
+    },
+    {
+      key: "disputes",
+      href: "/organizer/disputes",
+      icon: "flag",
+      label: "Disputes to reply to",
+      count: disputes,
+      baseline: null,
+    },
+    {
+      key: "messages",
+      href: "/organizer/messages",
+      icon: "chat",
+      label: "Unanswered messages",
+      count: unanswered,
+      baseline: null,
     },
     {
       key: "overdue",
@@ -147,17 +170,17 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
         </Notice>
       ) : null}
 
-      <section aria-labelledby="money-h" className="mb-10">
+      <section aria-labelledby="money-h" className="mb-8">
         <h2 id="money-h" className="mb-3 text-xl font-bold">
           Money
         </h2>
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {totals.map((t) => (
             <li key={t.label} className="min-w-0">
-              <Link href={t.href} className="card-click flex h-full flex-col gap-1 rounded-lg border border-line bg-card p-4 no-underline shadow-paper">
+              <Link href={t.href} className="card-click flex h-full flex-col gap-1 rounded-lg border border-line bg-card p-3 no-underline shadow-paper sm:p-4">
                 <span className="text-sm font-semibold text-ink-2">{t.label}</span>
-                <Money amount={t.amount} className="text-2xl font-semibold text-ink [overflow-wrap:anywhere]" />
-                <span className="text-sm text-ink-3">{t.note}</span>
+                <Money amount={t.amount} className="text-xl font-semibold text-ink [overflow-wrap:anywhere] sm:text-2xl" />
+                <span className="text-xs text-ink-3 sm:text-sm">{t.note}</span>
               </Link>
             </li>
           ))}
@@ -166,6 +189,18 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
       </section>
 
       <WaitingOnYou id="queues-h" queues={queues} />
+      {receipts.length > 0 ? (
+        <p className="mt-3 flex items-start gap-2 text-sm text-ink-2">
+          <Icon name="receipt" size={16} className="mt-0.5 flex-none text-ink-3" />
+          <span>
+            {plural(receipts.length, "receipt is", "receipts are")} with Lakbay for checking, the oldest sent{" "}
+            <span className="font-mono tabular">{ago(receipts[0].payment.submittedAt, now)}</span> ago.{" "}
+            <Link href="/organizer/receipts" className="whitespace-nowrap font-semibold text-harbor-ink underline">
+              See receipts
+            </Link>
+          </span>
+        </p>
+      ) : null}
 
       <section aria-labelledby="up-h" className="mt-10">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">

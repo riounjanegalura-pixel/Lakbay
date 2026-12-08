@@ -5,7 +5,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
  
   bookingView,
+  chatStatus,
   currentUser,
+  daysUntil,
+  dmChannel,
   nowOf,
   seatReleaseRefusal,
   bookingRefundEligibility,
@@ -19,7 +22,7 @@ import {
   type NextActionKind,
   type TimelineEvent, isOpenRefund, refundSender
 } from "@/lib/db/repo";
-import { formatDate, formatDateTime, formatDateRange, formatPeso } from "@/lib/format";
+import { formatDate, formatDateTime, formatDateRange, formatPeso, formatTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { errorText } from "@/components/organizer/kit";
@@ -33,12 +36,15 @@ import { splitDestination } from "@/components/trips/trip-meta";
 import { SignInGate } from "@/components/account/session";
 import { ReportAction } from "@/components/reports/report-dialog";
 import { ReviewQuote } from "@/components/ui/rating";
+import { threadHref } from "@/components/messages/messages-view";
 import { BookingProgress, dateChangeLapsed, dateChangeOpen, gaveUpSeat, journeyOf } from "./booking-progress";
 import { RefundSteps } from "./refund-steps";
 import { REFUND_STATUS, RefundChip } from "./refund-chip";
 import { TripChecklist } from "./trip-checklist";
 import { SwapJoiner } from "./swap-joiner";
 import { EVENT, KIND_LABEL, eventNote } from "./booking-labels";
+import { ChatBadge } from "./chat-badge";
+import { leavesLabel } from "./leaves";
 
 const CTA: Partial<Record<NextActionKind, string>> = {
   pay: "Pay and upload the receipt",
@@ -248,8 +254,12 @@ export function BookingDetail({ id }: { id: string }) {
           </Notice>
         ) : null}
         <DateAnswer v={v} userId={user.id} now={now} />
-        {dateChangeOpen(v, now) && v.nextAction.kind === "respond_dates" ? null : <NextActionCard v={v} review={review} />}
-        {b.status === "awaiting_payment" || b.status === "confirmed" ? <TripChecklist v={v} userId={user.id} /> : null}
+        {dateChangeOpen(v, now) && v.nextAction.kind === "respond_dates" ? null : v.nextAction.kind === "ready" ? (
+          <MeetUpCard v={v} now={now} chat={chatStatus(db, user.id, `group:${b.packageId}`)} />
+        ) : (
+          <NextActionCard v={v} review={review} />
+        )}
+        {b.status === "awaiting_payment" || b.status === "confirmed" ? <TripChecklist v={v} userId={user.id} showMeet={v.nextAction.kind !== "ready"} /> : null}
         <YourReports rows={travelerReports(db, b.id)} />
       </div>
 
@@ -274,7 +284,7 @@ export function BookingDetail({ id }: { id: string }) {
                     <Icon name="user" size={18} className="text-ink-3" />
                     <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
                   </span>
-                  {i === 0 && name === user.name ? <span className="flex-none text-sm text-ink-3">Booked by</span> : null}
+                  {i === 0 && name === user.name ? <span className="flex-none text-sm text-ink-3">Booked by you</span> : null}
                 </li>
               ))}
             </ol>
@@ -285,6 +295,14 @@ export function BookingDetail({ id }: { id: string }) {
                 Manage
               </h2>
               <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-card">
+                {["pending", "awaiting_payment", "confirmed", "completed"].includes(b.status) ? (
+                  <ManageLink
+                    href={threadHref(dmChannel(b.packageId, user.id))}
+                    icon="chat"
+                    label="Message the organizer"
+                    hint={`Ask ${v.trip.organizer.brand} about this trip`}
+                  />
+                ) : null}
                 {inGroup && v.nextAction.kind !== "ready" ? (
                   <ManageLink
                     href={`/bookings/${b.id}/group`}
@@ -305,7 +323,7 @@ export function BookingDetail({ id }: { id: string }) {
                   <ManageLink
                     href={`/bookings/${b.id}/cancel`}
                     icon={noRefund ? "ban" : "refund"}
-                    label={openRefund ? "Refund request" : canRelease ? "Can't go? Give up your seat" : noRefund ? "Cancelling this booking" : "Cancel and ask for a refund"}
+                    label={openRefund ? "Refund request" : canRelease ? "Can't go? Give up your seat" : noRefund ? "Cancelling this booking" : "Ask for a refund"}
                     hint={
                       openRefund
                         ? "See where your request stands"
@@ -571,6 +589,38 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
           </Button>
         </div>
       </Sheet>
+    </section>
+  );
+}
+
+/** A confirmed, fully paid booking: when and where to meet, and the group chat, in place of a "you're set" note. */
+function MeetUpCard({ v, now, chat }: { v: BookingView; now: Date; chat: { unread: number; total: number } }) {
+  const c = v.trip.c;
+  const days = daysUntil(c.startDate, now);
+  const leaves = leavesLabel(days);
+  return (
+    <section aria-labelledby="meetup-h" className="rounded-lg border border-line bg-card p-5 shadow-paper sm:p-6">
+      <h2 id="meetup-h" className="text-xl font-bold leading-snug sm:text-2xl">
+        {leaves}
+      </h2>
+      <p className="mt-2 flex items-start gap-2 text-ink">
+        <Icon name="pin" size={18} className="mt-1 flex-none text-harbor" />
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          Meet at {c.meetingPoint}
+          {c.callTime ? (
+            <span className="block text-ink-2">
+              Call time {formatTime(c.callTime)} on {formatDate(c.startDate, { month: "short", day: "numeric" })}
+            </span>
+          ) : null}
+        </span>
+      </p>
+      <div className="mt-4">
+        <ButtonLink href={`/bookings/${v.booking.id}/group`} variant="secondary" className="max-sm:w-full">
+          Open the group page
+          <ChatBadge unread={chat.unread} total={chat.total} />
+          <Icon name="arrow-right" size={18} />
+        </ButtonLink>
+      </div>
     </section>
   );
 }

@@ -81,10 +81,13 @@ export function BookingPageHead({
   v,
   title,
   titleRef,
+  progress = true,
 }: {
   v: BookingView;
   title: string;
   titleRef?: RefObject<HTMLHeadingElement | null>;
+  /** Off where the page's own content matters more than the journey bar (the group page). */
+  progress?: boolean;
 }) {
   const { trip, booking: b } = v;
   const { place } = splitDestination(trip.c.destination);
@@ -105,7 +108,7 @@ export function BookingPageHead({
           {trip.c.name} · {b.seats} {b.seats === 1 ? "joiner" : "joiners"} · <span className="font-mono text-sm tabular">{b.id}</span>
         </p>
       </header>
-      <BookingProgress journey={journeyOf(v, now)} />
+      {progress ? <BookingProgress journey={journeyOf(v, now)} /> : null}
     </>
   );
 }

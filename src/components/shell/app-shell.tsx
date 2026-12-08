@@ -14,6 +14,7 @@ import {
   organizerProfile,
   organizerRequests,
   organizerThreads,
+  travelerInbox,
   repo,
   useDb,
   type Role,
@@ -54,6 +55,8 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
   const unread: Badges = {};
   if (db && user) {
     unread["/notifications"] = db.notifications.filter((n) => n.userId === user.id && !n.read).length;
+    if (role === "traveler" && user.role === "traveler")
+      unread["/messages"] = travelerInbox(db, user.id).reduce((n, r) => n + r.unread, 0);
     if (role === "organizer" && user.role === "organizer") {
       unread["/organizer/requests"] = organizerRequests(db, user.id).length;
       unread["/organizer/refunds"] = organizerRefundTurns(organizerRefunds(db, user.id).open).length;
@@ -137,7 +140,8 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
                 ) : null}
               </span>
             )}
-            {user ? <BellButton count={bellCount} onClick={openBell} className="-mr-2 flex-none" /> : null}
+            {/* Travelers have Notifications in the tab bar, so no second bell. */}
+            {user && role !== "traveler" ? <BellButton count={bellCount} onClick={openBell} className="-mr-2 flex-none" /> : null}
           </header>
         ) : null}
 
@@ -232,13 +236,14 @@ type Account = { name: string; line: string; verified: boolean };
 /** Help at the end of the phone More sheet (the signed-in footer no longer links it). */
 const HELP_ITEM: NavItem = { href: "/help", label: "Help", icon: "info" };
 
-function NavBadge({ count, className }: { count: number; className?: string }) {
+function NavBadge({ count, alert, className }: { count: number; alert?: boolean; className?: string }) {
   if (count <= 0) return null;
   return (
     <span
       aria-hidden="true"
       className={cx(
-        "grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-harbor-ink px-1 font-mono text-[0.6875rem] font-semibold leading-none text-white",
+        "grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full px-1 font-mono text-[0.6875rem] font-semibold leading-none text-white",
+        alert ? "bg-danger" : "bg-harbor-ink",
         className,
       )}
     >
@@ -257,7 +262,7 @@ function countFor(item: NavItem, badges: Badges): number {
 function srUnread(item: NavItem, unread: Badges) {
   const n = countFor(item, unread);
   if (n <= 0) return null;
-  return <span className="sr-only">, {n} {item.href.endsWith("/notifications") ? "unread" : "waiting"}</span>;
+  return <span className="sr-only">, {n} {item.href.endsWith("/notifications") || item.href === "/messages" ? "unread" : "waiting"}</span>;
 }
 
 /**
@@ -349,6 +354,7 @@ function TabBar({ items, pathname, unread, account, onSignOut }: TabBarProps & {
                     <Icon name={item.icon} size={22} />
                     <NavBadge
                       count={countFor(item, unread)}
+                      alert={item.href === "/messages"}
                       className="absolute -right-2.5 -top-1.5"
                     />
                   </span>

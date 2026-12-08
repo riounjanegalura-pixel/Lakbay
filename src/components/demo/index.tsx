@@ -85,7 +85,8 @@ export function DemoControls() {
           className="inline-flex min-h-11 flex-none items-center gap-1.5 rounded-md px-2 font-semibold text-card underline-offset-4 hover:underline focus-visible:outline-card disabled:opacity-60"
         >
           <Icon name="sliders" size={16} />
-          Demo controls
+          {/* Icon only on narrow phones, so a long role never runs into the buttons. */}
+          <span className="max-[399px]:sr-only">Demo controls</span>
         </button>
       </div>
 

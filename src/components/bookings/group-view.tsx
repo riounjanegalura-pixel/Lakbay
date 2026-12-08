@@ -1,27 +1,37 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { groupFor, repo, useDb, type GroupView as Group } from "@/lib/db/repo";
+import { chatStatus, groupFor, repo, useDb, type GroupView as Group } from "@/lib/db/repo";
 import { formatDateRange, formatDateTime, formatTime } from "@/lib/format";
 import { ButtonLink } from "@/components/ui/button";
 import { BOOKING_STATUS } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
 import { Tabs } from "@/components/ui/tabs";
 import { shortName } from "@/components/account/session";
-import { Composer, MessageList } from "@/components/messages/chat";
+import { CHAT_BOX, Composer, MessageList, useOpenChat } from "@/components/messages/chat";
 import { DayByDay } from "@/components/trips/trip-detail";
 import { BookingPageHead, FrameSkeleton, Gate, ownedBooking } from "./booking-frame";
+import { ChatBadge } from "./chat-badge";
 
 /** /bookings/[id]/group: confirmed and completed bookings only. */
 export function GroupView({ id }: { id: string }) {
   const db = useDb();
-  const [tab, setTab] = useState("announcements");
+  // Messages links straight to the chat with ?tab=chat.
+  const wanted = useSearchParams().get("tab") === "chat" ? "chat" : "announcements";
+  const [tab, setTab] = useState(wanted);
+  const [from, setFrom] = useState(wanted);
+  if (from !== wanted) {
+    setFrom(wanted);
+    setTab(wanted);
+  }
   if (!db) return <FrameSkeleton label="Loading group page" />;
   const owned = ownedBooking(db, id);
   if ("blocked" in owned) return owned.blocked;
   const { v } = owned;
   const b = v.booking;
   const g = groupFor(db, id);
+  const chat = chatStatus(db, b.travelerId, `group:${b.packageId}`);
 
   if (!g) {
     const why =
@@ -47,12 +57,12 @@ export function GroupView({ id }: { id: string }) {
 
   return (
     <>
-      <BookingPageHead v={v} title="Group page" />
+      <BookingPageHead v={v} title="Group page" progress={false} />
       <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">
         <span className="inline-flex items-center gap-1.5">
           <Icon name="users" size={18} className="text-harbor" />
           <span>
-            <span className="font-mono font-semibold tabular text-ink">{g.seatCount}</span> joiners confirmed
+            <span className="font-mono font-semibold tabular text-ink">{g.seatCount}</span> {g.seatCount === 1 ? "joiner" : "joiners"} confirmed
           </span>
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -68,11 +78,21 @@ export function GroupView({ id }: { id: string }) {
         onChange={setTab}
         items={[
           { id: "announcements", label: <TabLabel text="Announcements" n={g.announcements.length} />, content: <Announcements g={g} /> },
-          { id: "chat", label: <TabLabel text="Chat" n={g.messages.length} />, content: <Chat g={g} viewerId={b.travelerId} /> },
+          {
+            id: "chat",
+            label: (
+              <span className="inline-flex flex-col items-center gap-0.5 text-[0.8125rem] sm:flex-row sm:gap-1.5 sm:text-base">
+                Chat
+                <ChatBadge unread={chat.unread} total={chat.total} />
+                {chat.total === 0 ? <span className="h-5 sm:hidden" aria-hidden="true" /> : null}
+              </span>
+            ),
+            content: <Chat g={g} viewerId={b.travelerId} active={tab === "chat"} unread={chat.unread} firstUnreadId={chat.firstUnreadId} />,
+          },
           {
             id: "itinerary",
             label: (
-              <span className="inline-flex flex-col items-center gap-0.5 text-sm sm:text-base">
+              <span className="inline-flex flex-col items-center gap-0.5 text-[0.8125rem] sm:text-base">
                 Itinerary
                 <span className="h-5 sm:hidden" aria-hidden="true" />
               </span>
@@ -87,7 +107,7 @@ export function GroupView({ id }: { id: string }) {
 
 function TabLabel({ text, n }: { text: string; n: number }) {
   return (
-    <span className="inline-flex flex-col items-center gap-0.5 text-sm sm:flex-row sm:gap-1.5 sm:text-base">
+    <span className="inline-flex flex-col items-center gap-0.5 text-[0.8125rem] sm:flex-row sm:gap-1.5 sm:text-base">
       {text}
       <span className="grid h-5 min-w-5 place-items-center rounded-full bg-paper-2 px-1 font-mono text-xs tabular text-ink-3">{n}</span>
     </span>
@@ -124,10 +144,11 @@ function Announcements({ g }: { g: Group }) {
   );
 }
 
-function Chat({ g, viewerId }: { g: Group; viewerId: string }) {
+function Chat({ g, viewerId, active, unread, firstUnreadId }: { g: Group; viewerId: string; active: boolean; unread: number; firstUnreadId: string | null }) {
   const byId = new Map(g.messages.map((m) => [m.id, m]));
+  const { box, newFrom } = useOpenChat({ active, userId: viewerId, channel: g.channel, unread, firstUnreadId });
   return (
-    <>
+    <div ref={box} className={CHAT_BOX}>
       <p className="mb-4 text-sm text-ink-3">
         Only confirmed joiners and {g.trip.organizer.brand} can read and post here. Other joiners see your first name and last initial, never your
         booking.
@@ -136,6 +157,7 @@ function Chat({ g, viewerId }: { g: Group; viewerId: string }) {
         messages={g.messages}
         viewerId={viewerId}
         label="Group chat"
+        newFromId={newFrom}
         author={(m) => {
           const full = byId.get(m.id);
           if (full?.isOrganizer) return { name: g.trip.organizer.brand, tag: "Organizer" };
@@ -148,7 +170,7 @@ function Chat({ g, viewerId }: { g: Group; viewerId: string }) {
         hint="Everyone in the group can read it"
         onSend={(text) => repo.sendMessage({ channel: g.channel, authorId: viewerId, text })}
       />
-    </>
+    </div>
   );
 }
 

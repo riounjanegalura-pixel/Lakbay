@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { currentUser, nowOf, useDb } from "@/lib/db/repo";
+import { currentUser, daysUntil, nowOf, useDb } from "@/lib/db/repo";
 import { manilaDate } from "@/lib/db/rules";
-import { formatDate, formatPeso } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { SignInGate } from "@/components/account/session";
 import { ButtonLink } from "@/components/ui/button";
-import { EmptyState, Loading, Skeleton } from "@/components/ui/surface";
+import { Chip } from "@/components/ui/chip";
+import { cx } from "@/components/ui/cx";
+import { EmptyState, Loading, Money, Skeleton } from "@/components/ui/surface";
 
 /** Every travel fund the traveler holds: what is left, with which organizer, and when it ends. */
 export function WalletView() {
@@ -30,7 +32,8 @@ export function WalletView() {
   if (user.role !== "traveler") {
     return <EmptyState as="h1" icon="user" title="Travel funds are for travelers" action={<ButtonLink href="/trips" variant="secondary">Browse trips</ButtonLink>}>{null}</EmptyState>;
   }
-  const today = manilaDate(nowOf(db));
+  const now = nowOf(db);
+  const today = manilaDate(now);
   const funds = (db.travelFunds ?? [])
     .filter((f) => f.travelerId === user.id)
     .map((f) => {
@@ -39,7 +42,11 @@ export function WalletView() {
       return { f, org, state };
     })
     .sort((a, b) => (a.state === "active" ? 0 : 1) - (b.state === "active" ? 0 : 1) || a.f.expiresOn.localeCompare(b.f.expiresOn));
-  const left = funds.filter((x) => x.state === "active").reduce((n, x) => n + x.f.amount, 0);
+  // A fund works with one organizer only, so what is left is totalled per organizer, never across them.
+  const usable = new Map<string, { org: string; amount: number }>();
+  for (const { f, org, state } of funds) {
+    if (state === "active") usable.set(f.organizerId, { org, amount: (usable.get(f.organizerId)?.amount ?? 0) + f.amount });
+  }
 
   return (
     <>
@@ -53,31 +60,58 @@ export function WalletView() {
         </EmptyState>
       ) : (
         <>
-          <p className="mb-4 text-lg">
-            Usable now: <span className="font-semibold">{formatPeso(left)}</span>
-          </p>
+          <div className="mb-4 space-y-1 text-xl font-semibold">
+            {usable.size === 0 ? (
+              <p>No fund to use right now.</p>
+            ) : (
+              [...usable.entries()].map(([id, u]) => (
+                <p key={id}>
+                  <Money amount={u.amount} className="text-2xl font-bold" /> to use with {u.org}
+                </p>
+              ))
+            )}
+          </div>
           <ul className="grid gap-3 sm:grid-cols-2">
-            {funds.map(({ f, org, state }) => (
-              <li key={f.id} className="rounded-lg border border-line p-4" data-testid="fund-card">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-2xl font-bold tabular">{formatPeso(f.amount)}</span>
-                  <span className="text-sm text-ink-2">{state === "active" ? "Active" : state === "used" ? "Used up" : "Expired"}</span>
-                </div>
-                <p className="mt-1 text-ink-2">
-                  Started with {formatPeso(f.total)} · only with <span className="font-medium text-ink">{org}</span>
-                </p>
-                <p className="mt-1">
-                  {state === "expired"
-                    ? `Expired on ${formatDate(f.expiresOn)}. An expired fund can't be used or refunded.`
-                    : state === "used"
-                      ? "Nothing is left."
-                      : `Use it by ${formatDate(f.expiresOn)}. After that it is lost.`}
-                </p>
-                <Link href={`/bookings/${f.sourceBookingId}`} className="mt-2 inline-block text-sm underline">
-                  See the booking it came from
-                </Link>
-              </li>
-            ))}
+            {funds.map(({ f, org, state }) => {
+              const days = daysUntil(f.expiresOn, now);
+              const active = state === "active";
+              return (
+                <li key={f.id} className={cx("flex flex-col rounded-lg border border-line p-4", active ? "bg-card shadow-paper" : "bg-paper-2")} data-testid="fund-card">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Money amount={f.amount} className={cx("text-2xl font-bold", !active && "text-ink-3")} />
+                    <span className="flex flex-wrap gap-1.5">
+                      {active && days <= 30 ? (
+                        <Chip tone="warn" icon="alert">
+                          {days <= 0 ? "Ends today" : days === 1 ? "Ends tomorrow" : `Ends in ${days} days`}
+                        </Chip>
+                      ) : null}
+                      <Chip tone={active ? "ok" : "neutral"}>{active ? "Active" : state === "used" ? "Used up" : "Expired"}</Chip>
+                    </span>
+                  </div>
+                  <p className="mt-1 text-ink-2">
+                    Started with <Money amount={f.total} /> · only with <span className="font-medium text-ink">{org}</span>
+                  </p>
+                  <p className={cx("mt-1", !active && "text-ink-2")}>
+                    {state === "expired"
+                      ? `Expired on ${formatDate(f.expiresOn)}. An expired fund can't be used or refunded.`
+                      : state === "used"
+                        ? "Nothing is left."
+                        : `Use it by ${formatDate(f.expiresOn)}. After that it is lost.`}
+                  </p>
+                  {active ? (
+                    <div className="mt-3">
+                      <ButtonLink href={`/organizers/${f.organizerId}`} variant="secondary" className="max-sm:w-full">
+                        See trips by {org}
+                      </ButtonLink>
+                      <p className="mt-1.5 text-sm text-ink-3">Choose this fund when you request a seat.</p>
+                    </div>
+                  ) : null}
+                  <Link href={`/bookings/${f.sourceBookingId}`} className="mt-2 inline-flex min-h-11 items-center self-start text-sm underline pointer-fine:min-h-0">
+                    See the booking it came from
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}

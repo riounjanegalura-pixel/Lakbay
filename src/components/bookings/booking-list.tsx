@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { bookingTab, currentUser, nowOf, travelerBookings, useDb, type BookingTab, type BookingView } from "@/lib/db/repo";
+import { bookingTab, chatStatus, currentUser, daysUntil, nowOf, travelerBookings, useDb, type BookingTab, type BookingView } from "@/lib/db/repo";
 import { formatDateRange } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip, StatusChip } from "@/components/ui/chip";
@@ -15,6 +15,8 @@ import { splitDestination } from "@/components/trips/trip-meta";
 import { SignInGate } from "@/components/account/session";
 import { JourneyMeter, journeyOf } from "./booking-progress";
 import { isYourTurn, yourTurnFirst } from "./booking-order";
+import { ChatBadge } from "./chat-badge";
+import { leavesLabel } from "./leaves";
 
 const TABS: { id: BookingTab; title: string }[] = [
   { id: "pending", title: "Pending" },
@@ -117,7 +119,7 @@ export function BookingList() {
                           See {by("pending").length} pending
                         </Button>
                       ) : (
-                        <ButtonLink href="/trips" variant={t.id === "pending" || t.id === "upcoming" ? "primary" : "secondary"}>
+                        <ButtonLink href="/trips" variant={all.length === 0 && (t.id === "pending" || t.id === "upcoming") ? "primary" : "secondary"}>
                           Find a trip
                         </ButtonLink>
                       )
@@ -129,7 +131,7 @@ export function BookingList() {
                   <ul className="grid gap-3 xl:grid-cols-2">{/* two per row from 1280px, like the organizer queues */}
                     {rows.map((v, i) => (
                       <li key={v.booking.id}>
-                        <BookingRow v={v} now={nowOf(db)} next={i === 0 && isYourTurn(v)} />
+                        <BookingRow v={v} now={nowOf(db)} next={i === 0 && isYourTurn(v)} chat={chatStatus(db, user!.id, `group:${v.booking.packageId}`)} />
                       </li>
                     ))}
                   </ul>
@@ -147,7 +149,7 @@ export function BookingList() {
  * lift (the organizer queues' pattern), the deadline with its date and time, and the list's one
  * orange button straight to the step.
  */
-function BookingRow({ v, now, next = false }: { v: BookingView; now: Date; next?: boolean }) {
+function BookingRow({ v, now, next = false, chat }: { v: BookingView; now: Date; next?: boolean; chat?: { unread: number; total: number } }) {
   const { booking: b, trip } = v;
   const { place } = splitDestination(trip.c.destination);
   const j = journeyOf(v, now);
@@ -155,7 +157,8 @@ function BookingRow({ v, now, next = false }: { v: BookingView; now: Date; next?
   const yours = j.waitingOn === "you";
   // The reschedule reason below only matters while the booking is still alive.
   const terminal = ["declined", "expired", "cancelled"].includes(b.status);
-  const line = yours && isYourTurn(v) ? `Your turn: ${a.label}` : j.now;
+  // A confirmed, fully paid trip says how long until it leaves, not "nothing to do".
+  const line = yours && isYourTurn(v) ? `Your turn: ${a.label}` : a.kind === "ready" ? leavesLabel(daysUntil(trip.c.startDate, now)) : j.now;
   const titleId = `booking-${b.id}`;
 
   return (
@@ -169,11 +172,11 @@ function BookingRow({ v, now, next = false }: { v: BookingView; now: Date; next?
       {next ? <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-sun-ink">Next up</p> : null}
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h3 id={titleId} className="font-semibold leading-snug">
+          <h2 id={titleId} className="font-semibold leading-snug">
             <Link href={`/bookings/${b.id}`} className="card-link no-underline">
               {trip.c.name}
             </Link>
-          </h3>
+          </h2>
           <p className="mt-0.5 text-sm text-ink-3">
             {place} · <span className="tabular">{formatDateRange(trip.c.startDate, trip.c.endDate)}</span> · {b.seats}{" "}
             {b.seats === 1 ? "joiner" : "joiners"}
@@ -188,6 +191,13 @@ function BookingRow({ v, now, next = false }: { v: BookingView; now: Date; next?
           <Chip tone="danger" icon="alert">
             Overdue
           </Chip>
+        ) : null}
+        {chat && chat.total > 0 && (b.status === "confirmed" || b.status === "completed") ? (
+          <span className="inline-flex min-h-6 items-center gap-1.5 text-sm text-ink-2">
+            <Icon name="chat" size={15} />
+            Group chat
+            <ChatBadge unread={chat.unread} total={chat.total} />
+          </span>
         ) : null}
       </div>
       {b.dateChange?.reason && !terminal && b.status !== "completed" ? (

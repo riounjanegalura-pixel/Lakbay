@@ -15,7 +15,8 @@ const GROUPS: { id: ChecklistItem["group"]; title: string }[] = [
 ];
 
 /** Trip preparation on an accepted booking: tick things off and add your own reminders. */
-export function TripChecklist({ v, userId }: { v: BookingView; userId: string }) {
+/** `showMeet` is off when the Meet-up card above already says where and when to meet. */
+export function TripChecklist({ v, userId, showMeet = true }: { v: BookingView; userId: string; showMeet?: boolean }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const b = v.booking;
@@ -45,11 +46,17 @@ export function TripChecklist({ v, userId }: { v: BookingView; userId: string })
           {done} of {items.length} done
         </p>
       </div>
-      <p className="mt-1 text-ink-2">
-        Meet at {c.meetingPoint}
-        {c.callTime ? `. Call time ${formatTime(c.callTime)}` : ""}.
-        {c.extraCostPerSeat ? ` The organizer suggests about ${formatPeso(c.extraCostPerSeat)} extra per joiner.` : ""}
-      </p>
+      {showMeet || c.extraCostPerSeat ? (
+        <p className="mt-1 text-ink-2">
+          {showMeet ? (
+            <>
+              Meet at {c.meetingPoint}
+              {c.callTime ? `. Call time ${formatTime(c.callTime)}` : ""}.
+            </>
+          ) : null}
+          {c.extraCostPerSeat ? `${showMeet ? " " : ""}The organizer suggests about ${formatPeso(c.extraCostPerSeat)} extra per joiner.` : ""}
+        </p>
+      ) : null}
 
       {c.inclusions.length ? (
         <div className="mt-4">

@@ -119,12 +119,12 @@ export function AppSidebar({
 }
 
 /** A count riding on the icon, shown only when the sidebar is collapsed. */
-function IconCount({ n }: { n: number }) {
+function IconCount({ n, alert }: { n: number; alert?: boolean }) {
   if (n <= 0) return null;
   return (
     <span
       aria-hidden="true"
-      className="absolute -right-2 -top-1.5 hidden h-4 min-w-4 place-items-center rounded-full bg-harbor-ink px-1 font-mono text-[0.625rem] font-semibold leading-none text-white group-data-[collapsible=icon]:grid"
+      className={`absolute -right-2 -top-1.5 hidden h-4 min-w-4 place-items-center rounded-full px-1 font-mono text-[0.625rem] font-semibold leading-none text-white group-data-[collapsible=icon]:grid ${alert ? "bg-danger" : "bg-harbor-ink"}`}
     >
       {n > 9 ? "9+" : n}
     </span>
@@ -132,12 +132,12 @@ function IconCount({ n }: { n: number }) {
 }
 
 /** A count at the row's end when the sidebar is open (shadcn hides it when collapsed). */
-function RowCount({ n }: { n: number }) {
+function RowCount({ n, alert }: { n: number; alert?: boolean }) {
   if (n <= 0) return null;
   return (
     <SidebarMenuBadge
       aria-hidden="true"
-      className="rounded-full bg-harbor-ink font-mono text-[0.6875rem] text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white"
+      className={`rounded-full font-mono text-[0.6875rem] text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white ${alert ? "bg-danger" : "bg-harbor-ink"}`}
     >
       {n > 9 ? "9+" : n}
     </SidebarMenuBadge>
@@ -223,7 +223,8 @@ function NavRows({ items, unread, pathname }: { items: NavItem[]; unread: Badges
       {items.map((item) => {
         const on = pathname !== null && isActive(item, pathname);
         const n = unread[item.href] ?? 0;
-        const what = item.href.endsWith("/notifications") ? "unread" : "waiting";
+        const messages = item.href === "/messages";
+        const what = item.href.endsWith("/notifications") || messages ? "unread" : "waiting";
         return (
           <SidebarMenuItem key={item.href}>
             <SidebarMenuButton
@@ -235,7 +236,7 @@ function NavRows({ items, unread, pathname }: { items: NavItem[]; unread: Badges
               <Link href={item.href} aria-current={on ? "page" : undefined} className="no-underline">
                 <span className="relative flex-none">
                   <Icon name={item.icon} size={18} />
-                  <IconCount n={n} />
+                  <IconCount n={n} alert={messages} />
                 </span>
                 <span>
                   {item.label}
@@ -247,7 +248,7 @@ function NavRows({ items, unread, pathname }: { items: NavItem[]; unread: Badges
                 </span>
               </Link>
             </SidebarMenuButton>
-            <RowCount n={n} />
+            <RowCount n={n} alert={messages} />
           </SidebarMenuItem>
         );
       })}

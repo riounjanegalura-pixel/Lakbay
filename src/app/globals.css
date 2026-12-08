@@ -1660,10 +1660,11 @@ html:has(.submit-bar) {
 
 /*
  * Page widths. The shell column (`.page-col`, content and footer) is 72rem
- * and grows on wide screens so lists and grids use the room: 84rem from a
- * 1536px viewport, 92rem from 1920px, 100rem from 2560px (browser zoom-out
- * lands here too). Pages that are mostly reading or a form opt out with
- * `.page-read` (72rem, centered), so lines and fields never run edge to edge.
+ * and, from a 1536px viewport, takes 80% of the room beside the sidebar (never
+ * under 84rem, or 92rem from 1920px), so lists and grids keep using the space when the browser zooms
+ * out instead of sitting as a small island. Pages that are mostly reading or a
+ * form opt out with `.page-read` (72rem, centered), so lines and fields never
+ * run edge to edge.
  */
 @layer components {
   .page-col {
@@ -1673,17 +1674,12 @@ html:has(.submit-bar) {
   }
   @media (min-width: 96rem) {
     .page-col {
-      max-inline-size: 84rem;
+      max-inline-size: max(84rem, 80%);
     }
   }
   @media (min-width: 120rem) {
     .page-col {
-      max-inline-size: 92rem;
-    }
-  }
-  @media (min-width: 160rem) {
-    .page-col {
-      max-inline-size: 100rem;
+      max-inline-size: max(92rem, 80%);
     }
   }
   .page-read {

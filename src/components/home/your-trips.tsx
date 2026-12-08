@@ -217,7 +217,7 @@ function NextUp({ v, now }: { v: BookingView; now: Date }) {
               {a.label}
             </ButtonLink>
           ) : null}
-          <Link href={`/bookings/${b.id}`} className="hidden min-h-11 items-center font-semibold text-harbor underline-offset-4 hover:underline sm:inline-flex">
+          <Link href={`/bookings/${b.id}`} className="inline-flex min-h-11 items-center font-semibold text-harbor underline-offset-4 hover:underline">
             See the booking
           </Link>
         </div>

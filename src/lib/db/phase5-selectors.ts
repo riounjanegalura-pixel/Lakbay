@@ -83,6 +83,46 @@ export function threadMessages(s: DbState, channel: string): (Message & { author
     .map((m) => ({ ...m, author: userOf(s, m.authorId) }));
 }
 
+/** Messages in a chat from other people that this person has not read yet, and how many there are in all. */
+export function chatStatus(s: DbState, userId: string, channel: string): { unread: number; total: number; firstUnreadId: string | null } {
+  const readAt = s.users.find((u) => u.id === userId)?.chatReadAt?.[channel] ?? "";
+  const all = s.messages.filter((m) => m.channel === channel);
+  const unread = all.filter((m) => m.authorId !== userId && m.createdAt > readAt);
+  const first = unread.reduce<(typeof unread)[number] | null>((f, m) => (!f || m.createdAt < f.createdAt ? m : f), null);
+  return { unread: unread.length, total: all.length, firstUnreadId: first?.id ?? null };
+}
+
+/** One row of a traveler's Messages page: a conversation with an organizer, or a trip's group chat. */
+export interface InboxRow {
+  kind: "dm" | "group";
+  channel: string;
+  packageId: string;
+  /** Group chats only: the booking whose group page holds the chat. */
+  bookingId: string | null;
+  trip: TripView;
+  last: Message & { author: User };
+  unread: number;
+}
+
+/** Everything a traveler can read in Messages, newest first. A group chat shows once it has a message. */
+export function travelerInbox(s: DbState, userId: string): InboxRow[] {
+  const rows: InboxRow[] = [];
+  const add = (kind: InboxRow["kind"], channel: string, packageId: string, bookingId: string | null, trip: TripView) => {
+    const msgs = threadMessages(s, channel);
+    const last = msgs[msgs.length - 1];
+    if (last) rows.push({ kind, channel, packageId, bookingId, trip, last, unread: chatStatus(s, userId, channel).unread });
+  };
+  for (const t of travelerThreads(s, userId)) add("dm", t.channel, t.packageId, null, t.trip);
+  const seen = new Set<string>();
+  for (const b of s.bookings) {
+    if (b.travelerId !== userId || (b.status !== "confirmed" && b.status !== "completed") || seen.has(b.packageId)) continue;
+    seen.add(b.packageId);
+    const trip = tripView(s, b.packageId);
+    if (trip) add("group", `group:${b.packageId}`, b.packageId, b.id, trip);
+  }
+  return rows.sort((a, b) => b.last.createdAt.localeCompare(a.last.createdAt));
+}
+
 // ── group page (/bookings/[id]/group) ──────────────────────────────────────
 
 export interface GroupView {
@@ -177,8 +217,9 @@ export function organizerPublic(s: DbState, organizerId: string): OrganizerPubli
     rating,
     reviewCount: count,
     reviews: organizerReviews(s, organizerId),
+    // A suspended organizer's trips are hidden everywhere, this page included.
     upcoming: mine
-      .filter((p) => p.status === "published" && p.content.startDate > today)
+      .filter((p) => !organizer.suspended && p.status === "published" && p.content.startDate > today)
       .map((p) => tripView(s, p.id))
       .filter((v): v is TripView => v !== null)
       .sort((a, b) => a.c.startDate.localeCompare(b.c.startDate)),

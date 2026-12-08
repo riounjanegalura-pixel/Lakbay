@@ -145,7 +145,7 @@ function CancelForm({ v }: { v: BookingView }) {
 
   return (
     <>
-      <BookingPageHead v={v} title="Cancel this request" />
+      <BookingPageHead v={v} title="Cancel this request" progress={false} />
       <form onSubmit={submit} className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10" aria-label="Cancel request">
         <div className="space-y-5">
           <section aria-labelledby="what-h" className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
@@ -154,8 +154,7 @@ function CancelForm({ v }: { v: BookingView }) {
             </h2>
             <ul className="mt-2 space-y-2 text-ink-2">
               <Bullet>
-                The whole booking is cancelled: {b.seats === 1 ? "your seat" : `all ${b.seats} seats (${b.travelerNames.join(", ")})`}. You can&apos;t cancel
-                single seats.
+                {b.seats === 1 ? "Your seat is cancelled." : `All ${b.seats} seats (${b.travelerNames.join(", ")}) are cancelled. You can't cancel single seats.`}
               </Bullet>
               <Bullet>Nothing has been paid, so there is nothing to refund.</Bullet>
               <Bullet>
@@ -175,7 +174,7 @@ function CancelForm({ v }: { v: BookingView }) {
               </Notice>
             </div>
           ) : null}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <ButtonLink href={`/bookings/${b.id}`} variant="secondary">
               Keep my booking
             </ButtonLink>
@@ -218,43 +217,35 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
 
   return (
     <>
-      <BookingPageHead v={v} title="Cancel and ask for a refund" />
+      <BookingPageHead v={v} title="Ask for a refund" progress={false} />
       <form noValidate onSubmit={submit} className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10" aria-label="Refund request">
         <div className="space-y-5">
-          <Notice tone="ok" icon="refund" title="You are eligible for a refund">
-            You have paid <Money amount={v.paid} />{deadline ? <>, and refunds on this package are open until {formatDate(deadline)}</> : null}. {v.trip.organizer.brand} approves it first, then Lakbay, and the money is sent with a reference number.
-          </Notice>
           <section aria-labelledby="pol-h" className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
-            <h2 id="pol-h" className="text-lg font-bold">
-              Refund policy for this trip
+            <h2 id="pol-h" className="text-xl font-bold">
+              You get back <Money amount={back} /> of the <Money amount={v.paid} /> you paid
             </h2>
-            <p className="mt-1.5 max-w-[65ch] text-ink-2">{policy}</p>
-            <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 border-t border-line pt-3 text-sm">
-              <div>
-                <dt className="inline text-ink-3">Paid and verified: </dt>
-                <dd className="inline font-semibold">
-                  <Money amount={v.paid} />
-                </dd>
-              </div>
-              <div>
-                <dt className="inline text-ink-3">Processing fee ({percent}%): </dt>
-                <dd className="inline font-semibold">
-                  <Money amount={v.paid - back} />
-                </dd>
-              </div>
-              <div>
-                <dt className="inline text-ink-3">You get back: </dt>
-                <dd className="inline font-semibold">
-                  <Money amount={back} />
-                </dd>
-              </div>
-              <div>
-                <dt className="inline text-ink-3">Covers: </dt>
-                <dd className="inline font-semibold">
-                  the whole booking, {b.seats} {b.seats === 1 ? "joiner" : "joiners"}
-                </dd>
-              </div>
+            <dl className="mt-3 grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
+              <dt className="text-ink-3">Paid and verified</dt>
+              <dd className="text-right font-semibold">
+                <Money amount={v.paid} />
+              </dd>
+              <dt className="text-ink-3">Processing fee ({percent}%)</dt>
+              <dd className="text-right font-semibold">
+                <Money amount={v.paid - back} />
+              </dd>
+              <dt className="border-t border-line pt-1 font-semibold text-ink">You get back</dt>
+              <dd className="border-t border-line pt-1 text-right font-semibold">
+                <Money amount={back} />
+              </dd>
             </dl>
+            <p className="mt-3 text-sm text-ink-2">
+              Covers the whole booking, {b.seats} {b.seats === 1 ? "joiner" : "joiners"}.{deadline ? ` Refunds on this package are open until ${formatDate(deadline)}.` : ""}{" "}
+              {v.trip.organizer.brand} approves it first, then Lakbay, and the money is sent with a reference number.
+            </p>
+            <div className="mt-3 border-t border-line pt-3">
+              <p className="text-sm font-semibold text-ink-3">Refund policy for this trip</p>
+              <p className="mt-0.5 max-w-[65ch] text-ink-2">{policy}</p>
+            </div>
           </section>
           <Field label="Why are you cancelling?" hint="Required. The organizer reads this before deciding." error={showError ? "Tell the organizer why you are cancelling." : undefined}>
             {(ids) => (
@@ -278,7 +269,8 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
               </Notice>
             </div>
           ) : null}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+          <p className="text-sm text-ink-2">Your seat stays booked until the organizer decides.</p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <ButtonLink href={`/bookings/${b.id}`} variant="secondary">
               Keep my booking
             </ButtonLink>
@@ -287,8 +279,7 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
               {busy ? "Sending request" : "Send refund request"}
             </Button>
           </div>
-          <p className="text-sm text-ink-3">Your seat stays booked until the organizer decides.</p>
-        </div>
+                  </div>
         <LedgerCard v={v} />
       </form>
     </>
@@ -319,7 +310,7 @@ function NoRefundView({ v, title, why, policy, refusal }: { v: BookingView; titl
 
   return (
     <>
-      <BookingPageHead v={v} title={title} />
+      <BookingPageHead v={v} title={title} progress={false} />
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10">
         <div className="space-y-5">
           <section aria-labelledby="nr-h" className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
@@ -356,7 +347,7 @@ function NoRefundView({ v, title, why, policy, refusal }: { v: BookingView; titl
             </Notice>
           ) : null}
 
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <ButtonLink href={back} variant="secondary">
               Keep my booking
             </ButtonLink>
@@ -414,7 +405,7 @@ function NoRefundView({ v, title, why, policy, refusal }: { v: BookingView; titl
               </Notice>
             </div>
           ) : null}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               Keep my booking
             </Button>

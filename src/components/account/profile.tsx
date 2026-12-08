@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { RuleError, currentUser, repo, useDb, type User } from "@/lib/db/repo";
+import { PHONE_ERROR, RuleError, currentUser, gcashNumber, nowOf, repo, savedTripIds, useDb, type DbState, type User } from "@/lib/db/repo";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Field, Input } from "@/components/ui/field";
@@ -28,12 +28,12 @@ export function Profile() {
         Your name, phone and sign-in email live here once you have an account.
       </SignInGate>
     );
-  return <ProfileBody key={user.id} user={user} />;
+  return <ProfileBody key={user.id} db={db} user={user} />;
 }
 
 type LinkRow = { href: string; label: string; hint: string; icon: IconName };
 
-function linksFor(user: User): LinkRow[] {
+function linksFor(db: DbState, user: User): LinkRow[] {
   if (user.role === "organizer")
     return [
       { href: "/organizer", label: "Organizer overview", hint: "Requests, receipts and departures", icon: "grid" },
@@ -48,15 +48,18 @@ function linksFor(user: User): LinkRow[] {
       { href: "/notifications", label: "Notifications", hint: "Everything that changed, newest first", icon: "bell" },
       { href: "/help", label: "Help", hint: "How booking, payments and refunds work", icon: "info" },
     ];
+  // Travelers: only what the tab bar does not already show.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(nowOf(db));
+  const funds = (db.travelFunds ?? []).filter((f) => f.travelerId === user.id && f.amount > 0 && today <= f.expiresOn).length;
+  const saved = savedTripIds(db, user.id).length;
   return [
-    { href: "/bookings", label: "My bookings", hint: "Requests, payments and trips", icon: "ticket" },
-    { href: "/messages", label: "Messages", hint: "Conversations with organizers", icon: "chat" },
-    { href: "/notifications", label: "Notifications", hint: "Everything that changed, newest first", icon: "bell" },
+    { href: "/wallet", label: "Travel fund", hint: funds > 0 ? `${funds} ${funds === 1 ? "fund" : "funds"} ready to use` : "Money kept for a future trip", icon: "refund" },
+    { href: "/saved", label: "Saved trips", hint: saved > 0 ? `${saved} saved` : "Trips you keep for later", icon: "heart" },
     { href: "/help", label: "Help", hint: "How booking, payments and refunds work", icon: "info" },
   ];
 }
 
-function ProfileBody({ user }: { user: User }) {
+function ProfileBody({ db, user }: { db: DbState; user: User }) {
   const router = useRouter();
   const [name, setName] = useState(user.name);
   const [phone, setPhone] = useState(user.phone);
@@ -67,11 +70,14 @@ function ProfileBody({ user }: { user: User }) {
   const nameRef = useRef<HTMLInputElement>(null);
   const nameErr = (touched || tried) && name.trim().length < 2 ? "Enter your full name." : undefined;
   const dirty = name.trim() !== user.name || phone.trim() !== user.phone;
+  const phoneBad = phone.trim() !== "" && phone.trim() !== user.phone && !gcashNumber(phone);
+  const phoneRef = useRef<HTMLInputElement>(null);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
     if (name.trim().length < 2) return nameRef.current?.focus();
+    if (phoneBad) return phoneRef.current?.focus();
     try {
       repo.updateProfile({ userId: user.id, name, phone });
       setError(null);
@@ -117,10 +123,16 @@ function ProfileBody({ user }: { user: User }) {
                 />
               )}
             </Field>
-            <Field label="Mobile number" id="pf-phone" hint="Organizers use it to reach you about a trip.">
+            <Field
+              label="Mobile number"
+              id="pf-phone"
+              hint={user.role === "traveler" ? "Organizers use it to reach you, and it fills in your GCash number for refunds." : "Used to reach you about a trip."}
+              error={tried && phoneBad ? PHONE_ERROR : undefined}
+            >
               {(ids) => (
                 <Input
                   {...ids}
+                  ref={phoneRef}
                   name="phone"
                   type="tel"
                   inputMode="tel"
@@ -137,7 +149,7 @@ function ProfileBody({ user }: { user: User }) {
               <dd className="rounded-md border border-line bg-paper px-3.5 py-3 font-mono text-[0.9375rem] tabular [overflow-wrap:anywhere]">
                 {user.email}
               </dd>
-              <dd className="mt-1.5 text-sm text-ink-3">It can&apos;t be changed here. In this demo no password is checked.</dd>
+              <dd className="mt-1.5 text-sm text-ink-3">It can&apos;t be changed here. You sign in with this email and a code, no password.</dd>
             </dl>
             {error ? (
               <div role="alert">
@@ -161,7 +173,7 @@ function ProfileBody({ user }: { user: User }) {
               Go to
             </h2>
             <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-card">
-              {linksFor(user).map((l) => (
+              {linksFor(db, user).map((l) => (
                 <li key={l.href}>
                   <Link href={l.href} className="flex min-h-14 items-center gap-3 px-4 py-3 no-underline hover:bg-paper">
                     <Icon name={l.icon} size={20} className="text-harbor" />

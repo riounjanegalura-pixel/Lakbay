@@ -44,6 +44,8 @@ export interface User {
   role: Role;
   /** Trips a traveler saved to decide on later, newest first. */
   savedTripIds?: string[];
+  /** Per chat channel, the time of the newest message this person has read. */
+  chatReadAt?: Record<string, string>;
 }
 
 export interface Organizer {
@@ -354,6 +356,8 @@ export interface AppNotification {
   href: string;
   createdAt: string;
   read: boolean;
+  /** Chat messages this one stands for. Absent means one. */
+  count?: number;
 }
 
 export interface Report {
