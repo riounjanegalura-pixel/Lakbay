@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Figtree, IBM_Plex_Mono } from "next/font/google";
 import { QrWatcher } from "@/components/bookings/qr-watcher";
+import { SaveProblemNotice } from "@/components/shell/save-problem";
 import { DemoControls } from "@/components/demo";
 import { SHELL_BOOT_SCRIPT } from "@/components/shell/shell-boot";
 import "./globals.css";
@@ -59,6 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </a>
         <DemoControls />
         <QrWatcher />
+        <SaveProblemNotice />
         {children}
       </body>
     </html>

@@ -166,3 +166,57 @@ describe("supabaseConfig", () => {
     expect(heard).toEqual([["n_new"]]);
   });
 });
+
+describe("sync tells the truth", () => {
+  const config = { url: "https://example.supabase.co", key: "sb_publishable_x" };
+  function watched(server: ReturnType<typeof fakeServer>) {
+    let state: DbState = createSeed();
+    const seen: string[] = [];
+    const sync = createSync(config, { get: () => state, set: (s) => void (state = s) }, server.fetch, undefined, (st) => seen.push(st));
+    return { sync, seen, get: () => state, act: (op: (s: DbState) => DbState) => ((state = op(state)), sync.queue(op)) };
+  }
+
+  it("says when a change was refused by newer data", async () => {
+    const server = fakeServer();
+    const a = watched(server);
+    await a.sync.run();
+    const other = device(server);
+    await other.sync.run();
+    other.act(say("first"));
+    await other.sync.run();
+    let first = true;
+    a.act((s) => {
+      if (!first) throw new Error("gone");
+      first = false;
+      return say("mine")(s);
+    });
+    await a.sync.run();
+    expect(a.seen).toContain("dropped");
+  });
+
+  it("says when changes are waiting because the server cannot be reached", async () => {
+    const server = fakeServer();
+    const a = watched(server);
+    await a.sync.run();
+    server.down = true;
+    a.act(say("later"));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await a.sync.run();
+    expect(a.seen.at(-1)).toBe("offline");
+    server.down = false;
+    await a.sync.run();
+    expect(a.seen.at(-1)).toBe("ok");
+  });
+
+  it("saves what the clock changed without waiting for someone to act", async () => {
+    const server = fakeServer();
+    const seed = createSeed();
+    const booking = seed.bookings.find((b) => b.status === "pending")!;
+    booking.holdExpiresAt = "2000-01-01T00:00:00Z";
+    delete booking.dateChange;
+    server.row = { data: seed, version: 1 };
+    const a = device(server);
+    await a.sync.run();
+    expect(server.row.data.bookings.find((b) => b.id === booking.id)!.status).toBe("expired");
+  });
+});

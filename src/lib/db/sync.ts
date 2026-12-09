@@ -11,6 +11,8 @@ export type SupabaseConfig = { url: string; key: string };
 /** A change made on this device, replayable on newer data. Throws when the newer data refuses it. */
 export type Op = (s: DbState) => DbState;
 export type Host = { get: () => DbState; set: (s: DbState) => void };
+/** What the person should know: a change was refused, changes are still waiting, or all is saved. */
+export type SyncStatus = "dropped" | "offline" | "ok";
 
 type Row = { version: number; data?: unknown };
 
@@ -30,7 +32,7 @@ export function shared(s: DbState): DbState {
   return { ...s, sessionUserId: null };
 }
 
-export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof fetch = (...a) => fetch(...a), onNotices: (ids: string[]) => void = () => {}) {
+export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof fetch = (...a) => fetch(...a), onNotices: (ids: string[]) => void = () => {}, onStatus: (status: SyncStatus) => void = () => {}) {
   let known = new Set<string>(); // notices the shared data already holds
   let version: number | null = null; // shared version this device is based on
   const pending: Op[] = [];
@@ -51,16 +53,22 @@ export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof f
   /** Take the newer shared data and redo this device's unsent changes on it. */
   function adopt(data: DbState) {
     const me = host.get().sessionUserId;
-    let next = reconcile({ ...data, sessionUserId: data.users.some((u) => u.id === me) ? me : null });
+    const base = { ...data, sessionUserId: data.users.some((u) => u.id === me) ? me : null };
+    let next = reconcile(base);
+    // Time moved something on (an expiry, a reminder): save it too, so it does not wait for someone to act.
+    if (next !== base && !pending.includes(reconcile)) pending.push(reconcile);
+    let dropped = false;
     for (let i = 0; i < pending.length; ) {
       try {
         next = pending[i](next);
         i += 1;
       } catch {
         pending.splice(i, 1); // no longer allowed, for example the last seat is gone
+        dropped = true;
       }
     }
     host.set(next);
+    if (dropped) onStatus("dropped");
   }
 
   async function step() {
@@ -115,10 +123,12 @@ export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof f
     running = step()
       .then(() => {
         warned = false;
+        onStatus("ok");
       })
       .catch((e: unknown) => {
         if (!warned) console.warn("Lakbay could not reach the shared database; changes stay on this device for now.", e);
         warned = true;
+        if (pending.length) onStatus("offline");
       })
       .finally(() => {
         running = null;

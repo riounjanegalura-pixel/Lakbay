@@ -1,10 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { reconcile } from "./actions";
+import { reconcile, withIds, type IdTape } from "./actions";
 import { migrate, parseSaved } from "./migrate";
 import { createSeed } from "./seed";
-import { createSync, shared, supabaseConfig, type Op } from "./sync";
+import { createSync, shared, supabaseConfig, type Op, type SyncStatus } from "./sync";
 import { RuleError, type DbState } from "./types";
 
 const KEY = "tripmate.db.v1";
@@ -17,6 +17,35 @@ let lastRaw: string | null = null; // the last saved text this tab wrote or read
 const listeners = new Set<() => void>();
 
 const POLL_MS = 3000;
+
+export type SaveProblem = "dropped" | "offline" | "full";
+let problem: SaveProblem | null = null;
+const problemListeners = new Set<() => void>();
+
+function report(next: SaveProblem | null) {
+  if (problem === next) return;
+  problem = next;
+  problemListeners.forEach((l) => l());
+}
+
+/** A refused change stays on screen until dismissed; "offline" clears itself once saved. */
+function onSync(status: SyncStatus) {
+  if (status !== "ok") report(status);
+  else if (problem === "offline") report(null);
+}
+
+export const dismissSaveProblem = () => report(null);
+
+export function useSaveProblem(): SaveProblem | null {
+  return useSyncExternalStore(
+    (l) => {
+      problemListeners.add(l);
+      return () => problemListeners.delete(l);
+    },
+    () => problem,
+    () => null,
+  );
+}
 // Written out in full so Next.js can inline them into the browser bundle.
 const config = supabaseConfig(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -38,6 +67,7 @@ const remote = config
       undefined,
       // The server picks out which of these are worth an email.
       (ids) => void fetch("/api/mail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: ids.slice(0, 20) }) }).catch(() => {}),
+      onSync,
     )
   : null;
 let poll: ReturnType<typeof setInterval> | null = null;
@@ -55,7 +85,8 @@ function persist(next: DbState) {
     localStorage.setItem(KEY, raw);
     lastRaw = raw;
   } catch {
-    // Storage full or blocked: keep working in memory for this tab.
+    // Storage full or blocked: keep working in memory for this tab, and say so.
+    report("full");
   }
 }
 
@@ -141,11 +172,12 @@ export function commit<T>(fn: (s: DbState) => { state: DbState; result: T }): T 
     throw new RuleError("Saved data could not be used and was reset to the sample data. Try again.");
   }
   const before = ensure();
-  const { state: next, result } = fn(before);
+  const ids: IdTape = {};
+  const { state: next, result } = withIds(ids, () => fn(before));
   state = next;
   persist(next);
   emit();
-  share(before, next, (s) => fn(s).state);
+  share(before, next, (s) => withIds(ids, () => fn(s).state));
   return result;
 }
 
@@ -168,6 +200,7 @@ export function tick() {
     state = next;
     persist(next);
     emit();
+    share(cur, next, reconcile);
   }
 }
 

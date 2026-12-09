@@ -63,4 +63,12 @@ export const EMAILED = new Set([
   "Your account is suspended",
   "Your organizer is suspended",
   "Refund sent",
+  "Refund approved",
+  "Refund rejected",
+  "Receipt rejected",
+  "Balance due soon",
+  "Balance overdue",
+  "Meeting details changed",
+  "Request expired",
+  "Travel fund expires soon",
 ]);

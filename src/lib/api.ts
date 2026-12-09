@@ -11,6 +11,17 @@ export async function ids<K extends string>(request: Request, shape: Record<K, R
   return body as Record<K, string>;
 }
 
+const hits = new Map<string, number[]>();
+
+/** A 429 once one visitor passed `max` calls in the window. Best effort: each server instance counts its own. */
+export function tooMany(request: Request, name: string, max: number, windowMs: number, now = Date.now()): Response | null {
+  const who = `${name}|${request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local"}`;
+  const recent = (hits.get(who) ?? []).filter((t) => now - t < windowMs);
+  if (recent.length >= max) return Response.json({ error: "Too many tries. Wait a few minutes." }, { status: 429 });
+  hits.set(who, [...recent, now]);
+  return null;
+}
+
 export const INTENT_ID = /^pi_[A-Za-z0-9]{6,64}$/;
 export const BOOKING_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
