@@ -59,6 +59,10 @@ export interface Organizer {
   permitDocName: string | null;
   /** Optional DOT accreditation document. */
   dotDocName?: string | null;
+  /** The documents themselves, as small data URLs. Older accounts have only the file names. */
+  idDocData?: string | null;
+  permitDocData?: string | null;
+  dotDocData?: string | null;
   verificationNote?: string;
   gcashNumber: string;
   bankDetails: string;
@@ -153,6 +157,7 @@ export type TimelineKind =
   | "refund_approved"
   | "refund_rejected"
   | "refund_recorded"
+  | "refund_withdrawn"
   | "dates_changed"
   | "dates_accepted"
   | "dates_declined"
@@ -286,6 +291,8 @@ export interface TravelFund {
   /** Last day it can be used (YYYY-MM-DD). */
   expiresOn: string;
   sourceBookingId: string;
+  /** The traveler was told it expires soon. */
+  remindedAt?: string;
 }
 
 export interface Payment {
@@ -301,7 +308,7 @@ export interface Payment {
   amount: number;
   method: PaymentMethod;
   receiptName: string;
-  /** Small data URL for images; null for PDFs (name only). */
+  /** Small data URL of the image or PDF; null on sample data (name only). */
   receiptData: string | null;
   status: ReceiptDecision;
   rejectReason?: string;
@@ -332,6 +339,10 @@ export interface Refund {
   reference?: string;
   /** PayMongo pages where the traveler claims a QR refund. Each works for 3 days. */
   claimLinks?: string[];
+  /** Only extra money goes back: the booking carries on. */
+  keepsBooking?: boolean;
+  /** The part that goes back to a travel fund instead of as cash (`amount` is the cash part). */
+  fundCredit?: number;
 }
 
 export interface Review {
@@ -381,6 +392,8 @@ export interface AppNotification {
   read: boolean;
   /** Chat messages this one stands for. Absent means one. */
   count?: number;
+  /** An organizer's own announcement: its title is theirs, so it is never emailed as a booking event. */
+  announcement?: boolean;
 }
 
 export interface Report {

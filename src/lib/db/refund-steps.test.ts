@@ -116,7 +116,8 @@ describe("two approvals", () => {
 
   it("says who rejected, and why", () => {
     const x = setup();
-    const byOrg = rejectRefund(ask(x), { refundId: refund(x, ask(x)).id, actorId: x.org, reason: "Too late for the van" }, NOW);
+    const asked = ask(x);
+    const byOrg = rejectRefund(asked, { refundId: refund(x, asked).id, actorId: x.org, reason: "Too late for the van" }, NOW);
     expect(refund(x, byOrg)).toMatchObject({ status: "rejected", rejectedBy: "organizer", decisionNote: "Too late for the van" });
     const first = approve(x, ask(x), x.org);
     const byAdmin = rejectRefund(first, { refundId: refund(x, first).id, actorId: x.admin, reason: "Not eligible" }, NOW);

@@ -73,9 +73,10 @@ describe("paying by QR", () => {
     expect(booking(reconcile(dropped, later(24.2)), x.id).status).toBe("expired");
   });
 
-  it("stops holding after a day if nobody can check the code", () => {
+  it("stops holding after a week if nobody can check the code", () => {
     const x = approved();
-    expect(booking(reconcile(start(x.state, x), later(25)), x.id).status).toBe("expired");
+    expect(booking(reconcile(start(x.state, x), later(25)), x.id).status).toBe("awaiting_payment");
+    expect(booking(reconcile(start(x.state, x), later(7 * 24 + 1)), x.id).status).toBe("expired");
   });
 
   it("does not forfeit a down payment while the balance code waits", () => {

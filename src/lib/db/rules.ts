@@ -137,7 +137,7 @@ export function derivePaymentStatus(
   refunds: Refund[],
 ): PaymentStatus {
   const rf = refunds.filter((r) => r.bookingId === booking.id);
-  if (rf.some((r) => r.status === "recorded")) return "refunded";
+  if (rf.some((r) => r.status === "recorded" && !r.keepsBooking)) return "refunded";
   if (rf.some((r) => isOpenRefund(r))) return "refund_requested";
 
   const mine = payments
@@ -148,6 +148,7 @@ export function derivePaymentStatus(
   const unresolvedRejection = mine.some(
     (p) =>
       p.status === "rejected" &&
+      p.method !== "fund" && // credit handed back to the fund, not a bad receipt
       !mine.some((q) => q.kind === p.kind && q.status !== "rejected" && q.submittedAt > p.submittedAt),
   );
   if (unresolvedRejection) return "receipt_rejected";
@@ -179,6 +180,16 @@ export function nextRequiredPayment(
  */
 export function qrPending(booking: Pick<Booking, "qr">, now: Date): boolean {
   return !!booking.qr && now.getTime() - new Date(booking.qr.createdAt).getTime() < HOLD_MS;
+}
+
+/** How long an unanswered code keeps its hold, in case nobody has the app open to ask PayMongo. */
+export const QR_HOLD_MS = 7 * DAY_MS;
+
+/** An organizer has this long to answer a refund request before Lakbay may answer it. */
+export const ORGANIZER_REFUND_MS = 3 * DAY_MS;
+
+export function organizerLate(r: Pick<Refund, "status" | "requestedAt">, now: Date): boolean {
+  return r.status === "requested" && now.getTime() - new Date(r.requestedAt).getTime() >= ORGANIZER_REFUND_MS;
 }
 
 export function isOverdue(booking: Booking, payments: Payment[], now: Date): boolean {
@@ -241,6 +252,10 @@ export function canOrganizerCancelOverdue(booking: Booking, payments: Payment[],
 
 /** Fields whose edit needs admin approval once a package is live. */
 export const APPROVAL_FIELDS: (keyof PackageContent)[] = [
+  "name",
+  "destination",
+  "itinerary",
+  "exclusions",
   "pricePerSeat",
   "childPricePerSeat",
   "infantPricePerSeat",
@@ -390,7 +405,7 @@ export function releaseDate(b: Booking, c: PackageContent): string {
 export function heldAmount(bookingId: string, payments: Payment[], refunds: Refund[], funds: DbState["travelFunds"] = []): number {
   // Money turned into a travel fund belongs to the traveler; it is released through the booking that spends it.
   if (funds.some((f) => f.sourceBookingId === bookingId)) return 0;
-  const sent = refunds.filter((r) => r.bookingId === bookingId && r.status === "recorded").reduce((n, r) => n + r.amount, 0);
+  const sent = refunds.filter((r) => r.bookingId === bookingId && r.status === "recorded").reduce((n, r) => n + r.amount + (r.fundCredit ?? 0), 0);
   return Math.max(0, verifiedPaid(payments, bookingId) - sent);
 }
 
@@ -403,7 +418,7 @@ export function releaseRefusal(s: DbState, bookingId: string, now: Date): string
   if (s.organizers.find((o) => o.userId === pkg.organizerId)?.suspended) return "The organizer is suspended, so the money stays with Lakbay.";
   if (b.status !== "confirmed" && b.status !== "completed" && b.status !== "cancelled") return "Nothing to release on this booking.";
   if (s.refunds.some((r) => r.bookingId === b.id && (isOpenRefund(r)))) return "A refund is open on this booking.";
-  if (b.status !== "cancelled" && verifiedPaid(s.payments, b.id) < bookingTotal(b)) return "The booking is not fully paid yet.";
+  if (b.status === "confirmed" && verifiedPaid(s.payments, b.id) < bookingTotal(b)) return "The booking is not fully paid yet.";
   if (b.dateChange?.status === "open") return "The traveler has new dates to answer.";
   if (heldAmount(b.id, s.payments, s.refunds, s.travelFunds) <= 0) return "Lakbay holds no money for this booking.";
   const date = releaseDate(b, pkg.content);

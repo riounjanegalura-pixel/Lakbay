@@ -1,4 +1,4 @@
-import { isOpenRefund, heldAmount, releaseRefusal, isOverdue, nowOf, slotsTaken } from "./rules";
+import { isOpenRefund, heldAmount, releaseRefusal, isOverdue, nowOf, slotsTaken, organizerLate } from "./rules";
 import { bookingView, otherBookingsSameTrip, tripView, type BookingView, type TripView } from "./selectors";
 import type { DbState, Organizer, Package, Payment, Refund, User } from "./types";
 
@@ -98,7 +98,9 @@ export interface RefundRow {
 /** What Lakbay can see: refunds past the organizer's step, and the closed ones. */
 export function adminRefunds(s: DbState): { open: RefundRow[]; closed: RefundRow[] } {
   const all = s.organizers.map((o) => organizerRefunds(s, o.userId));
-  const open = all.flatMap((x) => x.open).filter((r) => r.refund.status !== "requested");
+  const now = nowOf(s);
+  // A request the organizer sat on for 3 days is Lakbay's to answer too.
+  const open = all.flatMap((x) => x.open).filter((r) => r.refund.status !== "requested" || organizerLate(r.refund, now));
   // Ones waiting for approval first, then oldest first.
   open.sort((a, b) => Number(a.refund.status === "approved") - Number(b.refund.status === "approved") || a.refund.requestedAt.localeCompare(b.refund.requestedAt));
   return { open, closed: all.flatMap((x) => x.closed) };
