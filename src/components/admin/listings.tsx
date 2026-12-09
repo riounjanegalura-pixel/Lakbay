@@ -534,7 +534,7 @@ function Changes({ row }: { row: ListingRow }) {
       ) : null}
       {dates ? (
         <Notice tone="warn" icon="calendar" title={datesLine(activeBookings)} className="mb-4">
-          On approval, each of them is asked to accept the new dates or cancel (refunded only if their booking&apos;s terms still allow it).
+          On approval, each of them is asked to accept the new dates or cancel (cancelling gets back everything they paid).
         </Notice>
       ) : null}
       {changes.length === 0 ? (

@@ -482,7 +482,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 </Field>
               </Section>
 
-              <Section title="Dates" note={started ? "This trip has started, so the start and end dates can't change." : published ? "Date changes need admin approval. Once approved, people who already booked are asked to accept the new dates or cancel (refunded only if their booking's terms still allow it)." : undefined}>
+              <Section title="Dates" note={started ? "This trip has started, so the start and end dates can't change." : published ? "Date changes need admin approval. Once approved, people who already booked are asked to accept the new dates or cancel (cancelling gets back everything they paid)." : undefined}>
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field id="f-startDate" label="Start date" error={shown("startDate")}>
                     {(ids) => <Input {...ids} type="date" disabled={started} min={today} value={form.startDate} onChange={(e) => set("startDate", e.target.value)} onBlur={blur("startDate")} />}
@@ -708,7 +708,7 @@ function ChangeNotice({ needAdmin, goLive, className }: { needAdmin: (keyof Pack
           <p className="mt-1">The approved version stays public while an edit waits. Price changes apply to new bookings only.</p>
           {needAdmin.includes("startDate") || needAdmin.includes("endDate") ? (
             <p className="mt-1 font-semibold">
-              New dates: once approved, people who already booked will be asked to accept the new dates or cancel (refunded only if their booking&apos;s terms still allow it).
+              New dates: once approved, people who already booked will be asked to accept the new dates or cancel (cancelling gets back everything they paid).
             </p>
           ) : null}
         </Notice>
@@ -781,7 +781,7 @@ function PendingEdit({ pkg }: { pkg: Package }) {
       </p>
       {keys.includes("startDate") || keys.includes("endDate") ? (
         <p className="mt-1 font-semibold text-ink">
-          New dates: once approved, people who already booked will be asked to accept the new dates or cancel (refunded only if their booking&apos;s terms still allow it).
+          New dates: once approved, people who already booked will be asked to accept the new dates or cancel (cancelling gets back everything they paid).
         </p>
       ) : null}
       <dl className="mt-3 divide-y divide-warn/20 rounded-md border border-warn/20 bg-card">

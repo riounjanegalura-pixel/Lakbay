@@ -202,7 +202,7 @@ export interface Booking {
   useFundId?: string;
   /** Lakbay released the money it held to the organizer. Recorded only, once. */
   release?: { at: string; amount: number; cut: number };
-  /** The organizer moved the trip dates after this booking was made: the traveler accepts, or cancels (refunded only within the refund terms). */
+  /** The organizer moved the trip dates after this booking was made: the traveler accepts, or cancels (everything paid goes back). */
   dateChange?: DateChange;
   /** Cancelled by the traveler (date change, or giving up) with money paid and no refund: the seats stay paid for and empty, so nobody else can book them. */
   seatsKept?: boolean;

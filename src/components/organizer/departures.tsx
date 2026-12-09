@@ -253,7 +253,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
               <li className="flex gap-2">
                 <Icon name="calendar" size={18} className="mt-0.5 flex-none text-ink-3" />
                 <span>
-                  <strong className="text-ink">Move the date.</strong> It takes effect at once, no admin approval needed. Everyone booked is asked to accept the new dates or cancel (refunded only if their booking&apos;s terms still allow it).
+                  <strong className="text-ink">Move the date.</strong> It takes effect at once, no admin approval needed. Everyone booked is asked to accept the new dates or cancel (cancelling gets back everything they paid).
                 </span>
               </li>
             ) : null}
@@ -635,7 +635,7 @@ function RescheduleDialog({
             <strong className="text-ink">
               {bookings} {bookings === 1 ? "booking" : "bookings"}
             </strong>{" "}
-            ({seats} {seats === 1 ? "seat" : "seats"}) from {people} {people === 1 ? "traveler" : "travelers"} are told and choose: accept the new dates, or cancel (refunded only if their booking&apos;s terms still allow it).
+            ({seats} {seats === 1 ? "seat" : "seats"}) from {people} {people === 1 ? "traveler" : "travelers"} are told and choose: accept the new dates, or cancel (cancelling gets back everything they paid).
           </span>
         </li>
         <li className="flex gap-2">

@@ -142,7 +142,7 @@ export default function HelpPage() {
             <li>Once the organizer has been paid, the organizer sends it and records the reference number in Lakbay.</li>
           </ul>
           <p>
-            <strong>Trip moved because too few joined?</strong> You can take a full refund or a travel fund. A travel fund works only with the same organizer, for one year. After
+            <strong>Trip moved because too few joined, or because of a calamity?</strong> You can take a full refund or a travel fund. A travel fund works only with the same organizer, for one year. After
             that it expires and can&apos;t be used or refunded. You can see your funds under Travel fund in your account menu.
           </p>
           <p>
@@ -168,9 +168,7 @@ export default function HelpPage() {
             <li>The new dates take effect at once and the admins are notified.</li>
             <li>You are then asked on your booking page to accept the new dates or cancel.</li>
             <li>
-              Cancelling then gets you a full refund only if your booking is still within its refund terms, with any day limit counted from the
-              original date; a non-refundable package, or a closed refund window, gives no refund; your seats then stay empty and are not sold
-              again, and the trip goes ahead.
+              Cancelling then gets you back everything you paid, even on a non-refundable package or after the refund window has closed.
             </li>
             <li>While the change waits for your answer, payments and the 24-hour hold pause, and no overdue notice is sent.</li>
             <li>
@@ -184,7 +182,7 @@ export default function HelpPage() {
         <Section id="minimum" title="Minimum joiners">
           <p>
             <strong>Minimum joiners.</strong> Some trips go ahead only if enough people join. The trip page shows how many are needed and how many have
-            joined. If too few join, the organizer moves the date or cancels the departure. A cancelled departure is fully refunded; after a moved date, a refund follows your booking&apos;s refund terms.
+            joined. If too few join, the organizer moves the date or cancels the departure. A cancelled departure is fully refunded; after a moved date, you can accept the new dates or cancel for a full refund or a travel fund.
           </p>
         </Section>
 

@@ -1278,7 +1278,7 @@ function cancelTrip(s: DbState, pkg: Package, reason: string, actor: "organizer"
 
 // ── traveler: answer a date change ─────────────────────────────────────────
 
-/** After the organizer moved the dates: accept them, or cancel. Money comes back only if `dateChangeRefundable`. */
+/** After the organizer moved the dates: accept them, or cancel. Cancelling gives back everything paid. */
 export function respondToDateChange(
   state: DbState,
   input: { bookingId: string; travelerId: string; accept: boolean; choice?: "refund" | "fund" },
@@ -1789,7 +1789,7 @@ function noticeMeetingChange(s: DbState, pkg: Package, before: PackageContent, n
     notify(s, b.travelerId, "Meeting details changed", `${c.name}: meet at ${c.meetingPoint}${c.callTime ? `, call time ${formatTime(c.callTime)}` : ""}.`, `/bookings/${b.id}`, now);
 }
 
-/** People who already booked did not agree to new dates: they accept, or cancel (see `dateChangeRefundable`). */
+/** People who already booked did not agree to new dates: they accept, or cancel for a full refund. */
 function offerDateChange(s: DbState, pkg: Package, before: PackageContent, now: Date, reason?: string, cause?: "minimum" | "calamity") {
   pkg.minAlertAt = undefined;
   for (const b of s.bookings.filter((x) => x.packageId === pkg.id && (x.status === "pending" || x.status === "awaiting_payment" || x.status === "confirmed"))) {
@@ -1833,7 +1833,7 @@ function isCalendarDate(v: string): boolean {
 
 /**
  * The organizer moves a live departure (a typhoon, a closed road). It takes effect at once, no admin wait:
- * every booked traveler gets to accept the new dates or cancel (refunded when their terms still allow it).
+ * every booked traveler gets to accept the new dates or cancel (everything paid goes back).
  * The balance due date moves with the trip. The admins are told.
  */
 export function rescheduleDeparture(
