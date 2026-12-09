@@ -62,7 +62,7 @@ function Packages({ ctx }: { ctx: OrgCtx }) {
 
       {ctx.org.suspended ? (
         <Notice tone="danger" icon="ban" title="Your account is suspended" className="mb-5">
-          {ctx.org.suspended.reason} Travelers can&apos;t see your trips.
+          Reason: {ctx.org.suspended.reason.replace(/[.\s]+$/, "")}. Travelers can&apos;t see your trips.
         </Notice>
       ) : null}
 

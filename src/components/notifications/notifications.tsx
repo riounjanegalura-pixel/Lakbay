@@ -24,7 +24,9 @@ function byDay(items: AppNotification[], now: Date) {
   const today = dayOf(now);
   const yesterday = dayOf(new Date(now.getTime() - 86_400_000));
   const label = (n: AppNotification) => (dayOf(n.createdAt) === today ? "Today" : dayOf(n.createdAt) === yesterday ? "Yesterday" : "Earlier");
-  return ["Today", "Yesterday", "Earlier"].map((day) => ({ day, rows: items.filter((n) => label(n) === day) })).filter((g) => g.rows.length > 0);
+  // Sort by time, not list position, so a notice made later (or by a clock jump) never sits below an older one. Ties keep their order.
+  const sorted = [...items].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  return ["Today", "Yesterday", "Earlier"].map((day) => ({ day, rows: sorted.filter((n) => label(n) === day) })).filter((g) => g.rows.length > 0);
 }
 
 /**

@@ -342,7 +342,11 @@ export function bookingTerms(b: Booking, c: PackageContent): PackageContent {
 export function bookingRefundEligibility(b: Booking, c: PackageContent, now: Date): RefundEligibility {
   const terms = bookingTerms(b, c);
   const limited = terms.refundDaysBefore !== undefined && terms.refundDaysBefore !== null;
-  return refundEligibility(limited && b.dateChange ? { ...terms, startDate: b.dateChange.oldStart } : terms, now);
+  const result = refundEligibility(limited && b.dateChange ? { ...terms, startDate: b.dateChange.oldStart } : terms, now);
+  // A trip moved earlier must not keep refunds open past its real start: once the current dates begin, the window is shut.
+  if (result.kind === "eligible" && c.startDate && now.getTime() >= startOfDay(c.startDate).getTime())
+    return { kind: "closed", deadline: daysBefore(c.startDate, 1) };
+  return result;
 }
 
 /** Refund window: empty, or a whole number of days, 0 or more. */

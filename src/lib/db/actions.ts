@@ -1143,7 +1143,7 @@ function suspend(s: DbState, organizerId: string, reason: string, now: Date) {
       `/bookings/${b.id}`,
       now,
     );
-  notify(s, organizerId, "Your account is suspended", `${reason} Your trips are hidden and you can't approve requests. Confirmed bookings stay.`, "/organizer", now);
+  notify(s, organizerId, "Your account is suspended", `Reason: ${reason.replace(/[.\s]+$/, "")}. Your trips are hidden and you can't approve requests. Confirmed bookings stay.`, "/organizer", now);
 }
 
 export function setOrganizerSuspended(
