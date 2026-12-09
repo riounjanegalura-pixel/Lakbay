@@ -78,6 +78,8 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                   <p className="mt-3 text-ink-2 [overflow-wrap:anywhere]">
                     <span className="font-semibold text-ink">Reason:</span> {rf.reason}
                   </p>
+                  {rf.status === "requested" ? <p className="mt-2 text-sm text-ink-2">{v.trip.organizer.brand} has not answered in 3 days, so you can answer for them. Approving once moves it to your own approval.</p> : null}
+                  {rf.fundCredit ? <p className="mt-2 text-sm text-ink-2"><Money amount={rf.fundCredit} /> more goes back to their travel fund when this is done.</p> : null}
                   {error?.id === rf.id ? (
                     <div role="alert" className="mt-3">
                       <Notice tone="danger" icon="alert" title="Not saved">
@@ -86,7 +88,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                     </div>
                   ) : null}
                   <div className="mt-4 flex flex-wrap gap-2">
-                    {rf.status === "organizer_approved" ? (
+                    {rf.status === "organizer_approved" || rf.status === "requested" ? (
                       <>
                         <Button variant="primary" onClick={() => approve(r)}>
                           <Icon name="check" size={18} />
@@ -170,16 +172,16 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
           setSending(null);
         }}
       >
-        <p>Recording cancels the booking if it is still active.</p>
+        <p>{sending?.refund.keepsBooking ? "Only the extra goes back. The booking stays." : "Recording cancels the booking if it is still active."}</p>
         {sending && refundableQr(sending.view.payments, sending.view.refunds).length ? (
           <PayMongoRefund
             intentIds={refundableQr(sending.view.payments, sending.view.refunds)}
             test={sending.view.payments.some((p) => p.method === "qr" && p.test)}
-            onDone={(reference, claimLinks, failed) => {
+            onDone={(reference, claimLinks) => {
               repo.recordRefund({ refundId: sending.refund.id, actorId: ctx.user.id, reference, claimLinks });
               flash.show(
                 <>
-                  {reference.startsWith("TEST-") ? "Refund simulated for" : "PayMongo is refunding"} {sending.view.booking.travelerNames[0]}.{failed ? ` ${failed} payment could not be refunded: record it by hand.` : ""}
+                  {reference.startsWith("TEST-") ? "Refund simulated for" : "PayMongo is refunding"} {sending.view.booking.travelerNames[0]}.
                 </>,
               );
               setSending(null);

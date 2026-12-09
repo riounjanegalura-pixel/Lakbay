@@ -183,7 +183,19 @@ function PackageItem({ row, past, onDuplicate }: { row: PackageRow; past?: boole
           Duplicate
           <span className="sr-only"> {name}</span>
         </Button>
+        {pkg.status === "draft" || pkg.status === "rejected" ? <DeleteDraft pkg={pkg} name={name} /> : null}
       </div>
     </li>
+  );
+}
+
+/** Two presses, so one slip does not lose a draft. */
+function DeleteDraft({ pkg, name }: { pkg: PackageRow["pkg"]; name: string }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <Button variant="quiet" size="sm" onClick={() => (sure ? repo.deleteDraft({ packageId: pkg.id, organizerId: pkg.organizerId }) : setSure(true))} onBlur={() => setSure(false)}>
+      {sure ? "Press again to delete" : "Delete"}
+      <span className="sr-only"> {name}</span>
+    </Button>
   );
 }

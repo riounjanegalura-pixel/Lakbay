@@ -158,7 +158,7 @@ function SubmittedReceipt({ p }: { p: Payment }) {
         received. You can&apos;t change it while it&apos;s being checked.
       </p>
       <div className="mt-3 flex items-center gap-3 rounded-md border border-line bg-card p-3">
-        {p.receiptData ? (
+        {p.receiptData?.startsWith("data:image") ? (
           // eslint-disable-next-line @next/next/no-img-element -- local data URL
           <img src={p.receiptData} alt="Your uploaded receipt" width={64} height={80} className="h-20 w-16 flex-none rounded-sm border border-line object-cover" />
         ) : (

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { organizersForAdmin, repo, type OrganizerReviewRow } from "@/lib/db/repo";
 import { Button } from "@/components/ui/button";
+import { ReceiptFile } from "@/components/bookings/receipt-file";
+import { Sheet } from "@/components/ui/sheet";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { Notice } from "@/components/ui/surface";
@@ -59,7 +61,7 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
           <>
             <p className="mb-4 flex items-start gap-2 text-sm text-ink-3">
               <Icon name="info" size={16} className="mt-0.5 flex-none" />
-              <span>This demo keeps only the file names organizers chose, not the files, so there is nothing to open. A real version would show the documents here.</span>
+              <span>Open each document before you approve. Sample accounts have file names only.</span>
             </p>
             <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
               {pending.map((r, i) => (
@@ -212,9 +214,9 @@ function PendingCard({
       <Facts
         className="mt-4 border-t border-line pt-3 sm:grid-cols-2!"
         items={[
-          ["Government ID", <FileName key="id" name={o.idDocName} />],
-          ["Business permit (DTI or mayor's permit)", <FileName key="p" name={o.permitDocName} />],
-          ...(o.dotDocName ? ([["DOT accreditation (optional)", <FileName key="dot" name={o.dotDocName} />]] as [ReactNode, ReactNode][]) : []),
+          ["Government ID", <FileName key="id" name={o.idDocName} data={o.idDocData} />],
+          ["Business permit (DTI or mayor's permit)", <FileName key="p" name={o.permitDocName} data={o.permitDocData} />],
+          ...(o.dotDocName ? ([["DOT accreditation (optional)", <FileName key="dot" name={o.dotDocName} data={o.dotDocData} />]] as [ReactNode, ReactNode][]) : []),
         ]}
       />
       {o.bio ? <p className="mt-3 text-sm text-ink-2 [overflow-wrap:anywhere]">{o.bio}</p> : null}
@@ -243,12 +245,23 @@ function PendingCard({
   );
 }
 
-function FileName({ name }: { name: string | null }) {
+function FileName({ name, data }: { name: string | null; data?: string | null }) {
+  const [open, setOpen] = useState(false);
   if (!name) return <span className="font-normal text-ink-3">Not uploaded</span>;
   return (
     <span className="inline-flex items-start gap-1.5 font-mono text-sm font-medium">
       <Icon name="file" size={16} className="mt-0.5 flex-none text-ink-3" />
       <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+      {data ? (
+        <>
+          <Button variant="quiet" size="sm" onClick={() => setOpen(true)} aria-haspopup="dialog">
+            View<span className="sr-only"> {name}</span>
+          </Button>
+          <Sheet open={open} onClose={() => setOpen(false)} title="Document" description={name}>
+            <ReceiptFile data={data} name={name} alt={`Document ${name}`} />
+          </Sheet>
+        </>
+      ) : null}
     </span>
   );
 }

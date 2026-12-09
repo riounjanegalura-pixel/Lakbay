@@ -7,15 +7,17 @@ import { Icon } from "@/components/ui/icon";
 
 export interface Receipt {
   name: string;
-  /** JPEG data URL (images, about 200 KB) or null (PDFs are stored by name only). */
+  /** Data URL: a JPEG of about 200 KB, or the PDF itself. */
   data: string | null;
   kind: "image" | "pdf";
-  /** Bytes of what will be stored (image) or of the original file (PDF). */
+  /** Bytes of what will be stored. */
   size: number;
 }
 
 const MAX_INPUT = 10 * 1024 * 1024;
 const TARGET = 200 * 1024;
+/** PDFs can't be shrunk and travel with the shared data, so they must be small. */
+const MAX_PDF = 300 * 1024;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "image/gif"];
 
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -55,13 +57,25 @@ async function shrink(file: File): Promise<string> {
   throw new Error("This photo is too detailed to shrink. Crop it to the receipt and try again.");
 }
 
+const readPdf = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    // Some browsers leave the type empty, which would make the viewer download instead of show it.
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^;]*;/, "data:application/pdf;"));
+    reader.onerror = () => reject(new Error("This PDF couldn't be read. Try again."));
+    reader.readAsDataURL(file);
+  });
+
 export async function prepareReceipt(file: File): Promise<Receipt> {
   const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
   const isImage = IMAGE_TYPES.includes(file.type) || (!file.type && /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name));
   if (!isPdf && !isImage) throw new Error("Choose a photo (JPG, PNG, WEBP) or a PDF of the receipt.");
   if (file.size > MAX_INPUT) throw new Error(`This file is ${kb(file.size)}. Choose one under 10 MB.`);
   if (file.size === 0) throw new Error("This file is empty. Choose the receipt again.");
-  if (isPdf) return { name: file.name, data: null, kind: "pdf", size: file.size };
+  if (isPdf) {
+    if (file.size > MAX_PDF) throw new Error(`This PDF is ${kb(file.size)}. Choose one under 300 KB, or upload a screenshot instead.`);
+    return { name: file.name, data: await readPdf(file), kind: "pdf", size: file.size };
+  }
   const data = await shrink(file);
   const name = file.name.replace(/\.(heic|heif|png|webp|gif)$/i, ".jpg");
   return { name, data, kind: "image", size: bytesOf(data) };
@@ -111,7 +125,7 @@ export function ReceiptUpload({
     }
   };
 
-  const hint = "A photo or screenshot (JPG, PNG, WEBP) or a PDF, up to 10 MB. Photos are shrunk to about 200 KB.";
+  const hint = "A photo or screenshot (JPG, PNG, WEBP) up to 10 MB, or a PDF under 300 KB. Photos are shrunk to about 200 KB.";
 
   return (
     <div>
@@ -170,7 +184,7 @@ export function ReceiptUpload({
           <div className="min-w-0 flex-1 basis-40">
             <p className="font-semibold [overflow-wrap:anywhere]">{value.name}</p>
             <p className="text-sm text-ink-3">
-              {value.kind === "pdf" ? `PDF, ${kb(value.size)}. The organizer sees the file name.` : `JPEG, ${kb(value.size)}, ready to send`}
+              {value.kind === "pdf" ? `PDF, ${kb(value.size)}, ready to send` : `JPEG, ${kb(value.size)}, ready to send`}
             </p>
           </div>
           <div className="flex gap-2">

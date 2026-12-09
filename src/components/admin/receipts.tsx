@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Field, Input } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
+import { ReceiptFile } from "@/components/bookings/receipt-file";
 import { Sheet } from "@/components/ui/sheet";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { PageHead, ReasonDialog, errorText, useFlash } from "@/components/organizer/kit";
@@ -61,8 +62,7 @@ function Receipts({ ctx }: { ctx: AdminCtx }) {
 
       <Sheet open={zoom !== null} onClose={() => setZoom(null)} title="Receipt" description={zoom ? `${zoom.payment.receiptName} · ${zoom.view.booking.travelerNames[0]}` : undefined}>
         {zoom?.payment.receiptData ? (
-          // eslint-disable-next-line @next/next/no-img-element -- a stored data URL, not a remote asset
-          <img src={zoom.payment.receiptData} alt={`Receipt from ${zoom.view.booking.travelerNames[0]}, ${KIND[zoom.payment.kind]}`} className="mx-auto max-h-[70dvh] w-auto rounded-md border border-line" />
+          <ReceiptFile data={zoom.payment.receiptData} name={zoom.payment.receiptName} alt={`Receipt from ${zoom.view.booking.travelerNames[0]}, ${KIND[zoom.payment.kind]}`} />
         ) : null}
       </Sheet>
 

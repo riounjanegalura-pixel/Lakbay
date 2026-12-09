@@ -49,7 +49,7 @@ export function CancelView({ id }: { id: string }) {
             <section aria-labelledby="rf-h" className="space-y-3 rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 id="rf-h" className="text-xl font-bold">
-                  <Money amount={open.amount} /> requested
+                  <Money amount={open.amount + (open.fundCredit ?? 0)} /> requested
                 </h2>
                 <RefundChip status={open.status} />
               </div>
@@ -58,9 +58,17 @@ export function CancelView({ id }: { id: string }) {
               <p className="text-sm text-ink-3">
                 Sent <span className="tabular">{formatDateTime(open.requestedAt)}</span>. Your reason: {open.reason}
               </p>
-              <ButtonLink href={back} variant="secondary">
-                Back to booking details
-              </ButtonLink>
+              {open.fundCredit ? (
+                <p className="text-sm text-ink-2">
+                  <Money amount={open.fundCredit} /> of it goes back to your travel fund, <Money amount={open.amount} /> in cash.
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                <ButtonLink href={back} variant="secondary">
+                  Back to booking details
+                </ButtonLink>
+                {open.origin === "traveler" && !open.mandatory && open.status !== "approved" ? <WithdrawRefund refundId={open.id} back={back} /> : null}
+              </div>
             </section>
             <LedgerCard v={v} />
           </div>
@@ -92,7 +100,10 @@ export function CancelView({ id }: { id: string }) {
   }
 
   const submitted = v.payments.some((p) => p.status === "submitted");
-  const why = submitted
+  const partPaid = b.status === "awaiting_payment" && v.paid > 0;
+  const why = partPaid && !submitted
+    ? { title: "Part of your payment has arrived", body: "Send the rest to confirm, or let the hold end and what you paid is refunded in full." }
+    : submitted
     ? {
         title: "Your receipt is being checked",
         body: `You can't cancel while Lakbay is checking your receipt. Wait for their answer, or message the organizer if you need to stop.`,
@@ -104,6 +115,25 @@ export function CancelView({ id }: { id: string }) {
     <Gate back={back} backLabel="Booking details" icon="info" title={why.title} action={<ButtonLink href={back} variant="secondary">Booking details</ButtonLink>}>
       {why.body}
     </Gate>
+  );
+}
+
+/** Changed your mind: the booking simply carries on. */
+function WithdrawRefund({ refundId, back }: { refundId: string; back: string }) {
+  const db = useDb();
+  const user = db ? currentUser(db) : null;
+  const { busy, error, run } = useSubmit();
+  return (
+    <>
+      <Button type="button" variant="quiet" loading={busy} onClick={() => user && run(() => repo.withdrawRefund({ refundId, travelerId: user.id }), back)}>
+        Withdraw request
+      </Button>
+      {error ? (
+        <p role="alert" className="w-full text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -202,6 +232,7 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
   const invalid = reason.trim().length === 0;
   const percent = feePercent(b, v.trip.c);
   const back = refundAfterFee(v.paid, percent);
+  const cash = Math.min(back, v.payments.filter((p) => p.status === "verified" && p.method !== "fund").reduce((n, p) => n + p.amount, 0));
   const showError = (touched || tried) && invalid;
 
   const submit = (e: FormEvent) => {
@@ -238,6 +269,11 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
                 <Money amount={back} />
               </dd>
             </dl>
+            {back > cash ? (
+              <p className="mt-3 text-sm font-semibold">
+                <Money amount={back - cash} /> of it goes back to your travel fund, <Money amount={cash} /> in cash.
+              </p>
+            ) : null}
             <p className="mt-3 text-sm text-ink-2">
               Covers the whole booking, {b.seats} {b.seats === 1 ? "joiner" : "joiners"}.{deadline ? ` Refunds on this package are open until ${formatDate(deadline)}.` : ""}{" "}
               {v.trip.organizer.brand} approves it first, then Lakbay, and the money is sent with a reference number.

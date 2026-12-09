@@ -21,6 +21,7 @@ export const EVENT: Record<TimelineKind, { title: string; icon: IconName; tone: 
   refund_approved: { title: "Refund approved", icon: "refund", tone: "ok" },
   refund_rejected: { title: "Refund declined", icon: "refund", tone: "danger" },
   refund_recorded: { title: "Refund recorded", icon: "refund", tone: "ok" },
+  refund_withdrawn: { title: "Refund request withdrawn", icon: "refund", tone: "neutral" },
   dates_changed: { title: "Trip dates changed", icon: "calendar", tone: "warn" },
   dates_accepted: { title: "New dates accepted", icon: "check", tone: "ok" },
   dates_declined: { title: "New dates declined", icon: "ban", tone: "neutral" },

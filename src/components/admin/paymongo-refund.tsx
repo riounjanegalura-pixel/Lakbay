@@ -17,30 +17,37 @@ export function refundableQr(payments: Payment[], refunds: Refund[]): string[] {
 }
 
 /** One click: PayMongo makes the claim pages, and the refund is recorded with them. */
-export function PayMongoRefund({ intentIds, test, onDone }: { intentIds: string[]; test: boolean; onDone: (reference: string, claimLinks: string[], failed: number) => void }) {
+export function PayMongoRefund({ intentIds, test, onDone }: { intentIds: string[]; test: boolean; onDone: (reference: string, claimLinks: string[]) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sending = useRef(false);
+  // Kept across tries, so a retry only asks for the payments that have not gone back yet.
+  const sent = useRef(new Map<string, { refundId: string; claimUrl: string | null }>());
 
   const send = async () => {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
     setError(null);
-    const done: { refundId: string; claimUrl: string | null }[] = [];
     let why = "";
     for (const intentId of intentIds) {
+      if (sent.current.has(intentId)) continue;
       try {
-        done.push(await refundQrPayment(intentId));
+        sent.current.set(intentId, await refundQrPayment(intentId));
       } catch (e) {
         why = e instanceof Error ? e.message : "PayMongo could not be reached.";
       }
     }
-    try {
-      if (done.length) onDone(done.map((d) => d.refundId).join(", "), done.flatMap((d) => (d.claimUrl ? [d.claimUrl] : [])), intentIds.length - done.length);
-      else setError(why);
-    } catch (e) {
-      setError(`PayMongo started the refund (${done.map((d) => d.refundId).join(", ")}) but it was not recorded: ${e instanceof Error ? e.message : "try again"}.`);
+    const done = intentIds.flatMap((id) => sent.current.get(id) ?? []);
+    const references = done.map((d) => d.refundId).join(", ");
+    // Recorded only when every payment went back: a recorded refund can take no more.
+    if (done.length < intentIds.length) setError(done.length ? `${done.length} of ${intentIds.length} went back (${references}). ${why} Try again, or record the rest by hand.` : why);
+    else {
+      try {
+        onDone(references, done.flatMap((d) => (d.claimUrl ? [d.claimUrl] : [])));
+      } catch (e) {
+        setError(`PayMongo started the refund (${references}) but it was not recorded: ${e instanceof Error ? e.message : "try again"}.`);
+      }
     }
     sending.current = false;
     setBusy(false);

@@ -133,7 +133,7 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
           setSending(null);
         }}
       >
-        <p>Recording cancels the booking if it is still active.</p>
+        <p>{sending?.refund.keepsBooking ? "Only the extra goes back. The booking stays." : "Recording cancels the booking if it is still active."}</p>
         <p className="font-semibold">Capstone demo: never send the amount shown. At most ₱1 per payment was received.</p>
       </ReasonDialog>
 

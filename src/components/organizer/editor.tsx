@@ -429,6 +429,11 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
       <StatusNotice pkg={pkg} org={org} />
 
       {pkg.pendingEdit ? <PendingEdit pkg={pkg} /> : null}
+      {pkg.pendingEdit || pkg.status === "pending_review" ? (
+        <Button variant="quiet" className="mb-6" onClick={() => repo.withdrawSubmission({ packageId: pkg.id, organizerId: ctx.user.id })}>
+          {pkg.pendingEdit ? "Withdraw this edit" : "Withdraw from review"}
+        </Button>
+      ) : null}
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0">
@@ -449,7 +454,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
 
           <form id="pkg-form" ref={formRef} noValidate onSubmit={onSubmit} aria-label="Package details">
             <fieldset disabled={readOnly} className="min-w-0 space-y-8">
-              <Section title="Basics">
+              <Section title="Basics" note={published ? "Name and destination changes need admin approval." : undefined}>
                 <Field id="f-name" label="Package name" error={shown("name")}>
                   {(ids) => <Input {...ids} value={form.name} maxLength={90} onChange={(e) => set("name", e.target.value)} onBlur={blur("name")} />}
                 </Field>
@@ -500,7 +505,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 <PhotoPicker photos={photos} onChange={(p) => { setPhotos(p); setError(null); }} readOnly={readOnly} />
               </Section>
 
-              <Section title="Day-by-day itinerary">
+              <Section title="Day-by-day itinerary" note={published ? "Itinerary changes need admin approval." : undefined}>
                 <Itinerary
                   days={form.itinerary}
                   error={shown("itinerary")}
@@ -510,7 +515,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 />
               </Section>
 
-              <Section title="What's included" note={published ? "Inclusion changes need admin approval." : undefined}>
+              <Section title="What's included" note={published ? "Inclusion and exclusion changes need admin approval." : undefined}>
                 <Field id="f-inclusions" label="Inclusions" hint="One per line. For example: 3 nights shared room." error={shown("inclusions")}>
                   {(ids) => <Textarea {...ids} rows={5} value={form.inclusions} onChange={(e) => set("inclusions", e.target.value)} onBlur={blur("inclusions")} />}
                 </Field>
@@ -759,7 +764,7 @@ function PendingEdit({ pkg }: { pkg: Package }) {
     if (k === "pricePerSeat" || k === "downPaymentPerSeat" || k === "childPricePerSeat" || k === "infantPricePerSeat") return v === undefined ? "not set" : formatPeso(v as number);
     if (k === "startDate" || k === "endDate" || k === "balanceDueDate") return v ? formatDate(v as string) : "not set";
     if (k === "minSlots") return v ? String(v) : "No minimum";
-    if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? "item" : "items"}`;
+    if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? "item" : "items"}${c === edit && JSON.stringify(v) !== JSON.stringify(pkg.content[k]) ? ", changed" : ""}`;
     if (k === "refundable") return v === false ? "No" : "Yes";
     if (v === undefined || v === "") return "not set";
     if (k === "processingFeePercent") return `${v}%`;

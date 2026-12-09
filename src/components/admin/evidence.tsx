@@ -6,6 +6,7 @@ import type { DisputeEvidence, Payment, Role, TimelineEvent } from "@/lib/db/rep
 import { formatDateTime } from "@/lib/format";
 import { StatusChip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
+import { ReceiptFile, isPicture } from "@/components/bookings/receipt-file";
 import { Sheet } from "@/components/ui/sheet";
 import { Money } from "@/components/ui/surface";
 import { Timeline, type TimelineItem } from "@/components/ui/timeline";
@@ -97,8 +98,7 @@ export function EvidenceBlock({
     {/* Outside <details>: a closed disclosure hides its content, and the dialog must not depend on it. */}
     <Sheet open={zoom !== null} onClose={() => setZoom(null)} title="Receipt" description={zoom ? `${KIND_LABEL[zoom.kind]} · ${zoom.receiptName}` : undefined}>
       {zoom?.receiptData ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a stored data URL, not a remote asset
-        <img src={zoom.receiptData} alt={`Receipt ${zoom.receiptName}`} className="mx-auto max-h-[70dvh] w-auto max-w-full rounded-md border border-line" />
+        <ReceiptFile data={zoom.receiptData} name={zoom.receiptName} alt={`Receipt ${zoom.receiptName}`} />
       ) : null}
     </Sheet>
     </>
@@ -147,8 +147,12 @@ function PaymentRow({ p, onZoom }: { p: Payment; onZoom: () => void }) {
           aria-haspopup="dialog"
           className="size-14 flex-none self-start overflow-hidden rounded-sm border border-line-2 bg-paper-2 p-0"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element -- a stored data URL preview */}
-          <img src={p.receiptData} alt="" width={56} height={56} className="size-full object-cover" />
+          {isPicture(p.receiptData) ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a stored data URL preview
+            <img src={p.receiptData} alt="" width={56} height={56} className="size-full object-cover" />
+          ) : (
+            <Icon name="file" size={24} className="mx-auto text-ink-2" />
+          )}
           <span className="sr-only">View receipt {p.receiptName} full size</span>
         </button>
       ) : null}

@@ -105,6 +105,9 @@ export const repo = {
 
   respondToDateChange: wrap((s, input: { bookingId: string; travelerId: string; accept: boolean; choice?: "refund" | "fund" }) => actions.respondToDateChange(s, input)),
   requestRefund: wrap((s, input: { bookingId: string; travelerId: string; reason: string }) => actions.requestRefund(s, input)),
+  withdrawRefund: wrap((s, input: { refundId: string; travelerId: string }) => actions.withdrawRefund(s, input)),
+  withdrawSubmission: wrap((s, input: { packageId: string; organizerId: string }) => actions.withdrawSubmission(s, input)),
+  deleteDraft: wrap((s, input: { packageId: string; organizerId: string }) => actions.deleteDraft(s, input)),
   /** Give up a paid seat that has no refund (non-refundable, or the window closed). */
   releaseSeat: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.releaseSeat(s, input)),
 
@@ -131,7 +134,7 @@ export const repo = {
   cancelOverdueBooking: wrap((s, input: { bookingId: string; organizerId: string; reason: string }) => actions.cancelOverdueBooking(s, input)),
   postAnnouncement: wrap((s, input: { packageId: string; organizerId: string; title: string; text: string }) => actions.postAnnouncement(s, input)),
   updateOrganizerProfile: wrap((s, input: { organizerId: string; brand: string; bio: string; gcashNumber: string; bankDetails: string }) => actions.updateOrganizerProfile(s, input)),
-  submitVerificationDocs: wrap((s, input: { organizerId: string; idDocName: string; permitDocName: string; dotDocName?: string }) => actions.submitVerificationDocs(s, input)),
+  submitVerificationDocs: wrap((s, input: actions.VerificationDocsInput) => actions.submitVerificationDocs(s, input)),
 
   // Accounts (no passwords yet; the sign-in screens check an emailed code)
   signUp(input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string }): string {

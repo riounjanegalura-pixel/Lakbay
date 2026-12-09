@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { repo } from "@/lib/db/repo";
 import { Button } from "@/components/ui/button";
+import { prepareReceipt, type Receipt } from "@/components/bookings/receipt-upload";
 import { cx } from "@/components/ui/cx";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
@@ -105,9 +106,9 @@ function Verification({ ctx, onSent }: { ctx: OrgCtx; onSent: () => void }) {
   const o = ctx.org;
   const m = VERIFICATION[o.verification];
   const needsDocs = o.verification === "unverified" || o.verification === "rejected";
-  const [idDoc, setIdDoc] = useState<string | null>(null);
-  const [permit, setPermit] = useState<string | null>(null);
-  const [dot, setDot] = useState<string | null>(null);
+  const [idDoc, setIdDoc] = useState<Receipt | null>(null);
+  const [permit, setPermit] = useState<Receipt | null>(null);
+  const [dot, setDot] = useState<Receipt | null>(null);
   const [errs, setErrs] = useState<{ id?: string; permit?: string }>({});
   const [error, setError] = useState<string | null>(null);
 
@@ -118,7 +119,15 @@ function Verification({ ctx, onSent }: { ctx: OrgCtx; onSent: () => void }) {
     if (next.id) return document.getElementById("f-doc-id")?.focus();
     if (next.permit) return document.getElementById("f-doc-permit")?.focus();
     try {
-      repo.submitVerificationDocs({ organizerId: ctx.user.id, idDocName: idDoc!, permitDocName: permit!, dotDocName: dot || undefined });
+      repo.submitVerificationDocs({
+        organizerId: ctx.user.id,
+        idDocName: idDoc!.name,
+        permitDocName: permit!.name,
+        dotDocName: dot?.name,
+        idDocData: idDoc!.data,
+        permitDocData: permit!.data,
+        dotDocData: dot?.data,
+      });
       setError(null);
       onSent();
     } catch (err) {
@@ -167,11 +176,11 @@ function Verification({ ctx, onSent }: { ctx: OrgCtx; onSent: () => void }) {
           <DocPick
             id="f-doc-dot"
             label="DOT accreditation (optional)"
-            hint="If the Department of Tourism accredited you. A photo or PDF, up to 10 MB."
+            hint="If the Department of Tourism accredited you. A photo, or a PDF under 300 KB."
             value={dot}
             onChange={setDot}
           />
-          <p className="text-sm text-ink-3">In this demo only the file names are kept, so an admin can match them. No file leaves your device.</p>
+          <p className="text-sm text-ink-3">Capstone demo: this data is not private yet, so upload sample documents, not your real ID.</p>
           {error ? (
             <div role="alert">
               <Notice tone="danger" icon="alert" title="Not sent">
@@ -189,13 +198,11 @@ function Verification({ ctx, onSent }: { ctx: OrgCtx; onSent: () => void }) {
   );
 }
 
-const OK_TYPES = /^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/;
-
-/** A real file input under a large label. Only the file name is kept. */
+/** A real file input under a large label. Photos are shrunk before they are kept. */
 function DocPick({
   id,
   label,
-  hint = "A photo or PDF, up to 10 MB.",
+  hint = "A photo, or a PDF under 300 KB.",
   value,
   onChange,
   error,
@@ -203,8 +210,8 @@ function DocPick({
   id: string;
   label: string;
   hint?: string;
-  value: string | null;
-  onChange: (name: string | null) => void;
+  value: Receipt | null;
+  onChange: (file: Receipt | null) => void;
   error?: string;
 }) {
   const hintId = useId();
@@ -213,19 +220,14 @@ function DocPick({
   const [localErr, setLocalErr] = useState<string | null>(null);
   const shownErr = localErr ?? error;
 
-  const pick = (f: File | undefined) => {
+  const pick = async (f: File | undefined) => {
     if (!f) return;
-    const okType = OK_TYPES.test(f.type) || /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name);
-    if (!okType) {
-      setLocalErr("Choose a photo (JPG, PNG, WEBP) or a PDF.");
-      return;
+    try {
+      onChange(await prepareReceipt(f));
+      setLocalErr(null);
+    } catch (e) {
+      setLocalErr(e instanceof Error ? e.message : "This file couldn't be used.");
     }
-    if (f.size > 10 * 1024 * 1024) {
-      setLocalErr("Choose a file under 10 MB.");
-      return;
-    }
-    setLocalErr(null);
-    onChange(f.name);
   };
 
   return (
@@ -252,7 +254,7 @@ function DocPick({
           aria-describedby={[shownErr ? errId : null, hintId].filter(Boolean).join(" ")}
           aria-invalid={shownErr ? true : undefined}
           onChange={(e) => {
-            pick(e.target.files?.[0]);
+            void pick(e.target.files?.[0]);
             e.target.value = "";
           }}
         />
@@ -260,7 +262,7 @@ function DocPick({
         <span id={`${id}-cta`} className="min-w-0 flex-1">
           {value ? (
             <>
-              <span className="block font-semibold [overflow-wrap:anywhere]">{value}</span>
+              <span className="block font-semibold [overflow-wrap:anywhere]">{value.name}</span>
               <span className="block text-sm text-ink-3">Chosen. Pick again to replace.</span>
             </>
           ) : (
