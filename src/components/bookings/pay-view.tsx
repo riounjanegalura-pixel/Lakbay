@@ -333,7 +333,7 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
             {method === "gcash" ? (
               <dl className="divide-y divide-line rounded-lg border border-line bg-card">
                 <Detail term="GCash number" value={LAKBAY_GCASH} copy={LAKBAY_GCASH.replace(/\s+/g, "")} copyLabel="Copy GCash number" />
-                <Detail term="Account name" value="Lakbay (demo)" />
+                <Detail term="Account name" value="Lakbay" />
               </dl>
             ) : (
               <dl className="divide-y divide-line rounded-lg border border-line bg-card">

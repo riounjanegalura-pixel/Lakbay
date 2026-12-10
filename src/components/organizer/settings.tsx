@@ -180,7 +180,7 @@ function Verification({ ctx, onSent }: { ctx: OrgCtx; onSent: () => void }) {
             value={dot}
             onChange={setDot}
           />
-          <p className="text-sm text-ink-3">Capstone demo: this data is not private yet, so upload sample documents, not your real ID.</p>
+          <p className="text-sm text-ink-3">This data is not private yet, so upload sample documents, not your real ID.</p>
           {error ? (
             <div role="alert">
               <Notice tone="danger" icon="alert" title="Not sent">

@@ -30,7 +30,6 @@ test("pay by QR, then get it back through PayMongo", async ({ page }) => {
   const paymongo = await fakePayMongo(page);
   const url = await approvedTrip(page);
 
-  await expect(page.getByText("Capstone demo: the amount shown is never charged.")).toBeVisible();
   await page.getByRole("button", { name: "Show QR code" }).click();
   await expect(page.getByRole("img", { name: "QR Ph code to scan" })).toBeVisible();
   await expect(page.getByText("Test mode: do not scan this code.")).toBeVisible();

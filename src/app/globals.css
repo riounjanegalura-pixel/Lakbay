@@ -128,6 +128,24 @@
   --sidebar-border: var(--color-line);
   --sidebar-ring: var(--color-harbor-ink);
 }
+.app-sidebar {
+  --color-ink: oklch(0.97 0.012 85);
+  --color-ink-2: oklch(0.89 0.018 225);
+  --color-ink-3: oklch(0.78 0.025 225);
+  --color-card: oklch(0.36 0.06 228);
+  --color-line: oklch(0.4 0.045 228);
+  --color-line-2: oklch(0.45 0.045 228);
+  --color-harbor-wash: oklch(0.42 0.07 228);
+  --color-harbor-ink: oklch(0.99 0.006 85);
+  --color-ok: oklch(0.82 0.11 155);
+  --focus-ring: oklch(0.97 0.012 85);
+  --sidebar: oklch(0.27 0.052 228);
+  --sidebar-foreground: oklch(0.89 0.018 225);
+  --sidebar-accent: oklch(0.99 0.006 85);
+  --sidebar-accent-foreground: oklch(0.3 0.06 228);
+  --sidebar-border: oklch(0.4 0.045 228);
+  --sidebar-ring: oklch(0.97 0.012 85);
+}
 @media (pointer: coarse) {
   :root {
     --target-size: 44px;
@@ -1747,6 +1765,29 @@ html:has(.submit-bar) {
     inline-size: 100%;
     max-inline-size: 72rem;
     margin-inline: auto;
+  }
+  /* Signed in there is a sidebar: the page starts right beside it and fills the
+     window at every browser zoom, with no centred column. */
+  html[data-auth="in"] :is(.page-col, .page-read) {
+    max-inline-size: none;
+    margin-inline: 0;
+  }
+  /* Two queues (open beside closed) from 1280px; stacked below, and alone fills the row. */
+  .queue-pair {
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+  }
+  .queue-pair > * {
+    min-inline-size: 0;
+    margin-block-start: 0 !important;
+  }
+  @media (min-width: 80rem) {
+    .queue-pair:has(> :nth-child(2)) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
   }
   /* The footer lines up with a reading page. A page Next keeps alive but hidden
      (Activity, display: none) does not count. */

@@ -79,7 +79,7 @@ export function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild tooltip={`Lakbay ${ROLE_LABEL[role]}`}>
               <Link href={home} className="no-underline">
-                <span aria-hidden="true" className="grid size-8 flex-none place-items-center rounded-md bg-harbor text-card">
+                <span aria-hidden="true" className="grid size-8 flex-none place-items-center rounded-md bg-[oklch(0.99_0.006_85)] text-[oklch(0.3_0.06_228)]">
                   <Icon name="ticket" size={18} />
                 </span>
                 <span className="grid min-w-0 flex-1 leading-tight">
@@ -123,7 +123,7 @@ function IconCount({ n, alert }: { n: number; alert?: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={`absolute -right-2 -top-1.5 hidden h-4 min-w-4 place-items-center rounded-full px-1 font-mono text-[0.625rem] font-semibold leading-none text-white group-data-[collapsible=icon]:grid ${alert ? "bg-danger" : "bg-harbor-ink"}`}
+      className={`absolute -right-2 -top-1.5 hidden h-4 min-w-4 place-items-center rounded-full px-1 font-mono text-[0.625rem] font-semibold leading-none group-data-[collapsible=icon]:grid ${alert ? "bg-danger text-white" : "bg-sun text-white"}`}
     >
       {n > 9 ? "9+" : n}
     </span>
@@ -136,7 +136,7 @@ function RowCount({ n, alert }: { n: number; alert?: boolean }) {
   return (
     <SidebarMenuBadge
       aria-hidden="true"
-      className={`rounded-full font-mono text-[0.6875rem] text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white ${alert ? "bg-danger" : "bg-harbor-ink"}`}
+      className={`top-2.5! rounded-full font-mono text-[0.6875rem] text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white ${alert ? "bg-danger" : "bg-sun"}`}
     >
       {n > 9 ? "9+" : n}
     </SidebarMenuBadge>
@@ -155,7 +155,7 @@ function NotificationsRow({ count, onOpen }: { count: number; onOpen: () => void
           onClick={onOpen}
           aria-haspopup="dialog"
           tooltip={count > 0 ? `Notifications, ${count} unread` : "Notifications"}
-          className="text-ink-2"
+          className="h-10 text-[0.9375rem] text-ink-2"
         >
           <span className="relative flex-none">
             <Icon name="bell" size={18} />
@@ -230,7 +230,7 @@ function NavRows({ items, unread, pathname }: { items: NavItem[]; unread: Badges
               asChild
               isActive={on}
               tooltip={n > 0 ? `${item.label}, ${n} ${what}` : item.label}
-              className="text-ink-2 data-[active=true]:font-semibold data-[active=true]:text-harbor-ink"
+              className="h-10 text-[0.9375rem] text-ink-2 data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground"
             >
               <Link href={item.href} aria-current={on ? "page" : undefined} className="no-underline">
                 <span className="relative flex-none">

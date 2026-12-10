@@ -171,7 +171,6 @@ export function LoginForm() {
 
       <section aria-labelledby="demo-accounts" className="rounded-lg border border-dashed border-line-2 px-4 py-4 sm:px-5">
         <h2 id="demo-accounts" className="flex items-center gap-2 text-base font-semibold">
-          <span className="rounded-sm border border-ink/30 px-1.5 font-mono text-xs font-semibold tracking-wider">DEMO</span>
           Sample accounts
         </h2>
         <p className="mt-1 text-sm text-ink-3">For trying each side. Signs in straight away.</p>

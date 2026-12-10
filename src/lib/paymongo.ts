@@ -72,7 +72,7 @@ export async function createQr(bookingId: string): Promise<QrCode> {
     amount: QR_CHARGE_CENTAVOS,
     currency: "PHP",
     payment_method_allowed: ["qrph"],
-    description: `Lakbay booking ${bookingId} (demo)`,
+    description: `Lakbay booking ${bookingId}`,
     metadata: { app: "lakbay", booking: bookingId },
   });
   const method = await call(`${API}/payment_methods`, { type: "qrph" });
@@ -121,7 +121,7 @@ export async function refundQr(intentId: string): Promise<{ refundId: string; cl
     payment_id: paid.id,
     amount: paid.attributes.amount ?? QR_CHARGE_CENTAVOS,
     reason: "others",
-    notes: "Lakbay refund (demo)",
+    notes: "Lakbay refund",
   });
   const link = refund.attributes.transfer_link;
   return { refundId: refund.id, claimUrl: typeof link === "string" && link.startsWith("https://") ? link : null };

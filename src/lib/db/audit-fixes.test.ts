@@ -250,8 +250,8 @@ describe("D7: an unanswered QR code is not expired after a day", () => {
     const x = base();
     const a = approved(x);
     const s = A.startQrPayment(a.s, { bookingId: a.id, travelerId: x.ben, intentId: "pi_abc123456", image: "x" }, NOW);
-    expect(bk(A.reconcile(s, later(2)), a.id).status).toBe("awaiting_payment");
-    expect(bk(A.reconcile(s, later(8)), a.id).status).toBe("expired");
+    expect(bk(A.reconcile(s, later(1.5)), a.id).status).toBe("awaiting_payment");
+    expect(bk(A.reconcile(s, later(3)), a.id).status).toBe("expired");
   });
 });
 

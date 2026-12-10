@@ -52,6 +52,7 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
       </PageHead>
       {flash.node}
 
+      <div className="queue-pair">
       <section aria-labelledby="open-h">
         <CountHeading id="open-h" count={open.length} className="mb-3">
           Open
@@ -111,6 +112,7 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
             </ul>
         </section>
       ) : null}
+      </div>
 
       <div className="mt-6">
         <MoneyOutsideNote />
@@ -135,7 +137,7 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
         }}
       >
         <p>{sending?.refund.keepsBooking ? "Only the extra goes back. The booking stays." : "Recording cancels the booking if it is still active."}</p>
-        <p className="font-semibold">Capstone demo: never send the amount shown. At most ₱1 per payment was received.</p>
+        <p className="font-semibold">Lakbay&apos;s 10% fee is non-refundable: it is not returned to you.</p>
       </ReasonDialog>
 
       <ReasonDialog

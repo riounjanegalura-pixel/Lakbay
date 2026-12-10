@@ -205,7 +205,7 @@ export function BookingDetail({ id }: { id: string }) {
             </ButtonLink>
           }
         >
-          <p>Only the traveler who made the request can see it here. Switch user in the demo controls to view it.</p>
+          <p>Only the traveler who made the request can see it here. Sign in as that traveler to view it.</p>
         </EmptyState>
       </>
     );

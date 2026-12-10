@@ -39,6 +39,7 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
       </PageHead>
       {flash.node}
 
+      <div className="queue-pair">
       <section aria-labelledby="ro-h">
         <CountHeading id="ro-h" count={openSorted.length} className="mb-3">
           Open
@@ -105,6 +106,7 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
           </ul>
         )}
       </section>
+      </div>
 
       <ReasonDialog
         open={resolving !== null}

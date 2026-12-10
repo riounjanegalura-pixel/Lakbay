@@ -46,6 +46,7 @@ function Disputes({ ctx }: { ctx: OrgCtx }) {
         </EmptyState>
       ) : (
         <>
+          <div className="queue-pair">
           <section aria-labelledby="do-h">
             <CountHeading id="do-h" count={open.length} className="mb-3">
               Open
@@ -73,6 +74,7 @@ function Disputes({ ctx }: { ctx: OrgCtx }) {
               </ul>
             </section>
           ) : null}
+          </div>
         </>
       )}
     </>

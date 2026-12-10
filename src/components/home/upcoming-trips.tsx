@@ -77,7 +77,6 @@ export function UpcomingTrips() {
           </ButtonLink>
         </div>
       ) : null}
-      <p className="mt-4 text-sm text-ink-3">Trips, organizers and prices are sample data for this demo.</p>
     </section>
   );
 }

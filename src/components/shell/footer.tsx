@@ -79,7 +79,7 @@ export function PublicFooter() {
           ))}
         </div>
         <div className="space-y-1 border-t border-ink-2 py-4 text-[0.8125rem] text-line-2">
-          <p>Lakbay holds your payment and releases it to the organizer later. Capstone demo: the prices shown are never charged.</p>
+          <p>Lakbay holds your payment and releases it to the organizer later.</p>
           <p>{ILLUSTRATIVE_NOTE}</p>
         </div>
       </div>

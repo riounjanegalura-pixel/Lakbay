@@ -8,7 +8,6 @@ import { Icon } from "@/components/ui/icon";
 import { Money, Notice } from "@/components/ui/surface";
 
 /** True of both PayMongo modes: test moves nothing, live charges ₱1. */
-const DEMO_CHARGE = "Capstone demo: the amount shown is never charged.";
 
 /** The main way to pay: a QR Ph code any bank or e-wallet app can scan. */
 export function QrPay({ v, travelerId }: { v: BookingView; travelerId: string }) {
@@ -90,7 +89,6 @@ export function QrPay({ v, travelerId }: { v: BookingView; travelerId: string })
           </Notice>
         </div>
       ) : null}
-      <p className="text-sm text-ink-2">{DEMO_CHARGE}</p>
-    </section>
+          </section>
   );
 }

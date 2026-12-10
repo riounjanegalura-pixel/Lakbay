@@ -10,7 +10,7 @@ const SECTIONS = [
   "Reminders",
   "Reviews",
   "Reporting a problem",
-  "Your account in this demo",
+  "Your account",
 ];
 
 test("help on a phone: the contents list folds, every link jumps to its section, nothing scrolls sideways", async ({ page }, info) => {

@@ -83,7 +83,7 @@ export function createSeed(now: Date = new Date()): DbState {
     { id: "u_org1", name: "Marco Villanueva", email: "marco@example.test", phone: "0917 000 0011", role: "organizer" },
     { id: "u_org2", name: "Liza Mendoza", email: "liza@example.test", phone: "0917 000 0012", role: "organizer" },
     { id: "u_org3", name: "Rico Aquino", email: "rico@example.test", phone: "0917 000 0013", role: "organizer" },
-    { id: "u_admin", name: "Admin Demo", email: "admin@example.test", phone: "0917 000 0099", role: "admin" },
+    { id: "u_admin", name: "Lakbay Admin", email: "admin@example.test", phone: "0917 000 0099", role: "admin" },
   ];
 
   const organizers: Organizer[] = [

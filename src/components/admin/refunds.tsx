@@ -43,8 +43,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
   return (
     <>
       <PageHead title="Refunds">
-        Approve what organizers passed on. While Lakbay holds the money you send it and record the reference; after release the organizer does. Capstone demo: the
-        amounts shown were never received.
+        Approve what organizers passed on. While Lakbay holds the money you send it and record the reference; after release the organizer does.
       </PageHead>
       {flash.node}
 
@@ -64,6 +63,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
         </section>
       ) : null}
 
+      <div className="queue-pair">
       {open.length > 0 || (closed.length === 0 && late.decided.length === 0) ? (
       <section aria-labelledby="ar-h" className={late.waiting.length > 0 ? "mt-10" : undefined}>
         <CountHeading id="ar-h" count={open.length} className="mb-3">
@@ -181,6 +181,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
           </ul>
         </section>
       ) : null}
+      </div>
 
       <ReasonDialog
         open={deciding !== null}
@@ -262,7 +263,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
             }}
           />
         ) : null}
-        <p className="font-semibold">Sending it yourself? Capstone demo: never send the amount shown. At most ₱1 was received.</p>
+        <p className="font-semibold">Sending it yourself? Record the transfer reference.</p>
       </ReasonDialog>
     </>
   );

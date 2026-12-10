@@ -17,7 +17,7 @@ const SECTIONS = [
   { id: "reminders", title: "Reminders" },
   { id: "reviews", title: "Reviews" },
   { id: "reporting", title: "Reporting a problem" },
-  { id: "accounts", title: "Your account in this demo" },
+  { id: "accounts", title: "Your account" },
 ];
 
 /** Same five steps, same words, as the booking progress on every booking screen. */
@@ -94,7 +94,7 @@ export default function HelpPage() {
         <Section id="paying" title="Paying">
           <p>
             <strong>Lakbay holds your payment.</strong> You pay it to Lakbay by QR, or by GCash or bank transfer from your own app, and
-            Lakbay releases the money to the organizer later. Capstone demo: the price shown is never charged. Payments run in PayMongo test mode, or charge ₱1 at most.
+            Lakbay releases the money to the organizer later.
           </p>
           <p>
             If you pay without the QR code, <strong>upload the receipt</strong> (a screenshot, photo or PDF). Lakbay checks it. If it is rejected, you see the
@@ -212,7 +212,7 @@ export default function HelpPage() {
           </p>
         </Section>
 
-        <Section id="accounts" title="Your account in this demo">
+        <Section id="accounts" title="Your account">
           <p>
             There are no passwords. You sign in with your email and the 6-digit code we send to it. Sample accounts have no inbox, so they get a
             Skip the code button instead. Lakbay also emails you about approvals, payments, cancellations and refunds.

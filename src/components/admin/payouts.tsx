@@ -24,7 +24,7 @@ function Payouts({ ctx }: { ctx: AdminCtx }) {
     <>
       <PageHead title="Payouts">
         Lakbay holds every payment. A booking&apos;s money can be released once, after the full-payment date and the refund window, less Lakbay&apos;s 10%. This
-        records the release only. Capstone demo: never send the amount shown; at most ₱1 per payment was received.
+        records the release only.
       </PageHead>
       {flash.node}
       {error ? (
@@ -35,6 +35,7 @@ function Payouts({ ctx }: { ctx: AdminCtx }) {
         </div>
       ) : null}
 
+      <div className="queue-pair">
       <section aria-labelledby="held-h">
         <CountHeading id="held-h" count={held.length} className="mb-3">
           Held
@@ -103,6 +104,7 @@ function Payouts({ ctx }: { ctx: AdminCtx }) {
           </ul>
         </section>
       ) : null}
+      </div>
     </>
   );
 }

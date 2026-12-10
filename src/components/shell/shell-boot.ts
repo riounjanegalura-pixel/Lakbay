@@ -17,7 +17,7 @@
  */
 export const DB_STORAGE_KEY = "tripmate.db.v1";
 export const RAIL_KEY = "lakbay.rail.v1";
-export const RAIL_WIDE_QUERY = "(min-width: 96rem)";
+export const RAIL_WIDE_QUERY = "(min-width: 80rem)";
 
 export const SHELL_BOOT_SCRIPT = `(function(){var d=document.documentElement;try{var r=localStorage.getItem(${JSON.stringify(
   DB_STORAGE_KEY,

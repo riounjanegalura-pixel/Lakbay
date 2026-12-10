@@ -52,6 +52,7 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
       <PageHead title="Organizers">Check each organizer&apos;s government ID and business permit before they can publish trips.</PageHead>
       {flash.node}
 
+      <div className="queue-pair">
       <section aria-labelledby="ov-h">
         <CountHeading id="ov-h" count={pending.length} className="mb-3">
           Waiting for verification
@@ -133,6 +134,7 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
           </ul>
         )}
       </section>
+      </div>
 
       <ReasonDialog
         open={suspending !== null}

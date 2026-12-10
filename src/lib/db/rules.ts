@@ -24,7 +24,7 @@ export const SWAP_CLOSE_DAYS = 3;
 export const LAKBAY_CUT = 0.1;
 /** Demo placeholders for where travelers send money. No real account. */
 export const LAKBAY_GCASH = "0900 000 0000";
-export const LAKBAY_BANK = "Demo Bank · 0000 0000 00 · Lakbay";
+export const LAKBAY_BANK = "Bank 0000 0000 00 · Lakbay";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Paid seats against the minimum: is the trip sure to go? An unpaid request holds a slot but does not count. */
@@ -183,7 +183,7 @@ export function qrPending(booking: Pick<Booking, "qr">, now: Date): boolean {
 }
 
 /** How long an unanswered code keeps its hold, in case nobody has the app open to ask PayMongo. */
-export const QR_HOLD_MS = 7 * DAY_MS;
+export const QR_HOLD_MS = 2 * DAY_MS;
 
 /** An organizer has this long to answer a refund request before Lakbay may answer it. */
 export const ORGANIZER_REFUND_MS = 3 * DAY_MS;

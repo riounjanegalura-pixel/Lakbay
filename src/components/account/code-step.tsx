@@ -135,7 +135,6 @@ export function CodeStep({
       {demo ? (
         <section aria-labelledby="demo-code" className="mt-5 rounded-lg border border-dashed border-line-2 px-4 py-4">
           <h2 id="demo-code" className="flex items-center gap-2 text-base font-semibold">
-            <span className="rounded-sm border border-ink/30 px-1.5 font-mono text-xs font-semibold tracking-wider">DEMO</span>
             No email is sent
           </h2>
           <p className="mt-1 text-sm text-ink-3">Type any 6 digits above, or skip the code.</p>
