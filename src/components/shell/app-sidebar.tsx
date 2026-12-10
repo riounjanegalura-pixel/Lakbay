@@ -22,7 +22,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import type { Role, User } from "@/lib/db/repo";
 import { AccountMenu } from "./account-menu";
-import { needsNotificationsRow, type AccountOrganizer } from "./account-menu-model";
+import { type AccountOrganizer } from "./account-menu-model";
 import { ROLE_LABEL, isActive, type NavItem } from "./nav";
 
 /** Counts per nav href (unread notifications, the organizer's and admin's waiting queues). */
@@ -69,8 +69,8 @@ export function AppSidebar({
   onOpenNotifications: () => void;
 }) {
   // Profile and Business settings live in the account menu, not among the places.
-  const navItems = items.filter((i) => !i.accountMenu);
-  const bellRow = needsNotificationsRow(items);
+  // Notifications is the first row for every role, so it is left out of the groups below.
+  const navItems = items.filter((i) => !i.accountMenu && i.href !== "/notifications");
 
   return (
     <Sidebar collapsible="icon" className="app-sidebar">
@@ -95,16 +95,14 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent>
-        {bellRow ? (
-          <SidebarGroup className="pt-2 pb-1">
+        <SidebarGroup className="pt-2 pb-1">
             <SidebarGroupContent>
               {/* In the markup from the first render (the count fills in when the store loads), so nothing jumps. */}
               <NotificationsRow count={unread["/notifications"] ?? 0} onOpen={onOpenNotifications} />
             </SidebarGroupContent>
           </SidebarGroup>
-        ) : null}
-        <Suspense fallback={<NavGroups items={navItems} unread={unread} pathname={null} afterRow={bellRow} />}>
-          <NavGroupsLive items={navItems} unread={unread} afterRow={bellRow} />
+        <Suspense fallback={<NavGroups items={navItems} unread={unread} pathname={null} />}>
+          <NavGroupsLive items={navItems} unread={unread} />
         </Suspense>
       </SidebarContent>
 
@@ -172,8 +170,8 @@ function NotificationsRow({ count, onOpen }: { count: number; onOpen: () => void
   );
 }
 
-function NavGroupsLive({ items, unread, afterRow }: { items: NavItem[]; unread: Badges; afterRow: boolean }) {
-  return <NavGroups items={items} unread={unread} pathname={usePathname()} afterRow={afterRow} />;
+function NavGroupsLive({ items, unread }: { items: NavItem[]; unread: Badges }) {
+  return <NavGroups items={items} unread={unread} pathname={usePathname()} />;
 }
 
 /**
@@ -181,24 +179,12 @@ function NavGroupsLive({ items, unread, afterRow }: { items: NavItem[]; unread: 
  * the labels go (they would be clipped under the icons) and a short SidebarSeparator divides
  * the groups. `afterRow`: a row (Notifications) sits above the first group, so it gets one too.
  */
-function NavGroups({
-  items,
-  unread,
-  pathname,
-  afterRow,
-}: {
-  items: NavItem[];
-  unread: Badges;
-  pathname: string | null;
-  afterRow: boolean;
-}) {
+function NavGroups({ items, unread, pathname }: { items: NavItem[]; unread: Badges; pathname: string | null }) {
   return (
     <>
       {groupsOf(items).map((g, gi) => (
         <SidebarGroup key={g.label ?? gi} className="py-1">
-          {gi > 0 || afterRow ? (
-            <SidebarSeparator className="mx-auto mb-1 hidden bg-line-2 group-data-[collapsible=icon]:block data-[orientation=horizontal]:w-7" />
-          ) : null}
+          <SidebarSeparator className="mx-auto mb-1 hidden bg-line-2 group-data-[collapsible=icon]:block data-[orientation=horizontal]:w-7" />
           {g.label ? (
             <SidebarGroupLabel className="text-ink-3 group-data-[collapsible=icon]:hidden">{g.label}</SidebarGroupLabel>
           ) : null}

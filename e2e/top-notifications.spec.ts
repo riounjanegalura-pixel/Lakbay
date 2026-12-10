@@ -14,3 +14,15 @@ for (const [who, email] of [["traveler", EMAILS.ben], ["organizer", EMAILS.liza]
     await expect(page.getByRole("dialog", { name: /Notifications/ })).toBeVisible();
   });
 }
+
+test("the traveler's sidebar has Notifications at the very top, like the organizer's", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAs(page, EMAILS.ben);
+  const sidebar = page.locator(".app-sidebar");
+  const row = sidebar.getByRole("button", { name: /^Notifications/ });
+  await expect(row).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: /^Notifications/ })).toHaveCount(0);
+  const rowBox = (await row.boundingBox())!;
+  const trips = (await sidebar.getByRole("link", { name: /^Trips/ }).boundingBox())!;
+  expect(rowBox.y).toBeLessThan(trips.y);
+});

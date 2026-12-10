@@ -25,10 +25,10 @@ function needsPayment(db: DbState, n: AppNotification): boolean {
 function byDay(items: AppNotification[], now: Date) {
   const today = dayOf(now);
   const yesterday = dayOf(new Date(now.getTime() - 86_400_000));
-  const label = (n: AppNotification) => (dayOf(n.createdAt) === today ? "Today" : dayOf(n.createdAt) === yesterday ? "Yesterday" : "Earlier");
+  const label = (n: AppNotification) => (!n.read ? "New" : dayOf(n.createdAt) === today ? "Today" : dayOf(n.createdAt) === yesterday ? "Yesterday" : "Earlier");
   // Sort by time, not list position, so a notice made later (or by a clock jump) never sits below an older one. Ties keep their order.
   const sorted = [...items].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  return ["Today", "Yesterday", "Earlier"].map((day) => ({ day, rows: sorted.filter((n) => label(n) === day) })).filter((g) => g.rows.length > 0);
+  return ["New", "Today", "Yesterday", "Earlier"].map((day) => ({ day, rows: sorted.filter((n) => label(n) === day) })).filter((g) => g.rows.length > 0);
 }
 
 /**
@@ -80,7 +80,7 @@ export function NotificationList({
               {/* The bell sheet previews (three lines at most); the full text is on /notifications. */}
               <span className={cx("mt-0.5 block text-sm text-ink-2 [overflow-wrap:anywhere]", dense && "line-clamp-3")}>{n.body}</span>
               <time dateTime={n.createdAt} className="mt-1 block font-mono text-xs text-ink-3 tabular">
-                {day === "Today" ? timeOf(n.createdAt) : formatDateTime(n.createdAt)}
+                {dayOf(n.createdAt) === dayOf(nowOf(db)) ? timeOf(n.createdAt) : formatDateTime(n.createdAt)}
               </time>
             </span>
             <Icon name="chevron-right" size={18} className="mt-1 text-ink-3" />
@@ -245,7 +245,7 @@ export function NotificationsPage() {
         <DataTable
           label="Notifications"
           noun="notifications"
-          rows={[...all].sort((a, b) => b.createdAt.localeCompare(a.createdAt))}
+          rows={all}
           rowId={(n) => n.id}
           now={nowOf(db)}
           columns={[

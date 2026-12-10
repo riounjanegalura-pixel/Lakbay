@@ -186,7 +186,8 @@ export function reviewOf(s: DbState, bookingId: string): Review | null {
 // ── notifications ──────────────────────────────────────────────────────────
 
 export function notificationsFor(s: DbState, userId: string): AppNotification[] {
-  return s.notifications.filter((n) => n.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // Unread first: a late-stamped notice (a hold that expired earlier) must not hide under ones already read.
+  return s.notifications.filter((n) => n.userId === userId).sort((a, b) => Number(a.read) - Number(b.read) || b.createdAt.localeCompare(a.createdAt));
 }
 
 export function unreadCount(s: DbState, userId: string): number {

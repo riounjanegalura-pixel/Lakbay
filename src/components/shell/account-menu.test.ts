@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Organizer } from "@/lib/db/repo";
 import { NAV } from "./nav";
-import { accountLabel, accountLine, accountMenuItems, isVerifiedOrganizer, needsNotificationsRow } from "./account-menu-model";
+import { accountLabel, accountLine, accountMenuItems, isVerifiedOrganizer } from "./account-menu-model";
 
 const org = (verification: Organizer["verification"]): Pick<Organizer, "brand" | "verification"> => ({
   brand: "Tabing Dagat Trips",
@@ -80,16 +80,5 @@ describe("accountLabel (accessible name of the account button)", () => {
 
   it("uses the role word for travelers", () => {
     expect(accountLabel("Ana Reyes", "traveler", null)).toBe("Account menu for Ana Reyes, Traveler");
-  });
-});
-
-describe("needsNotificationsRow (sidebar Notifications row)", () => {
-  it("is true for roles whose nav has no Notifications place", () => {
-    expect(needsNotificationsRow(NAV.organizer)).toBe(true);
-    expect(needsNotificationsRow(NAV.admin)).toBe(true);
-  });
-
-  it("is false for travelers, who already have Notifications in their nav", () => {
-    expect(needsNotificationsRow(NAV.traveler)).toBe(false);
   });
 });

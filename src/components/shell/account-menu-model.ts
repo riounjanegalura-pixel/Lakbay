@@ -1,6 +1,6 @@
 import type { IconName } from "@/components/ui/icon";
 import type { Organizer, Role } from "@/lib/db/repo";
-import { ROLE_LABEL, type NavItem } from "./nav";
+import { ROLE_LABEL } from "./nav";
 
 /** The only organizer fields the account button reads. */
 export type AccountOrganizer = Pick<Organizer, "brand" | "verification">;
@@ -40,9 +40,4 @@ export function accountLabel(name: string, role: Role, organizer: AccountOrganiz
   const parts = [name, accountLine(role, organizer)];
   if (isVerifiedOrganizer(role, organizer)) parts.push("Verified organizer");
   return `Account menu for ${parts.join(", ")}`;
-}
-
-/** Roles with no Notifications place in their nav (organizer, admin) get a Notifications row in the sidebar. */
-export function needsNotificationsRow(items: NavItem[]): boolean {
-  return !items.some((i) => i.href === "/notifications");
 }
