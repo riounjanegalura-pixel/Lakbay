@@ -12,10 +12,11 @@ test("drafts sit first, and pressing New package twice makes only one", async ({
   }
   await page.goto("/organizer/packages");
   const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { name: "Untitled package" })).toHaveCount(1);
-  // Bohol is in review, plus the one new draft.
-  await expect(main.getByRole("heading", { level: 2 }).first()).toHaveText(/In progress\s*2/);
-  await expect(main.getByRole("heading", { name: "Untitled package" })).toBeInViewport();
+  const rows = main.getByRole("table", { name: "Packages" }).locator("tbody tr");
+  await expect(rows.filter({ hasText: "Untitled package" })).toHaveCount(1);
+  // The draft and the trip in review sit at the top.
+  await expect(rows.first()).toContainText("Untitled package");
+  await expect(rows.first()).toBeInViewport();
   await page.screenshot({ path: "test-results/packages-phone.png", fullPage: true });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.screenshot({ path: "test-results/packages-desktop.png", fullPage: true });

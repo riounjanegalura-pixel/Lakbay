@@ -47,3 +47,13 @@ describe("every place is reachable on a phone and on a desktop", () => {
     });
   }
 });
+
+describe("isActive for pages that live under Trips", () => {
+  const trips = item("traveler", "/trips");
+  it.each(["/saved", "/compare", "/organizers/u_org1", "/trips/pk_1"])("highlights Trips on %s", (path) => {
+    expect(isActive(trips, path)).toBe(true);
+  });
+  it.each(["/bookings", "/help", "/savedsearch"])("leaves Trips alone on %s", (path) => {
+    expect(isActive(trips, path)).toBe(false);
+  });
+});

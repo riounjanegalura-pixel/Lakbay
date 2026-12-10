@@ -26,7 +26,6 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NO_ACCOUNT = "No account uses that email. Check the address or sign up.";
 const hasAccount = (users: { email: string }[], email: string) =>
   users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-const DEMO_IDS = ["u_ana", "u_ben", "u_cara", "u_org1", "u_org2", "u_org3", "u_admin"];
 
 function emailError(v: string): string | null {
   if (!v.trim()) return "Enter your email address.";
@@ -125,8 +124,6 @@ export function LoginForm() {
 
   if (step === "code") return <CodeStep email={email.trim()} busy={going} onVerified={() => go(email)} onBack={() => setStep("email")} />;
 
-  const demo = DEMO_IDS.map((id) => db.users.find((u) => u.id === id)).filter((u): u is User => Boolean(u));
-
   return (
     <div className="space-y-6">
       <AuthCard title="Sign in" lead="See your bookings, payments and messages.">
@@ -169,32 +166,6 @@ export function LoginForm() {
         </p>
       </AuthCard>
 
-      <section aria-labelledby="demo-accounts" className="rounded-lg border border-dashed border-line-2 px-4 py-4 sm:px-5">
-        <h2 id="demo-accounts" className="flex items-center gap-2 text-base font-semibold">
-          Sample accounts
-        </h2>
-        <p className="mt-1 text-sm text-ink-3">For trying each side. Signs in straight away.</p>
-        <ul className="mt-3 grid gap-1.5">
-          {demo.map((u) => (
-            <li key={u.id}>
-              <button
-                type="button"
-                onClick={() => go(u.email)}
-                className="flex min-h-12 w-full items-center justify-between gap-3 rounded-md border border-line-2 bg-card px-3 py-2 text-left transition-colors hover:border-harbor hover:bg-harbor-wash/40"
-              >
-                <span className="min-w-0">
-                  <span className="block font-semibold">{u.name}</span>
-                  <span className="block font-mono text-xs text-ink-3 [overflow-wrap:anywhere]">
-                    {u.email.split("@")[0]}
-                    <wbr />@{u.email.split("@")[1]}
-                  </span>
-                </span>
-                <span className="flex-none text-sm text-ink-2">{ROLE_LABEL[u.role]}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
     </div>
   );
 }

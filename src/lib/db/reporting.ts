@@ -1,5 +1,6 @@
 /** Read-only views for the admin audit log and the two overview pages. */
-import { manilaDate, verifiedPaid } from "./rules";
+import { payoutRows } from "./organizer-selectors";
+import { manilaDate, minimumStatus, verifiedPaid } from "./rules";
 import type { AuditEntry, Booking, DbState, TimelineKind } from "./types";
 
 export interface AuditRow {
@@ -96,4 +97,30 @@ const STATUS: [Booking["status"][], string][] = [
 export function bookingsByStatus(s: DbState, organizerId?: string): Bar[] {
   const rows = mine(s, organizerId);
   return STATUS.map(([statuses, label]) => ({ label, value: rows.filter((b) => statuses.includes(b.status)).length }));
+}
+
+/** An organizer's upcoming published departures, soonest first, for the seats chart. */
+export function seatsByDeparture(s: DbState, organizerId: string, now: Date) {
+  const today = manilaDate(now);
+  return s.packages
+    .filter((p) => p.organizerId === organizerId && p.status === "published" && p.content.startDate >= today)
+    .sort((a, b) => a.content.startDate.localeCompare(b.content.startDate))
+    .map((p) => {
+      const { taken, min } = minimumStatus(p, s.bookings, s.payments);
+      return { id: p.id, name: p.content.name, startDate: p.content.startDate, endDate: p.content.endDate, total: p.content.totalSlots, taken, min };
+    });
+}
+
+/** What Lakbay is holding, what can be released now, and this Manila month's releases. */
+export function lakbayMoney(s: DbState, now: Date) {
+  const { held } = payoutRows(s, now);
+  const month = manilaDate(now).slice(0, 7);
+  const releases = s.bookings.flatMap((b) => (b.release && manilaDate(new Date(b.release.at)).startsWith(month) ? [b.release] : []));
+  return {
+    held: held.reduce((n, h) => n + h.amount, 0),
+    heldBookings: held.length,
+    ready: held.filter((h) => !h.refusal).length,
+    releasedThisMonth: releases.reduce((n, x) => n + x.amount, 0),
+    feeThisMonth: releases.reduce((n, x) => n + x.cut, 0),
+  };
 }

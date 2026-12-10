@@ -86,11 +86,17 @@ export async function uploadReceipt(page: Page) {
   await expect(page.getByText("Receipt sent")).toBeVisible();
 }
 
+/** Opens the first table row that mentions `who`. */
+export async function openRecord(page: Page, who: string | RegExp) {
+  await page.getByRole("table").locator("tbody tr").filter({ hasText: who }).first().locator("button").first().click();
+}
+
 /** The organizer approves Ben's pending request on /organizer/requests. */
 export async function approveRequest(page: Page, organizerEmail: string, who = "Ben Lim") {
   await signInAs(page, organizerEmail);
   await page.goto("/organizer/requests");
-  await page.getByRole("listitem").filter({ hasText: who }).getByRole("button", { name: /^Approve/ }).click();
+  await openRecord(page, who);
+  await page.getByRole("dialog").getByRole("button", { name: /^Approve/ }).click();
   await expect(page.getByText(new RegExp(`Approved ${who}`))).toBeVisible();
 }
 
@@ -98,9 +104,9 @@ export async function approveRequest(page: Page, organizerEmail: string, who = "
 export async function verifyReceipt(page: Page, who = "Ben Lim") {
   await signInAs(page, EMAILS.admin);
   await page.goto("/admin/receipts");
-  const receipt = page.getByRole("listitem").filter({ hasText: who });
-  await receipt.getByRole("button", { name: /^Verify/ }).click();
-  await expect(receipt).toHaveCount(0);
+  await openRecord(page, who);
+  await page.getByRole("dialog").getByRole("button", { name: /^Verify/ }).click();
+  await expect(page.getByRole("table").locator("tbody tr").filter({ hasText: who })).toHaveCount(0);
 }
 
 /** "May 1" for a YYYY-MM-DD string, as the app prints the start of a date range. */

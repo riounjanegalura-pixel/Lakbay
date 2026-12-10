@@ -16,6 +16,6 @@ test("the screen tour signs in as the right person and opens each screen", async
   await openPanel(page, "Screens");
   await page.getByRole("button", { name: "Make a travel fund (traveler)" }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("fund-card")).toHaveCount(1);
+  await expect(page.getByRole("table", { name: "Travel funds" }).locator("tbody tr")).toHaveCount(1);
   await stop("Admin Overview|Overview Queues");
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef } from "react";
 import { bookingView, currentUser, notificationsFor, nowOf, repo, unreadCount, useDb, type AppNotification, type DbState } from "@/lib/db/repo";
 import { formatDateTime } from "@/lib/format";
@@ -8,6 +9,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState, Loading, Skeleton } from "@/components/ui/surface";
 import { SignInGate } from "@/components/account/session";
 import { dayOf, timeOf } from "@/components/messages/chat-layout";
@@ -185,6 +187,7 @@ export function BellButton({ count, onClick, className }: { count: number; onCli
 /** /notifications */
 export function NotificationsPage() {
   const db = useDb();
+  const router = useRouter();
   const statusRef = useRef<HTMLParagraphElement>(null);
   if (!db)
     return (
@@ -239,7 +242,42 @@ export function NotificationsPage() {
           <p>You&apos;re told here when something on a booking changes or a message arrives.</p>
         </EmptyState>
       ) : (
-        <NotificationList items={all} userId={user.id} />
+        <DataTable
+          label="Notifications"
+          noun="notifications"
+          rows={[...all].sort((a, b) => b.createdAt.localeCompare(a.createdAt))}
+          rowId={(n) => n.id}
+          now={nowOf(db)}
+          columns={[
+            {
+              id: "update",
+              header: "Update",
+              cell: (n) => (
+                <>
+                  <span className="flex flex-wrap items-baseline gap-x-2">
+                    {n.title}
+                    <span className="sr-only">({n.read ? "read" : "unread"})</span>
+                    {needsPayment(db, n) ? <span className="rounded-sm bg-danger px-1.5 text-xs font-semibold text-white">Payment needed</span> : null}
+                  </span>
+                  <span className="mt-0.5 block text-sm font-normal text-ink-2">{n.body}</span>
+                </>
+              ),
+            },
+            { id: "when", header: "When", sort: true, cell: (n) => <time dateTime={n.createdAt}>{formatDateTime(n.createdAt)}</time> },
+          ]}
+          spec={{
+            searchText: (n) => `${n.title} ${n.body}`,
+            filterValue: { status: (n) => (n.read ? "Read" : "Unread") },
+            sortValue: { when: (n) => n.createdAt },
+            dateOf: (n) => n.createdAt,
+          }}
+          needsAttention={(n) => !n.read}
+          onOpen={(n) => {
+            if (!n.read) repo.markNotificationRead({ id: n.id, userId: user.id });
+            router.push(n.href);
+          }}
+          empty={null}
+        />
       )}
     </>
   );

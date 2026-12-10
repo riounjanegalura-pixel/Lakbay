@@ -7,7 +7,7 @@ test("a joiner's refund request shows first for the organizer, and approving it 
   await signInAs(page, EMAILS.liza);
   await page.goto("/organizer/refunds");
   const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { name: /^Closed/ })).toHaveCount(0);
+  await expect(main.getByRole("navigation", { name: "refunds pages" })).toHaveCount(0);
 
   await signInAs(page, EMAILS.ben);
   await page.goto("/bookings");
@@ -23,7 +23,8 @@ test("a joiner's refund request shows first for the organizer, and approving it 
   await signInAs(page, EMAILS.liza);
   await page.goto("/organizer/refunds");
   await page.screenshot({ path: "test-results/refunds-phone.png", fullPage: true });
+  await main.getByRole("button", { name: /^Open Ben.*refund to decide/ }).click();
   await main.getByRole("button", { name: /^Approve refund/ }).click();
-  await expect(main.getByText("Waiting for Lakbay", { exact: true })).toBeVisible();
+  await expect(main.getByRole("dialog").getByText("Waiting for Lakbay", { exact: true }).first()).toBeVisible();
   await expect(main.getByRole("button", { name: /^Approve refund/ })).toHaveCount(0);
 });

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { TripView } from "@/lib/db/repo";
 import { formatDate, formatDateRange } from "@/lib/format";
 import { Money } from "@/components/ui/surface";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { cx } from "@/components/ui/cx";
 import { coverOf } from "@/lib/photos";
 import { Chip } from "@/components/ui/chip";
@@ -117,6 +118,7 @@ export function TripCard({
             <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-medium text-ink-2 underline-offset-2 pointer-coarse:-my-3 pointer-coarse:py-3">
               {trip.organizer.brand}
             </Link>
+            {trip.organizer.verification === "verified" ? <VerifiedBadge className="-ml-1 size-4" /> : null}
             <span aria-hidden="true" className="text-line-3">
               ·
             </span>

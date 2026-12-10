@@ -8,9 +8,12 @@ import { SignInGate } from "@/components/account/session";
 import { ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
+import { RecordTable } from "@/components/ui/record-dialog";
 import { EmptyState, Loading, Money, Skeleton } from "@/components/ui/surface";
 
 /** Every travel fund the traveler holds: what is left, with which organizer, and when it ends. */
+const STATE: Record<string, string> = { active: "Active", used: "Used up", expired: "Expired" };
+
 export function WalletView() {
   const db = useDb();
   if (!db) {
@@ -71,12 +74,31 @@ export function WalletView() {
               ))
             )}
           </div>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {funds.map(({ f, org, state }) => {
+          <RecordTable
+            label="Travel funds"
+            noun="funds"
+            rows={funds}
+            rowId={(x) => x.f.id}
+            now={now}
+            columns={[
+              { id: "organizer", header: "Organizer", cell: (x) => x.org, sort: true, filter: true },
+              { id: "amount", header: "Left", cell: (x) => <Money amount={x.f.amount} />, align: "right", sort: true },
+              { id: "expires", header: "Use by", cell: (x) => formatDate(x.f.expiresOn), sort: true },
+              { id: "status", header: "Status", filter: true, cell: (x) => <Chip tone={x.state === "active" ? "ok" : "neutral"}>{STATE[x.state]}</Chip> },
+            ]}
+            spec={{
+              searchText: (x) => x.org,
+              filterValue: { organizer: (x) => x.org, status: (x) => STATE[x.state] },
+              sortValue: { organizer: (x) => x.org, amount: (x) => x.f.amount, expires: (x) => x.f.expiresOn },
+            }}
+            actions={[{ id: "view", icon: "eye", label: (x) => `View the ${x.org} fund` }]}
+            empty={null}
+            titleOf={(x) => `Fund with ${x.org}`}
+            render={({ f, org, state }) => {
               const days = daysUntil(f.expiresOn, now);
               const active = state === "active";
               return (
-                <li key={f.id} className={cx("flex flex-col rounded-lg border border-line p-4", active ? "bg-card shadow-paper" : "bg-paper-2")} data-testid="fund-card">
+                <div data-testid="fund-card">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Money amount={f.amount} className={cx("text-2xl font-bold", !active && "text-ink-3")} />
                     <span className="flex flex-wrap gap-1.5">
@@ -85,7 +107,7 @@ export function WalletView() {
                           {days <= 0 ? "Ends today" : days === 1 ? "Ends tomorrow" : `Ends in ${days} days`}
                         </Chip>
                       ) : null}
-                      <Chip tone={active ? "ok" : "neutral"}>{active ? "Active" : state === "used" ? "Used up" : "Expired"}</Chip>
+                      <Chip tone={active ? "ok" : "neutral"}>{STATE[state]}</Chip>
                     </span>
                   </div>
                   <p className="mt-1 text-ink-2">
@@ -109,10 +131,10 @@ export function WalletView() {
                   <Link href={`/bookings/${f.sourceBookingId}`} className="mt-2 inline-flex min-h-11 items-center self-start text-sm underline pointer-fine:min-h-0">
                     See the booking it came from
                   </Link>
-                </li>
+                </div>
               );
-            })}
-          </ul>
+            }}
+          />
         </>
       )}
     </>

@@ -9,6 +9,8 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Notice } from "@/components/ui/surface";
+import { Pager } from "@/components/ui/pager";
+import { usePaged } from "@/lib/list";
 import { OrganizerScreen, PageHead, errorText, manilaToday, useFlash, type OrgCtx } from "./kit";
 
 export function OrganizerAnnouncements() {
@@ -41,6 +43,7 @@ function Announcements({ ctx }: { ctx: OrgCtx }) {
   const titleErr = (touched.title || tried) && !title.trim() ? "Add a short title." : undefined;
   const textErr = (touched.text || tried) && !text.trim() ? "Write the message." : undefined;
   const past = ctx.db.announcements.filter((a) => a.organizerId === ctx.user.id);
+  const paged = usePaged(past, 6);
   const nameOf = (id: string) => ctx.db.packages.find((p) => p.id === id)?.content.name ?? "Removed trip";
 
   const submit = (e: FormEvent) => {
@@ -156,8 +159,9 @@ function Announcements({ ctx }: { ctx: OrgCtx }) {
           {past.length === 0 ? (
             <p className="text-ink-3">Nothing posted yet.</p>
           ) : (
+            <>
             <ol className="space-y-3">
-              {past.map((a) => (
+              {paged.shown.map((a) => (
                 <li key={a.id} className="rounded-lg border border-line bg-card p-4">
                   <p className="text-sm text-ink-3">
                     {nameOf(a.packageId)} · <span className="tabular">{formatDateTime(a.createdAt)}</span>
@@ -167,6 +171,8 @@ function Announcements({ ctx }: { ctx: OrgCtx }) {
                 </li>
               ))}
             </ol>
+            <Pager page={paged.page} pages={paged.pages} total={paged.total} pageSize={6} noun="announcements" onPage={paged.setPage} />
+            </>
           )}
         </section>
       </div>

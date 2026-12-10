@@ -10,6 +10,8 @@ import { cx } from "@/components/ui/cx";
 import { Input } from "@/components/ui/field";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
+import { Pager } from "@/components/ui/pager";
+import { usePaged } from "@/lib/list";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
 import { filterUsers, hasRecords, sortUsers, type RoleFilter, type UserSort } from "./users-view";
 
@@ -44,6 +46,7 @@ function Users({ ctx }: { ctx: AdminCtx }) {
   const [view, setView] = useState<{ row: UserRow; open: boolean } | null>(null);
   const all = usersForAdmin(ctx.db);
   const rows = sortUsers(filterUsers(all, role, query), sort);
+  const paged = usePaged(rows, 10);
 
   const sortable = (key: NonNullable<UserSort>["key"], label: string, className?: string) => {
     const dir = sort?.key === key ? sort.dir : undefined;
@@ -103,7 +106,7 @@ function Users({ ctx }: { ctx: AdminCtx }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((r) => (
+            {paged.shown.map((r) => (
               <TableRow key={r.user.id}>
                 <TableHead scope="row">
                   <span className="flex items-center gap-3">
@@ -167,6 +170,7 @@ function Users({ ctx }: { ctx: AdminCtx }) {
             ) : null}
           </TableBody>
         </Table>
+        <Pager page={paged.page} pages={paged.pages} total={paged.total} pageSize={10} noun="accounts" onPage={paged.setPage} />
       </div>
       <p role="status" className="mt-3 text-sm text-ink-3">
         Showing <span className="font-mono tabular">{rows.length}</span> of <span className="font-mono tabular">{all.length}</span> accounts

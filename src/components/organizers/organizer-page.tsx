@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { currentUser, organizerPublic, useDb } from "@/lib/db/repo";
 import { ButtonLink } from "@/components/ui/button";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { Chip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Loading, Notice, Skeleton } from "@/components/ui/surface";
@@ -63,6 +64,7 @@ export function OrganizerPage({ id }: { id: string }) {
           <p className="text-sm font-medium">Trip organizer</p>
           <h1 className="mt-1 font-display text-3xl font-extrabold leading-[0.95] tracking-[-0.03em] [overflow-wrap:anywhere] sm:text-5xl">
             {o.organizer.brand}
+            {verified && !suspended ? <VerifiedBadge className="ml-2 size-6 sm:size-8" /> : null}
           </h1>
         </div>
         <div className="perforation" aria-hidden="true" />
@@ -75,9 +77,6 @@ export function OrganizerPage({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-2">
               {verified ? (
                 <>
-                  <Chip tone="ok" icon="shield">
-                    Verified organizer
-                  </Chip>
                   {o.organizer.dotDocName ? (
                     <Chip tone="info" icon="file">
                       DOT accreditation on file

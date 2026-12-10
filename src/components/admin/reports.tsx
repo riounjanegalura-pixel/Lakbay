@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { bookingView, reportEvidence, reportsForAdmin, repo, type DbState, type ReportOutcome, type ReportRow } from "@/lib/db/repo";
-import { CountHeading } from "@/components/ui/count-heading";
 import { Field, Select } from "@/components/ui/field";
 import { formatDateRange, formatDateTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Chip, StatusChip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
+import { EmptyState } from "@/components/ui/surface";
 import { PageHead, ReasonDialog, useFlash } from "@/components/organizer/kit";
+import { type Column } from "@/components/ui/data-table";
+import { RecordTable } from "@/components/ui/record-dialog";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
 import { EvidenceBlock } from "./evidence";
 
@@ -32,6 +34,25 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
   const [resolving, setResolving] = useState<ReportRow | null>(null);
   const [outcome, setOutcome] = useState<ReportOutcome>("note");
 
+  // Open ones first, oldest first; then resolved, newest first.
+  const rows = [...openSorted, ...resolvedSorted];
+  const status = (r: ReportRow) => (r.report.status === "open" ? "Open" : "Resolved");
+  const columns: Column<ReportRow>[] = [
+    { id: "reporter", header: "From", cell: (r) => r.reporter.name, sort: true },
+    { id: "reason", header: "Problem", cell: (r) => <span className="line-clamp-2">{r.report.reason}</span> },
+    { id: "filed", header: "Filed", cell: (r) => formatDateTime(r.report.createdAt), sort: true },
+    {
+      id: "status",
+      header: "Status",
+      filter: true,
+      cell: (r) => (
+        <Chip tone={r.report.status === "open" ? "accent" : "ok"} icon={r.report.status === "open" ? "arrow-right" : "check"}>
+          {status(r)}
+        </Chip>
+      ),
+    },
+  ];
+
   return (
     <>
       <PageHead title="Reports">
@@ -39,35 +60,47 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
       </PageHead>
       {flash.node}
 
-      <div className="queue-pair">
-      <section aria-labelledby="ro-h">
-        <CountHeading id="ro-h" count={openSorted.length} className="mb-3">
-          Open
-        </CountHeading>
-        {openSorted.length === 0 ? (
-          <p className="text-ink-2">No open reports. You are notified when one arrives.</p>
-        ) : (
-          <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
-            {openSorted.map((r, i) => (
-              <ReportCard key={r.report.id} db={ctx.db} row={r} first={i === 0} onResolve={() => {
-                setOutcome("note");
-                setResolving(r);
-              }} />
-            ))}
-          </ol>
-        )}
-      </section>
-
-      <section aria-labelledby="rr-h" className="mt-10">
-        <CountHeading id="rr-h" count={resolvedSorted.length} className="mb-3">
-          Resolved
-        </CountHeading>
-        {resolvedSorted.length === 0 ? (
-          <p className="text-ink-3">Nothing resolved yet.</p>
-        ) : (
-          <ul className="divide-y divide-line rounded-lg border border-line bg-card shadow-paper">
-            {resolvedSorted.map((r) => (
-              <li key={r.report.id} className="px-4 py-3.5 sm:px-5">
+      <RecordTable
+        label="Reports"
+        noun="reports"
+        rows={rows}
+        rowId={(r) => `${r.report.id}:${r.report.status}`}
+        now={ctx.now}
+        columns={columns}
+        spec={{
+          searchText: (r) => `${r.reporter.name} ${r.report.reason} ${r.bookingRef ?? ""}`,
+          filterValue: { status },
+          sortValue: { reporter: (r) => r.reporter.name, filed: (r) => r.report.createdAt },
+          dateOf: (r) => r.report.createdAt,
+        }}
+        dateLabel="Filed"
+        needsAttention={(r) => r.report.status === "open"}
+        actions={[
+          { id: "resolve", icon: "check", label: (r) => `Open ${r.reporter.name}'s report to resolve`, show: (r) => r.report.status === "open" },
+          { id: "view", icon: "eye", label: (r) => `View ${r.reporter.name}'s report` },
+        ]}
+        empty={
+          <EmptyState icon="flag" title="No reports">
+            <p>You are notified when one arrives.</p>
+          </EmptyState>
+        }
+        titleOf={(r) => `${r.reporter.name}'s report`}
+        render={(r) =>
+          r.report.status === "open" ? (
+            <ol>
+              <ReportCard
+                key={r.report.id}
+                db={ctx.db}
+                row={r}
+                first
+                onResolve={() => {
+                  setOutcome("note");
+                  setResolving(r);
+                }}
+              />
+            </ol>
+          ) : (
+            <div>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <Subject db={ctx.db} row={r} compact />
                   <Chip tone="ok" icon="check">
@@ -101,12 +134,10 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
                   <span className="font-semibold text-ink">Resolution:</span> {r.report.resolution}
                 </p>
                 <Evidence db={ctx.db} row={r} headingLevel={3} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      </div>
+            </div>
+          )
+        }
+      />
 
       <ReasonDialog
         open={resolving !== null}

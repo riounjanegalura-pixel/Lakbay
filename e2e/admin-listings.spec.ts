@@ -6,11 +6,13 @@ test("the admin sees a listing's photos, and whose live trip they are removing",
   await signInAs(page, EMAILS.admin);
   await page.goto("/admin/listings");
   const main = page.getByRole("main");
+  await main.getByRole("table", { name: "Listings to review" }).getByRole("button", { name: /^Review / }).first().click();
   await expect(main.getByRole("img", { name: "Trip photo 1" }).first()).toBeVisible();
+  await page.keyboard.press("Escape");
   const live = main.getByRole("region", { name: /Published trips/ });
-  const first = live.getByRole("listitem").first();
+  const first = live.locator("tbody tr").first();
   await expect(first.getByText("Tabing Dagat Trips")).toBeVisible();
-  await expect(first.getByRole("link", { name: /Moalboal/ })).toBeVisible();
+  await expect(first).toContainText("Moalboal");
   await first.getByRole("button", { name: /^Remove/ }).click();
   await expect(page.getByRole("dialog").getByText("3 live bookings are cancelled")).toBeVisible();
   await page.waitForTimeout(600);

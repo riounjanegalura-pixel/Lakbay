@@ -16,6 +16,7 @@ export function Sheet({
   children,
   footer,
   dismiss = "any",
+  fullOnPhone,
 }: {
   open: boolean;
   onClose: () => void;
@@ -25,6 +26,8 @@ export function Sheet({
   footer?: ReactNode;
   /** "closerequest" for sheets holding typed text: Esc and Close still work, a stray tap on the backdrop does not. */
   dismiss?: "any" | "closerequest";
+  /** Take the whole screen below 640px. */
+  fullOnPhone?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -51,10 +54,13 @@ export function Sheet({
     <dialog
       ref={ref}
       // flex-col stays on while closing: display is held for the exit animation, the direction is not.
-      className="sheet flex-col [&[open]]:flex"
+      className={fullOnPhone ? "sheet sheet-full flex-col [&[open]]:flex" : "sheet flex-col [&[open]]:flex"}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
-      onClose={onClose}
+      onClose={(e) => {
+        // React bubbles close from a dialog opened inside this one.
+        if (e.target === e.currentTarget) onClose();
+      }}
       onClick={(e) => {
         if (dismiss === "any" && e.target === e.currentTarget) onClose();
       }}

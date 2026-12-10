@@ -11,6 +11,8 @@ import { Icon } from "@/components/ui/icon";
 import { ReceiptFile } from "@/components/bookings/receipt-file";
 import { Sheet } from "@/components/ui/sheet";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
+import { type Column } from "@/components/ui/data-table";
+import { RecordTable } from "@/components/ui/record-dialog";
 import { PageHead, ReasonDialog, errorText, useFlash } from "@/components/organizer/kit";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
 
@@ -26,6 +28,16 @@ function Receipts({ ctx }: { ctx: AdminCtx }) {
   const flash = useFlash();
   const [rejecting, setRejecting] = useState<ReceiptRow | null>(null);
   const [zoom, setZoom] = useState<ReceiptRow | null>(null);
+  const lead = (r: ReceiptRow) => r.view.booking.travelerNames[0];
+  // Oldest first, the order the queue is worked in.
+  const columns: Column<ReceiptRow>[] = [
+    { id: "traveler", header: "Traveler", cell: lead, sort: true },
+    { id: "trip", header: "Trip", cell: (r) => r.view.trip.c.name, sort: true, filter: true },
+    { id: "method", header: "Method", cell: (r) => METHOD[r.payment.method], filter: true },
+    { id: "reference", header: "Reference", cell: (r) => r.payment.referenceNumber ?? "Not given" },
+    { id: "uploaded", header: "Uploaded", cell: (r) => formatDateTime(r.payment.submittedAt), sort: true },
+    { id: "amount", header: "Amount", cell: (r) => <Money amount={r.payment.amount} />, align: "right", sort: true },
+  ];
 
   return (
     <>
@@ -34,31 +46,48 @@ function Receipts({ ctx }: { ctx: AdminCtx }) {
       </PageHead>
       {flash.node}
 
-      {rows.length === 0 ? (
-        <EmptyState icon="receipt" title="No receipts to check">
-          <p>Receipts appear here when travelers upload them.</p>
-        </EmptyState>
-      ) : (
-        <ol aria-label={`${rows.length} ${rows.length === 1 ? "receipt" : "receipts"}, oldest first`} className="grid gap-4 xl:grid-cols-2 xl:items-start">
-          {rows.map((r, i) => (
+      <RecordTable
+        label="Receipts to check"
+        noun="receipts"
+        rows={rows}
+        rowId={(r) => r.payment.id}
+        now={ctx.now}
+        columns={columns}
+        spec={{
+          searchText: (x) => `${x.view.booking.travelerNames.join(" ")} ${x.view.trip.c.name} ${x.payment.referenceNumber ?? ""}`,
+          filterValue: { trip: (x) => x.view.trip.c.name, method: (x) => METHOD[x.payment.method] },
+          sortValue: { traveler: lead, trip: (x) => x.view.trip.c.name, uploaded: (x) => x.payment.submittedAt, amount: (x) => x.payment.amount },
+          dateOf: (x) => x.payment.submittedAt,
+        }}
+        dateLabel="Uploaded"
+        needsAttention={() => true}
+        actions={[{ id: "check", icon: "check", label: (x) => `Check ${lead(x)}'s receipt` }]}
+        empty={
+          <EmptyState icon="receipt" title="No receipts to check">
+            <p>Receipts appear here when travelers upload them.</p>
+          </EmptyState>
+        }
+        titleOf={(r) => `${lead(r)}'s receipt`}
+        render={(r) => (
+          <ol>
             <ReceiptCard
               key={r.payment.id}
               row={r}
-              first={i === 0}
+              first
               onVerify={(amountReceived) => {
                 repo.verifyReceipt({ paymentId: r.payment.id, adminId: ctx.user.id, amountReceived });
                 flash.show(
                   <>
-                    Recorded {formatPeso(amountReceived)} from {r.view.booking.travelerNames[0]} for {r.view.trip.c.name}.
+                    Recorded {formatPeso(amountReceived)} from {lead(r)} for {r.view.trip.c.name}.
                   </>,
                 );
               }}
               onReject={() => setRejecting(r)}
               onZoom={() => setZoom(r)}
             />
-          ))}
-        </ol>
-      )}
+          </ol>
+        )}
+      />
 
       <Sheet open={zoom !== null} onClose={() => setZoom(null)} title="Receipt" description={zoom ? `${zoom.payment.receiptName} · ${zoom.view.booking.travelerNames[0]}` : undefined}>
         {zoom?.payment.receiptData ? (
@@ -120,7 +149,6 @@ function ReceiptCard({
 
   return (
     <li aria-labelledby={id} className={cx("rounded-lg border bg-card p-4 shadow-paper sm:p-5", first ? "border-sun/40 shadow-lift" : "border-line")}>
-      {first ? <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-sun-ink">Next up</p> : null}
       <h2 id={id} className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">
         {lead}
         <span className="block font-sans text-base font-medium text-ink-2">

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { EMAILS, approveRequest, requestSeat, signInAs } from "./helpers";
+import { EMAILS, approveRequest, requestSeat, signInAs, openRecord } from "./helpers";
 
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -49,11 +49,13 @@ test("pay by QR, then get it back through PayMongo", async ({ page }) => {
 
   await signInAs(page, EMAILS.liza);
   await page.goto("/organizer/refunds");
-  await page.getByRole("listitem").filter({ hasText: "Ben Lim" }).getByRole("button", { name: /^Approve/ }).click();
+  await openRecord(page, "Ben Lim");
+  await page.getByRole("dialog").getByRole("button", { name: /^Approve/ }).click();
 
   await signInAs(page, EMAILS.admin);
   await page.goto("/admin/refunds");
-  const row = page.getByRole("listitem").filter({ hasText: "Ben Lim" }).filter({ visible: true }).first();
+  await openRecord(page, "Ben Lim");
+  const row = page.getByRole("dialog").first();
   await row.getByRole("button", { name: /^Approve/ }).click();
   await row.getByRole("button", { name: /record|send/i }).click();
   await page.getByRole("button", { name: "Simulate refund" }).click();

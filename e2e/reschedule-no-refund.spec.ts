@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { approveRequest, dateIn, EMAILS, requestSeat, signInAs, slotsLeft, uploadReceipt, verifyReceipt } from "./helpers";
+import { approveRequest, dateIn, EMAILS, requestSeat, signInAs, slotsLeft, uploadReceipt, verifyReceipt, openRecord } from "./helpers";
 
 test("non-refundable trip moved: declining the new dates still refunds everything and frees the seat", async ({ page }) => {
   // Eight sign-ins long: near the 30 second default on a slow machine.
@@ -16,7 +16,7 @@ test("non-refundable trip moved: declining the new dates still refunds everythin
   await signInAs(page, EMAILS.liza);
 
   await page.goto("/organizer/departures");
-  await page.getByRole("link", { name: /Batanes/i }).first().click();
+  await openRecord(page, /Batanes/i);
   await page.getByRole("button", { name: /reschedule/i }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("New start date").fill(dateIn(200));
@@ -42,10 +42,11 @@ test("non-refundable trip moved: declining the new dates still refunds everythin
 
   await signInAs(page, EMAILS.admin);
   await page.goto("/admin/refunds");
-  const refund = page.getByRole("listitem").filter({ hasText: "Ben Lim" }).first();
+  await openRecord(page, "Ben Lim");
+  const refund = page.getByRole("dialog").first();
   await refund.getByRole("button", { name: /^Approve/ }).click();
   await refund.getByRole("button", { name: /^Record refund sent/ }).click();
-  await page.getByRole("dialog").getByLabel("Reference number").fill("GC-123");
-  await page.getByRole("dialog").getByRole("button", { name: "Record refund sent" }).click();
+  await page.getByRole("dialog").last().getByLabel("Reference number").fill("GC-123");
+  await page.getByRole("dialog").last().getByRole("button", { name: "Record refund sent" }).click();
   await expect(page.getByText("Recorded the refund to Ben Lim.")).toBeVisible();
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { approveRequest, dateIn, EMAILS, monthDay, requestSeat, signInAs } from "./helpers";
+import { approveRequest, dateIn, EMAILS, monthDay, requestSeat, signInAs, openRecord } from "./helpers";
 
 test("organizer reschedules, traveler accepts, admin sees it listed", async ({ page }) => {
   await signInAs(page, EMAILS.ben);
@@ -8,7 +8,7 @@ test("organizer reschedules, traveler accepts, admin sees it listed", async ({ p
   await approveRequest(page, EMAILS.liza);
 
   await page.goto("/organizer/departures");
-  await page.getByRole("link", { name: /Mt\. Pulag/i }).first().click();
+  await openRecord(page, /Mt\. Pulag/i);
   await page.getByRole("button", { name: /reschedule/i }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("New start date").fill(dateIn(150));
@@ -21,7 +21,7 @@ test("organizer reschedules, traveler accepts, admin sees it listed", async ({ p
   await page.goto("/bookings?tab=pending");
   await expect(page.getByText(/Rescheduled by .*: Typhoon warning/).first()).toBeVisible();
   await page.goto("/trips");
-  await page.getByRole("link", { name: /Mt\. Pulag/i }).first().click();
+  await page.getByRole("link", { name: /Mt. Pulag/i }).first().click();
   await expect(page.getByText("Reason: Typhoon warning on the departure date")).toBeVisible();
   await page.screenshot({ path: "test-results/trip-rescheduled.png" });
   await page.goto(bookingUrl);
@@ -45,7 +45,7 @@ test("organizer reschedules, traveler accepts, admin sees it listed", async ({ p
 test("the organizer names the reason for moving a trip, calamity included", async ({ page }) => {
   await signInAs(page, EMAILS.liza);
   await page.goto("/organizer/departures");
-  await page.getByRole("link", { name: /Mt\. Pulag/i }).first().click();
+  await openRecord(page, /Mt\. Pulag/i);
   await page.getByRole("button", { name: /reschedule/i }).first().click();
   const dialog = page.getByRole("dialog");
   const why = dialog.getByRole("group", { name: "Why is the trip moving?" });

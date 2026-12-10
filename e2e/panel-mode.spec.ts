@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { EMAILS, openPanel, signInAs } from "./helpers";
+import { EMAILS, openPanel, signInAs, openRecord } from "./helpers";
 
 test("nothing shows until the secret, and typing it in a text box does nothing", async ({ page }) => {
   await page.goto("/login");
@@ -51,7 +51,8 @@ test("the QR walkthrough moves from person to person as each step is done", asyn
 
   await next.click();
   await expect(page).toHaveURL(/\/organizer\/requests$/);
-  await page.getByRole("listitem").filter({ hasText: "Ana Reyes" }).getByRole("button", { name: /^Approve/ }).click();
+  await openRecord(page, "Ana Reyes");
+  await page.getByRole("dialog").getByRole("button", { name: /^Approve/ }).click();
   await next.click();
   await expect(page).toHaveURL(/\/pay$/);
   await page.getByRole("button", { name: "Show QR code" }).click();

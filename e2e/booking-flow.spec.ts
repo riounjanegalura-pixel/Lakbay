@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { EMAILS, requestSeat, signInAs, uploadReceipt, verifyReceipt } from "./helpers";
+import { EMAILS, requestSeat, signInAs, uploadReceipt, verifyReceipt, openRecord } from "./helpers";
 
 test("request, approve, pay with a receipt, verify, confirmed", async ({ page }) => {
   await signInAs(page, EMAILS.ben);
@@ -9,7 +9,8 @@ test("request, approve, pay with a receipt, verify, confirmed", async ({ page })
 
   await signInAs(page, EMAILS.liza);
   await page.goto("/organizer/requests");
-  await page.getByRole("listitem").filter({ hasText: "Ben Lim" }).getByRole("button", { name: /^Approve/ }).click();
+  await openRecord(page, "Ben Lim");
+  await page.getByRole("dialog").getByRole("button", { name: /^Approve/ }).click();
   await expect(page.getByText(/Approved Ben Lim/)).toBeVisible();
 
   await signInAs(page, EMAILS.ben);

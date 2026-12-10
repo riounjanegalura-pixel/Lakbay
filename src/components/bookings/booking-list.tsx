@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { bookingTab, chatStatus, currentUser, daysUntil, nowOf, travelerBookings, useDb, type BookingTab, type BookingView } from "@/lib/db/repo";
+import { bookingTab, chatStatus, currentUser, daysUntil, nowOf, travelerBookings, useDb, type BookingTab, type BookingView, type DbState } from "@/lib/db/repo";
 import { formatDateRange } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip, StatusChip } from "@/components/ui/chip";
@@ -13,6 +13,8 @@ import { EmptyState, Loading, Skeleton } from "@/components/ui/surface";
 import { Tabs } from "@/components/ui/tabs";
 import { splitDestination } from "@/components/trips/trip-meta";
 import { SignInGate } from "@/components/account/session";
+import { Pager } from "@/components/ui/pager";
+import { usePaged } from "@/lib/list";
 import { JourneyMeter, journeyOf } from "./booking-progress";
 import { isYourTurn, yourTurnFirst } from "./booking-order";
 import { ChatBadge } from "./chat-badge";
@@ -128,13 +130,7 @@ export function BookingList() {
                     <p>{EMPTY[t.id].body}</p>
                   </EmptyState>
                 ) : (
-                  <ul className="grid gap-3 xl:grid-cols-2">{/* two per row from 1280px, like the organizer queues */}
-                    {rows.map((v, i) => (
-                      <li key={v.booking.id}>
-                        <BookingRow v={v} now={nowOf(db)} next={i === 0 && isYourTurn(v)} chat={chatStatus(db, user!.id, `group:${v.booking.packageId}`)} />
-                      </li>
-                    ))}
-                  </ul>
+                  <BookingCards key={t.id} db={db} userId={user.id} rows={rows} />
                 ),
             };
           })}
@@ -149,6 +145,23 @@ export function BookingList() {
  * lift (the organizer queues' pattern), the deadline with its date and time, and the list's one
  * orange button straight to the step.
  */
+/** Six cards a page; the pager only shows past that. */
+function BookingCards({ db, userId, rows }: { db: DbState; userId: string; rows: BookingView[] }) {
+  const paged = usePaged(rows, 6);
+  return (
+    <>
+      <ul className="grid gap-3 xl:grid-cols-2">
+        {paged.shown.map((v, i) => (
+          <li key={v.booking.id}>
+            <BookingRow v={v} now={nowOf(db)} next={paged.page === 1 && i === 0 && isYourTurn(v)} chat={chatStatus(db, userId, `group:${v.booking.packageId}`)} />
+          </li>
+        ))}
+      </ul>
+      <Pager page={paged.page} pages={paged.pages} total={paged.total} pageSize={6} noun="bookings" onPage={paged.setPage} />
+    </>
+  );
+}
+
 function BookingRow({ v, now, next = false, chat }: { v: BookingView; now: Date; next?: boolean; chat?: { unread: number; total: number } }) {
   const { booking: b, trip } = v;
   const { place } = splitDestination(trip.c.destination);

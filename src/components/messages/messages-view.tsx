@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  chatStatus,
+  chatStatus, groupFor,
   currentUser,
   dmChannel,
   repo,
@@ -23,6 +23,7 @@ import { EmptyState, Loading, Skeleton } from "@/components/ui/surface";
 import { SignInGate, notTravelerText, shortName } from "@/components/account/session";
 import { ChatBadge } from "@/components/bookings/chat-badge";
 import { splitDestination } from "@/components/trips/trip-meta";
+import { GroupChat } from "@/components/bookings/group-view";
 import { CHAT_BOX, Composer, MessageList, useNow, useOpenChat } from "./chat";
 import { listTime } from "./chat-layout";
 
@@ -117,7 +118,9 @@ export function MessagesView() {
             All conversations
           </Link>
         ) : null}
-        {open ? (
+        {open?.bookingId ? (
+          <GroupConversation key={open.channel} db={db} user={user} bookingId={open.bookingId} />
+        ) : open ? (
           <Conversation key={open.channel} db={db} user={user} channel={open.channel} packageId={open.packageId} />
         ) : drilled ? (
           <EmptyState as="h2" icon="chat" title="Conversation not found">
@@ -135,12 +138,35 @@ export function MessagesView() {
 }
 
 /** A channel this traveler may open: an existing thread, or their own (empty) DM about a trip. */
-function resolveThread(db: DbState, user: User, channel: string, rows: InboxRow[]): { channel: string; packageId: string } | null {
-  const found = rows.find((t) => t.kind === "dm" && t.channel === channel);
-  if (found) return { channel, packageId: found.packageId };
+function resolveThread(db: DbState, user: User, channel: string, rows: InboxRow[]): { channel: string; packageId: string; bookingId?: string } | null {
+  const found = rows.find((t) => t.channel === channel);
+  if (found) return { channel, packageId: found.packageId, bookingId: found.kind === "group" ? found.bookingId ?? undefined : undefined };
   const [kind, packageId, travelerId] = channel.split(":");
   if (kind === "dm" && travelerId === user.id && packageId && tripView(db, packageId)) return { channel: dmChannel(packageId, user.id), packageId };
   return null;
+}
+
+/** The trip's group chat, in the same pane as a direct chat. */
+function GroupConversation({ db, user, bookingId }: { db: DbState; user: User; bookingId: string }) {
+  const g = groupFor(db, bookingId);
+  if (!g) return null;
+  const chat = chatStatus(db, user.id, g.channel);
+  return (
+    <>
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+        <div className="min-w-0">
+          <h2 id="conv-h" className="text-xl font-bold leading-tight md:text-2xl">
+            {g.trip.organizer.brand} group chat
+          </h2>
+          <p className="text-sm text-ink-2">{g.trip.c.name}</p>
+        </div>
+        <ButtonLink href={`/bookings/${bookingId}/group`} variant="secondary">
+          View booking
+        </ButtonLink>
+      </header>
+      <GroupChat g={g} viewerId={user.id} active unread={chat.unread} firstUnreadId={chat.firstUnreadId} />
+    </>
+  );
 }
 
 function ThreadList({ rows, userId, current }: { rows: InboxRow[]; userId: string; current: string | null }) {
@@ -156,7 +182,7 @@ function ThreadList({ rows, userId, current }: { rows: InboxRow[]; userId: strin
         return (
           <li key={t.channel}>
             <Link
-              href={group ? `/bookings/${t.bookingId}/group?tab=chat` : threadHref(t.channel)}
+              href={threadHref(t.channel)}
               aria-current={on ? "true" : undefined}
               data-current={on || undefined}
               className={cx(

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
   pendingListings,
@@ -21,6 +22,10 @@ import { Icon } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { DayByDay } from "@/components/trips/trip-detail";
 import { BlockedButton, Facts, PageHead, ReasonDialog, VERIFICATION, VerificationChip, errorText, useFlash } from "@/components/organizer/kit";
+import { DataTable } from "@/components/ui/data-table";
+import { RecordTable } from "@/components/ui/record-dialog";
+import { Pager } from "@/components/ui/pager";
+import { usePaged } from "@/lib/list";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
 
 /**
@@ -42,6 +47,7 @@ const canApprove = (r: ListingRow) => r.kind === "edit" || r.organizer.verificat
 function Published({ ctx }: { ctx: AdminCtx }) {
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const flash = useFlash();
+  const router = useRouter();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(ctx.now);
   const trips = ctx.db.packages
     .filter((p) => p.status === "published" && p.content.endDate >= today)
@@ -59,24 +65,29 @@ function Published({ ctx }: { ctx: AdminCtx }) {
       {trips.length === 0 ? (
         <p className="text-ink-3">No published trips.</p>
       ) : (
-        <ul className="divide-y divide-line rounded-lg border border-line bg-card shadow-paper">
-          {trips.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
-              <p className="min-w-0 [overflow-wrap:anywhere]">
-                {/* Open it before deciding to take it down. */}
-                <Link href={`/trips/${p.id}`} className="inline-block font-semibold text-harbor-ink underline pointer-coarse:py-2.5">
-                  {p.content.name}
-                </Link>
-                <span className="block text-sm text-ink-2">{brandOf(p.organizerId)}</span>
-                <span className="block font-mono text-sm tabular text-ink-3">{formatDateRange(p.content.startDate, p.content.endDate)}</span>
-              </p>
-              <Button variant="quiet" size="sm" onClick={() => setRemoving({ id: p.id, name: p.content.name })} aria-haspopup="dialog">
-                <Icon name="ban" size={16} />
-                Remove<span className="sr-only"> {p.content.name}</span>
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Published trips"
+          noun="trips"
+          rows={trips}
+          rowId={(p) => p.id}
+          now={ctx.now}
+          columns={[
+            { id: "trip", header: "Trip", cell: (p) => p.content.name, sort: true },
+            { id: "organizer", header: "Organizer", cell: (p) => brandOf(p.organizerId), sort: true, filter: true },
+            { id: "dates", header: "Dates", cell: (p) => formatDateRange(p.content.startDate, p.content.endDate), sort: true },
+          ]}
+          spec={{
+            searchText: (p) => `${p.content.name} ${brandOf(p.organizerId)}`,
+            filterValue: { organizer: (p) => brandOf(p.organizerId) },
+            sortValue: { trip: (p) => p.content.name, organizer: (p) => brandOf(p.organizerId), dates: (p) => p.content.startDate },
+          }}
+          actions={[
+            { id: "open", icon: "eye", label: (p) => `Open ${p.content.name}` },
+            { id: "remove", icon: "ban", label: (p) => `Remove ${p.content.name}` },
+          ]}
+          onOpen={(p, action) => (action === "remove" ? setRemoving({ id: p.id, name: p.content.name }) : router.push(`/trips/${p.id}`))}
+          empty={null}
+        />
       )}
       <ReasonDialog
         open={removing !== null}
@@ -111,7 +122,6 @@ function Listings({ ctx }: { ctx: AdminCtx }) {
   const flash = useFlash();
   const [sendBack, setSendBack] = useState<ListingRow | null>(null);
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
-  const nextId = rows.find(canApprove)?.pkg.id ?? null;
 
   const approve = (r: ListingRow) => {
     setError(null);
@@ -136,32 +146,52 @@ function Listings({ ctx }: { ctx: AdminCtx }) {
       </PageHead>
       {flash.node}
 
-      {rows.length === 0 ? (
-        <EmptyState
-          icon="list"
-          title="No listings waiting"
-          action={
-            <ButtonLink href="/trips" variant="secondary">
-              See published trips
-            </ButtonLink>
-          }
-        >
-          <p>When an organizer submits a new package or an edit that needs approval, it shows up here.</p>
-        </EmptyState>
-      ) : (
-        <ol aria-label={`${rows.length} ${rows.length === 1 ? "listing" : "listings"}, oldest first`} className="space-y-6">
-          {rows.map((r) => (
+      <RecordTable
+        label="Listings to review"
+        noun="listings"
+        rows={rows}
+        rowId={(r) => r.pkg.id}
+        now={ctx.now}
+        columns={[
+          { id: "trip", header: "Trip", cell: (r) => r.pkg.content.name, sort: true },
+          { id: "organizer", header: "Organizer", cell: (r) => r.organizer.brand, sort: true, filter: true },
+          { id: "kind", header: "Kind", cell: (r) => (r.kind === "new" ? "New package" : "Edit"), filter: true },
+          { id: "dates", header: "Dates", cell: (r) => formatDateRange(r.pkg.content.startDate, r.pkg.content.endDate) },
+        ]}
+        spec={{
+          searchText: (r) => `${r.pkg.content.name} ${r.organizer.brand}`,
+          filterValue: { organizer: (r) => r.organizer.brand, kind: (r) => (r.kind === "new" ? "New package" : "Edit") },
+          sortValue: { trip: (r) => r.pkg.content.name, organizer: (r) => r.organizer.brand },
+        }}
+        needsAttention={() => true}
+        actions={[{ id: "review", icon: "eye", label: (r) => `Review ${r.pkg.content.name}` }]}
+        empty={
+          <EmptyState
+            icon="list"
+            title="No listings waiting"
+            action={
+              <ButtonLink href="/trips" variant="secondary">
+                See published trips
+              </ButtonLink>
+            }
+          >
+            <p>When an organizer submits a new package or an edit that needs approval, it shows up here.</p>
+          </EmptyState>
+        }
+        titleOf={(r) => r.pkg.content.name}
+        render={(r) => (
+          <ol>
             <ListingCard
               key={r.pkg.id}
               row={r}
-              next={r.pkg.id === nextId}
+              next
               error={error?.id === r.pkg.id ? error.text : null}
               onApprove={() => approve(r)}
               onSendBack={() => setSendBack(r)}
             />
-          ))}
-        </ol>
-      )}
+          </ol>
+        )}
+      />
 
       <Rescheduled rows={rescheduledListings(ctx.db)} />
       <Published ctx={ctx} />
@@ -306,6 +336,7 @@ function ListingCard({
  * it: when, "Was" then "Moved to" in mono, and the organizer's reason.
  */
 function Rescheduled({ rows }: { rows: RescheduledRow[] }) {
+  const paged = usePaged(rows, 6);
   if (rows.length === 0) return null;
   return (
     <section id="rescheduled" aria-labelledby="rs-h" className="mt-10 scroll-mt-6">
@@ -317,10 +348,11 @@ function Rescheduled({ rows }: { rows: RescheduledRow[] }) {
         booking&apos;s terms allowed it). A trip the organizer cancelled later is marked Cancelled. Nothing here needs your approval.
       </p>
       <ul className="space-y-4">
-        {rows.map((r) => (
+        {paged.shown.map((r) => (
           <RescheduledCard key={r.packageId} row={r} />
         ))}
       </ul>
+      <Pager page={paged.page} pages={paged.pages} total={paged.total} pageSize={6} noun="rescheduled departures" onPage={paged.setPage} />
     </section>
   );
 }

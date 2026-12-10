@@ -7,7 +7,6 @@ import type { DbState, Refund } from "@/lib/db/types";
 import { journeyOf, organizerJourneyOf } from "./booking-progress";
 import { lateClosedWords, lateReviewWords, refundPageWords } from "./late-review-words";
 import { refundStepsOf } from "./refund-steps";
-import { openActionPrimary } from "@/components/admin/refund-queue";
 
 const NOW = new Date("2026-12-01T02:00:00Z");
 const at = (n: number) => new Date(NOW.getTime() + n * 86_400_000);
@@ -106,11 +105,3 @@ describe("refund steps and words by origin", () => {
   });
 });
 
-describe("the one orange button on /admin/refunds", () => {
-  it("is never on an Open card while a late payment waits", () => {
-    expect([0, 1, 2].map((i) => openActionPrimary(i, 1))).toEqual([false, false, false]);
-  });
-  it("is only on the first Open card otherwise", () => {
-    expect([0, 1, 2].map((i) => openActionPrimary(i, 0))).toEqual([true, false, false]);
-  });
-});

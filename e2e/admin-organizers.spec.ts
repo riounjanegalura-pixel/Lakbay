@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { EMAILS, signInAs } from "./helpers";
+import { EMAILS, signInAs, openRecord } from "./helpers";
 
 test("admin verifies an organizer, then suspends and lifts with the right wording", async ({ page }) => {
   test.setTimeout(90_000);
@@ -17,10 +17,12 @@ test("admin verifies an organizer, then suspends and lifts with the right wordin
   await page.goto("/admin/organizers");
   const main = page.getByRole("main");
   const approve = main.getByRole("button", { name: "Approve Bagong Biyahe" });
+  await openRecord(page, "Bagong Biyahe");
   await expect(approve).toBeVisible();
   await page.screenshot({ path: "test-results/admin-organizers-pending.png" });
   await approve.click();
-  await expect(main.getByText("Nobody is waiting.").filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(main.getByRole("table").locator("tbody tr").filter({ hasText: "Bagong Biyahe" })).toContainText("Verified");
 
   const dialog = page.getByRole("dialog");
   await main.getByRole("button", { name: "Suspend Bagong Biyahe" }).click();
@@ -28,7 +30,7 @@ test("admin verifies an organizer, then suspends and lifts with the right wordin
   await dialog.getByRole("button", { name: "Suspend", exact: true }).click();
   await expect(dialog).toBeHidden();
   // Suspended organizers move to the top.
-  await expect(main.getByRole("region", { name: /All organizers/ }).getByRole("listitem").first()).toContainText("Bagong Biyahe");
+  await expect(main.getByRole("table").locator("tbody tr").filter({ hasText: "Bagong Biyahe" })).toContainText("Suspended");
 
   await main.getByRole("button", { name: "Lift suspension Bagong Biyahe" }).click();
   await expect(dialog.getByText("Their trips show again")).toBeVisible();

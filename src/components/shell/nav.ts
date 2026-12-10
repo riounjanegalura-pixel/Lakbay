@@ -7,6 +7,8 @@ export interface NavItem {
   icon: IconName;
   /** Shown in the phone tab bar. The rest go in "More". Max 4 when a role has more than 5. */
   primary?: boolean;
+  /** Other path prefixes that belong to this place. */
+  also?: string[];
   /** Match only the exact path (role overview pages). */
   exact?: boolean;
   /** Sidebar section heading (shadcn-style groups). Items with the same group sit together. */
@@ -18,7 +20,7 @@ export interface NavItem {
 /** One shell, three nav configs. Order = rail order. */
 export const NAV: Record<Role, NavItem[]> = {
   traveler: [
-    { href: "/trips", label: "Trips", icon: "compass", primary: true, group: "Find and book" },
+    { href: "/trips", label: "Trips", icon: "compass", primary: true, group: "Find and book", also: ["/saved", "/compare", "/organizers"] },
     { href: "/bookings", label: "Bookings", icon: "ticket", primary: true, group: "Find and book" },
     { href: "/messages", label: "Messages", icon: "chat", primary: true, group: "Inbox" },
     { href: "/notifications", label: "Notifications", icon: "bell", primary: true, group: "Inbox" },
@@ -78,7 +80,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 export function isActive(item: NavItem, pathname: string): boolean {
   if (item.exact) return pathname === item.href;
-  return pathname === item.href || pathname.startsWith(`${item.href}/`);
+  return [item.href, ...(item.also ?? [])].some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 /**

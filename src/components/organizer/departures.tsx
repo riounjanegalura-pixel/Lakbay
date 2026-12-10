@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useId } from "react";
+import { DataTable, type Column } from "@/components/ui/data-table";
 import {
   bookingView,
   canReschedule,
@@ -13,7 +15,6 @@ import {
   repo,
   type BookingView,
   type Joiner,
-  type PackageRow,
 } from "@/lib/db/repo";
 import { formatDate, formatDateRange, formatDateTime, formatPeso } from "@/lib/format";
 import { CountHeading } from "@/components/ui/count-heading";
@@ -36,118 +37,132 @@ export function OrganizerDepartures() {
 }
 
 function Departures({ ctx }: { ctx: OrgCtx }) {
+  const router = useRouter();
   const today = manilaToday(ctx.now);
   const rows = organizerPackages(ctx.db, ctx.user.id)
     .filter((r) => r.pkg.status === "published" || r.pkg.status === "cancelled")
-    .sort((a, b) => a.pkg.content.startDate.localeCompare(b.pkg.content.startDate));
-  const upcoming = rows.filter((r) => r.pkg.status === "published" && r.pkg.content.endDate >= today);
-  // Most recent first: that is the one still being wrapped up.
-  const past = rows.filter((r) => r.pkg.status === "published" && r.pkg.content.endDate < today).reverse();
-  const cancelled = rows.filter((r) => r.pkg.status === "cancelled");
+    .map((r) => {
+      const joiners = departureJoiners(ctx.db, r.pkg.id);
+      const state = r.pkg.status === "cancelled" ? "Cancelled" : r.pkg.content.endDate < today ? "Past" : "Upcoming";
+      const min = minimumStatus(r.pkg, ctx.db.bookings, ctx.db.payments);
+      return {
+        ...r,
+        joiners,
+        state,
+        min,
+        collected: joiners.reduce((n, j) => n + j.view.paid, 0),
+        seats: joiners.reduce((n, j) => n + j.view.booking.seats, 0),
+        overdue: joiners.filter((j) => j.view.overdue).length,
+        swaps: joiners.filter((j) => j.view.booking.swap && j.view.booking.status === "confirmed").length,
+      };
+    });
+  type Row = (typeof rows)[number];
+  // Upcoming soonest first, then past newest first, then cancelled.
+  const order = { Upcoming: 0, Past: 1, Cancelled: 2 } as const;
+  const sorted = [...rows].sort(
+    (a, b) =>
+      order[a.state as keyof typeof order] - order[b.state as keyof typeof order] ||
+      (a.state === "Past" ? -1 : 1) * a.pkg.content.startDate.localeCompare(b.pkg.content.startDate),
+  );
+  const month = (r: Row) => formatDate(r.pkg.content.startDate, { month: "short", year: "numeric" });
+  const href = (r: Row) => `/organizer/departures/${r.pkg.id}`;
+
+  const columns: Column<Row>[] = [
+    {
+      id: "trip",
+      header: "Trip",
+      sort: true,
+      cell: (r) => (
+        <>
+          {r.pkg.content.name}
+          {r.pkg.status === "cancelled" && r.pkg.cancelReason ? <span className="block text-sm font-normal text-ink-2">Reason: {r.pkg.cancelReason}</span> : null}
+        </>
+      ),
+    },
+    {
+      id: "dates",
+      header: "Dates",
+      sort: true,
+      cell: (r) => (
+        <>
+          {formatDateRange(r.pkg.content.startDate, r.pkg.content.endDate)}
+          {r.state === "Upcoming" ? <span className="block text-sm font-semibold">{leaving(r.pkg.content.startDate, ctx.now)}</span> : null}
+        </>
+      ),
+    },
+    { id: "seats", header: "Seats filled", cell: (r) => <SlotsMeter taken={r.taken} total={r.pkg.content.totalSlots} className="min-w-40" /> },
+    {
+      id: "collected",
+      header: "Collected",
+      sort: true,
+      align: "right",
+      cell: (r) => (r.joiners.length ? formatPeso(r.collected) : "No bookings yet"),
+    },
+    {
+      id: "status",
+      header: "Status",
+      filter: true,
+      cell: (r) => (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span>{r.state}</span>
+          {r.state === "Upcoming" ? <ViabilityChip status={r.min} /> : null}
+          {r.pendingRequests > 0 ? (
+            <Chip tone="accent" icon="inbox">
+              {r.pendingRequests} pending
+            </Chip>
+          ) : null}
+          {r.swaps > 0 ? (
+            <Chip tone="accent" icon="users">
+              {r.swaps} joiner {r.swaps === 1 ? "change" : "changes"} to review
+            </Chip>
+          ) : null}
+          {r.overdue > 0 ? (
+            <Chip tone="danger" icon="alert">
+              {r.overdue} overdue
+            </Chip>
+          ) : null}
+        </span>
+      ),
+    },
+  ];
 
   return (
     <>
       <PageHead title="Departures">Open a trip to see who is going and what they have paid.</PageHead>
-      {rows.length === 0 ? (
-        <EmptyState
-          icon="departures"
-          title="No departures yet"
-          action={
-            <ButtonLink href="/organizer/packages" variant="secondary">
-              Packages
-            </ButtonLink>
-          }
-        >
-          <p>A package becomes a departure once the admin approves it.</p>
-        </EmptyState>
-      ) : (
-        <div className="space-y-10">
-          <DepartureGroup title="Upcoming" rows={upcoming} ctx={ctx} empty="No upcoming departures." />
-          {past.length ? <DepartureGroup title="Past" rows={past} ctx={ctx} empty="" /> : null}
-          {cancelled.length ? <DepartureGroup title="Cancelled" rows={cancelled} ctx={ctx} empty="" /> : null}
-        </div>
-      )}
+      <DataTable
+        label="Departures"
+        noun="departures"
+        rows={sorted}
+        rowId={(r) => r.pkg.id}
+        now={ctx.now}
+        columns={columns}
+        spec={{
+          searchText: (r) => r.pkg.content.name,
+          filterValue: { status: (r) => r.state, month },
+          sortValue: { trip: (r) => r.pkg.content.name, dates: (r) => r.pkg.content.startDate, collected: (r) => r.collected },
+        }}
+        filterLabels={{ month: "Month" }}
+        needsAttention={(r) => r.state === "Upcoming" && (r.overdue > 0 || r.swaps > 0 || (r.min.min !== null && !r.min.reached))}
+        actions={[
+          { id: "open", icon: "eye", label: (r) => `Open ${r.pkg.content.name}` },
+          { id: "manifest", icon: "users", label: (r) => `Passenger list for ${r.pkg.content.name}`, show: (r) => r.joiners.length > 0 },
+        ]}
+        onOpen={(r, action) => router.push(action === "manifest" ? `${href(r)}/manifest` : href(r))}
+        empty={
+          <EmptyState
+            icon="departures"
+            title="No departures yet"
+            action={
+              <ButtonLink href="/organizer/packages" variant="secondary">
+                Packages
+              </ButtonLink>
+            }
+          >
+            <p>A package becomes a departure once the admin approves it.</p>
+          </EmptyState>
+        }
+      />
     </>
-  );
-}
-
-function DepartureGroup({ title, rows, ctx, empty }: { title: string; rows: PackageRow[]; ctx: OrgCtx; empty: string }) {
-  const id = `dg-${title.toLowerCase()}`;
-  return (
-    <section aria-labelledby={id}>
-      <CountHeading id={id} count={rows.length} className="mb-3">
-        {title}
-      </CountHeading>
-      {rows.length === 0 ? (
-        <p className="text-ink-3">{empty}</p>
-      ) : (
-        <ul className="grid gap-3 lg:grid-cols-2">
-          {rows.map((r) => {
-            const joiners = departureJoiners(ctx.db, r.pkg.id);
-            const overdue = joiners.filter((j) => j.view.overdue).length;
-            const seats = joiners.reduce((n, j) => n + j.view.booking.seats, 0);
-            const swaps = joiners.filter((j) => j.view.booking.swap && j.view.booking.status === "confirmed").length;
-            return (
-              <li key={r.pkg.id} className="card-click rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
-                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-                  <h3 className="min-w-0 flex-[1_1_14rem] text-lg font-bold leading-snug [overflow-wrap:anywhere]">
-                    <Link href={`/organizer/departures/${r.pkg.id}`} className="card-link no-underline">
-                      {r.pkg.content.name}
-                    </Link>
-                  </h3>
-                  {r.pkg.status === "cancelled" ? <PackageChips pkg={r.pkg} /> : null}
-                </div>
-                <p className="mt-0.5 font-mono text-sm tabular text-ink-3">
-                  {formatDateRange(r.pkg.content.startDate, r.pkg.content.endDate)}
-                  {title === "Upcoming" ? <span className="font-sans font-semibold text-ink-2"> · {leaving(r.pkg.content.startDate, ctx.now)}</span> : null}
-                </p>
-                {r.pkg.status === "published" ? (
-                  <>
-                    <SlotsMeter taken={r.taken} total={r.pkg.content.totalSlots} className="mt-3" />
-                    <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-ink-2">
-                      <span>
-                        {joiners.length ? (
-                          <>
-                            <span className="font-mono tabular font-semibold text-ink">{joiners.length}</span> {joiners.length === 1 ? "booking" : "bookings"},{" "}
-                            <span className="font-mono tabular">{seats}</span> {seats === 1 ? "joiner" : "joiners"}
-                          </>
-                        ) : (
-                          "No bookings yet"
-                        )}
-                      </span>
-                      {r.pkg.content.endDate >= manilaToday(ctx.now) ? <ViabilityChip status={minimumStatus(r.pkg, ctx.db.bookings, ctx.db.payments)} /> : null}
-                      {r.pendingRequests > 0 ? (
-                        <Chip tone="accent" icon="inbox">
-                          {r.pendingRequests} pending
-                        </Chip>
-                      ) : null}
-                      {swaps > 0 ? (
-                        <Chip tone="accent" icon="users">
-                          {swaps} joiner {swaps === 1 ? "change" : "changes"} to review
-                        </Chip>
-                      ) : null}
-                      {overdue > 0 ? (
-                        <Chip tone="danger" icon="alert">
-                          {overdue} overdue
-                        </Chip>
-                      ) : null}
-                    </p>
-                    {joiners.length ? (
-                      <ButtonLink href={`/organizer/departures/${r.pkg.id}/manifest`} variant="quiet" size="sm" className="relative z-[1] mt-2 -ml-2">
-                        <Icon name="users" size={16} />
-                        Passenger list<span className="sr-only"> for {r.pkg.content.name}</span>
-                      </ButtonLink>
-                    ) : null}
-                  </>
-                ) : r.pkg.cancelReason ? (
-                  <p className="mt-2 text-sm text-ink-2">Reason: {r.pkg.cancelReason}</p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
   );
 }
 

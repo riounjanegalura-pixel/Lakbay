@@ -6,7 +6,7 @@ import { MAX_SEATS, balanceDueFor, nowOf, tripView, useDb, type TripView } from 
 import { formatDate, formatDateRange, formatRefundWindow, formatTime } from "@/lib/format";
 import { SaveToggle } from "./save-trip";
 import { ButtonLink } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { Stepper } from "@/components/ui/stepper";
@@ -178,6 +178,7 @@ function TripHeader({ trip, canSave }: { trip: TripView; canSave: boolean }) {
           <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-semibold text-ink">
             {trip.organizer.brand}
           </Link>
+          {trip.organizer.verification === "verified" ? <VerifiedBadge className="ml-1 size-4" /> : null}
         </span>
         <span aria-hidden="true" className="text-line-3">
           ·
@@ -242,15 +243,11 @@ function OrganizerCard({ trip }: { trip: TripView }) {
             <Link href={`/organizers/${trip.pkg.organizerId}`} className="text-ink">
               {trip.organizer.brand}
             </Link>
+            {trip.organizer.verification === "verified" ? <VerifiedBadge className="ml-1.5" /> : null}
           </p>
         </div>
       </div>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        {trip.organizer.verification === "verified" ? (
-          <Chip tone="ok" icon="shield">
-            Verified organizer
-          </Chip>
-        ) : null}
         <RatingLine rating={trip.rating} reviewCount={trip.reviewCount} />
       </p>
       {trip.organizer.bio ? <p className="max-w-[60ch] text-ink-2">{trip.organizer.bio}</p> : null}

@@ -87,7 +87,7 @@ export function GroupView({ id }: { id: string }) {
                 {chat.total === 0 ? <span className="h-5 sm:hidden" aria-hidden="true" /> : null}
               </span>
             ),
-            content: <Chat g={g} viewerId={b.travelerId} active={tab === "chat"} unread={chat.unread} firstUnreadId={chat.firstUnreadId} />,
+            content: <GroupChat g={g} viewerId={b.travelerId} active={tab === "chat"} unread={chat.unread} firstUnreadId={chat.firstUnreadId} />,
           },
           {
             id: "itinerary",
@@ -144,7 +144,7 @@ function Announcements({ g }: { g: Group }) {
   );
 }
 
-function Chat({ g, viewerId, active, unread, firstUnreadId }: { g: Group; viewerId: string; active: boolean; unread: number; firstUnreadId: string | null }) {
+export function GroupChat({ g, viewerId, active, unread, firstUnreadId }: { g: Group; viewerId: string; active: boolean; unread: number; firstUnreadId: string | null }) {
   const byId = new Map(g.messages.map((m) => [m.id, m]));
   const { box, newFrom } = useOpenChat({ active, userId: viewerId, channel: g.channel, unread, firstUnreadId });
   return (

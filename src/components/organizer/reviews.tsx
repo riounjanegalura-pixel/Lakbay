@@ -7,6 +7,8 @@ import { ButtonLink } from "@/components/ui/button";
 import { RATING_WORDS, ReviewQuote, Stars } from "@/components/ui/rating";
 import { EmptyState } from "@/components/ui/surface";
 import { shortName } from "@/components/account/session";
+import { Pager } from "@/components/ui/pager";
+import { usePaged } from "@/lib/list";
 import { OrganizerScreen, PageHead, type OrgCtx } from "./kit";
 
 /**
@@ -21,6 +23,7 @@ export function OrganizerReviews() {
 function Reviews({ ctx }: { ctx: OrgCtx }) {
   const rows = organizerReviews(ctx.db, ctx.user.id);
   const count = rows.length;
+  const paged = usePaged(rows, 6);
 
   if (count === 0)
     return (
@@ -97,7 +100,7 @@ function Reviews({ ctx }: { ctx: OrgCtx }) {
             All reviews
           </CountHeading>
           <ul className="space-y-3">
-            {rows.map((r) => (
+            {paged.shown.map((r) => (
               <li key={r.review.id}>
                 <ReviewQuote
                   review={r.review}
@@ -107,6 +110,7 @@ function Reviews({ ctx }: { ctx: OrgCtx }) {
               </li>
             ))}
           </ul>
+          <Pager page={paged.page} pages={paged.pages} total={paged.total} pageSize={6} noun="reviews" onPage={paged.setPage} />
         </section>
       </div>
     </>

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { adminOverview, adminReceipts, adminRefundWork, payoutRows, pendingListings, reportsForAdmin } from "@/lib/db/repo";
+import { lakbayMoney } from "@/lib/db/reporting";
+import { Money } from "@/components/ui/surface";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Trends } from "@/components/ui/trends";
@@ -41,6 +43,7 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
   // Refunds to approve or send, and late payments waiting for a decision: both are money someone waits on.
   const refundWork = adminRefundWork(ctx.db);
   const oldestRefund = refundWork.oldest;
+  const money = lakbayMoney(ctx.db, ctx.now);
   const payouts = payoutRows(ctx.db, ctx.now).held.filter((p) => !p.refusal);
 
   const primary =
@@ -129,6 +132,23 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
       <PageHead title="Overview" action={primary}>
         <TodayLine />
       </PageHead>
+
+      <ul className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "Held by Lakbay", value: <Money amount={money.held} />, note: plural(money.heldBookings, "booking", "bookings"), href: "/admin/payouts" },
+          { label: "Ready to release", value: money.ready, note: "Past the refund window", href: "/admin/payouts" },
+          { label: "Released this month", value: <Money amount={money.releasedThisMonth} />, note: "To organizers", href: "/admin/payouts" },
+          { label: "Fees this month", value: <Money amount={money.feeThisMonth} />, note: "Lakbay's 10%", href: "/admin/payouts" },
+        ].map((t) => (
+          <li key={t.label} className="min-w-0">
+            <Link href={t.href} className="card-click flex h-full flex-col gap-1 rounded-lg border border-line bg-card p-3 no-underline shadow-paper sm:p-4">
+              <span className="text-sm font-semibold text-ink-2">{t.label}</span>
+              <span className="font-mono text-xl font-semibold tabular text-ink [overflow-wrap:anywhere] sm:text-2xl">{t.value}</span>
+              <span className="text-xs text-ink-3 sm:text-sm">{t.note}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
 
       <WaitingOnYou id="aq-h" queues={queues} />
 

@@ -18,7 +18,7 @@ test("an organizer page shows trips, and none once the organizer is suspended", 
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAs(page, EMAILS.admin);
   await page.goto("/admin/organizers");
-  await page.getByRole("listitem").filter({ hasText: "Tabing Dagat Trips" }).getByRole("button", { name: "Suspend" }).click();
+  await page.getByRole("button", { name: "Suspend Tabing Dagat Trips" }).click();
   await page.getByRole("dialog").getByLabel("Reason").fill("Testing");
   await page.getByRole("dialog").getByRole("button", { name: "Suspend" }).click();
   await page.goto("/organizers/u_org1");

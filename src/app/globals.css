@@ -33,6 +33,8 @@
   --color-harbor: oklch(0.36 0.07 228);
   --color-harbor-ink: oklch(0.3 0.06 228);
   --color-harbor-wash: oklch(0.93 0.022 225);
+  /* The check seal beside a verified organizer */
+  --color-verified: oklch(0.58 0.14 245);
 
   /* Jeepney orange: the 10%. Only the one positive next step per screen, and "your turn".
      Pushed to the edge of the sRGB gamut so it pops: white on sun 4.7:1, sun on paper 4.4:1. */
@@ -145,6 +147,13 @@
   --sidebar-accent-foreground: oklch(0.3 0.06 228);
   --sidebar-border: oklch(0.4 0.045 228);
   --sidebar-ring: oklch(0.97 0.012 85);
+}
+
+/* Hover is a lighter step of the sidebar, never the cream of the current page: cream text stays readable. */
+.app-sidebar [data-sidebar="menu-button"]:not([data-active="true"]):hover,
+.app-sidebar [data-sidebar="trigger"]:hover {
+  background: oklch(0.34 0.058 228);
+  color: var(--color-ink);
 }
 @media (pointer: coarse) {
   :root {
@@ -1772,23 +1781,6 @@ html:has(.submit-bar) {
     max-inline-size: none;
     margin-inline: 0;
   }
-  /* Two queues (open beside closed) from 1280px; stacked below, and alone fills the row. */
-  .queue-pair {
-    container-type: inline-size;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2.5rem;
-  }
-  .queue-pair > * {
-    min-inline-size: 0;
-    margin-block-start: 0 !important;
-  }
-  @media (min-width: 80rem) {
-    .queue-pair:has(> :nth-child(2)) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      align-items: start;
-    }
-  }
   /* The footer lines up with a reading page. A page Next keeps alive but hidden
      (Activity, display: none) does not count. */
   #main:has(> .page-col > .page-read:not([style*="display: none"])) ~ .app-footer > .page-col {
@@ -2178,3 +2170,95 @@ html:has(.submit-bar) {
     break-inside: avoid;
   }
 }
+
+/* ── Record tables (ui/data-table) ───────────────────────────────────── */
+@media (max-width: 39.99rem) {
+  .sheet.sheet-full[open] {
+    block-size: 100dvh;
+    max-block-size: 100dvh;
+    border-radius: 0;
+  }
+}
+.dtable-box {
+  overflow-x: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-card);
+}
+.dtable { border-collapse: collapse; font-size: 0.875rem; }
+.dtable th {
+  background: var(--color-paper-2);
+  padding: 0.25rem 0.75rem;
+  block-size: 2.5rem;
+  text-align: start;
+  font-size: 0.8125rem;
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.dtable td {
+  padding: 0.5rem 0.75rem;
+  border-block-start: 1px solid var(--color-line);
+  vertical-align: middle;
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.dtable [data-align="right"] { text-align: end; }
+.dtable td[data-align="right"] { font-family: var(--font-mono); white-space: nowrap; }
+.dtable-head { display: inline-flex; align-items: center; gap: 0.25rem; }
+.dtable-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 2rem;
+  padding-inline: 0.25rem;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+}
+.dtable-head button[data-on] { background: var(--color-harbor-wash); color: var(--color-harbor-ink); }
+.dtable tbody tr { cursor: pointer; }
+@media (hover: hover) {
+  .dtable tbody tr:hover { background: var(--color-harbor-wash); }
+}
+.dtable-open { display: block; inline-size: 100%; text-align: start; font-weight: 500; color: var(--color-ink); min-block-size: 2rem; }
+.dtable td[data-actions] { white-space: nowrap; text-align: end; }
+.dtable-action {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--radius-md);
+  color: var(--color-harbor);
+  transition: transform 160ms var(--ease-out), background-color 150ms ease;
+}
+.dtable-action:active { transform: scale(0.97); }
+@media (hover: hover) { .dtable-action:hover { background: var(--color-card); } }
+@media (pointer: coarse) { .dtable-action { inline-size: 2.75rem; block-size: 2.75rem; } }
+/* Unread, or waiting on the person looking: line, weight and tint, beside the status chip. */
+.dtable tbody tr[data-attention] { background: var(--color-sun-wash); }
+.dtable tbody tr[data-attention] td:first-child { box-shadow: inset 3px 0 0 var(--color-sun); }
+.dtable tbody tr[data-attention] .dtable-open { font-weight: 700; }
+@media (max-width: 47.99rem) {
+  .dtable-box { overflow: visible; border: 0; background: none; }
+  .dtable, .dtable tbody, .dtable td { display: block; }
+  .dtable thead { display: none; }
+  .dtable tbody tr {
+    display: block;
+    margin-block-end: 0.625rem;
+    padding: 0.5rem 0.25rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-card);
+    overflow: hidden;
+  }
+  .dtable td { display: flex; justify-content: space-between; gap: 1rem; border: 0; padding-block: 0.125rem; text-align: end; }
+  .dtable td::before { content: attr(data-label); flex: none; color: var(--color-ink-3); font-family: var(--font-sans); }
+  .dtable td:first-child, .dtable td[data-phone="title"] { display: block; text-align: start; font-size: 1rem; }
+  .dtable td:first-child::before, .dtable td[data-phone="title"]::before { content: none; }
+  .dtable td[data-phone="hide"] { display: none; }
+  .dtable td[data-actions] { justify-content: flex-end; }
+  .dtable td[data-actions]::before { content: none; }
+}
+
+/* A screen's card shown inside a record pop-up: the pop-up is its paper. */
+.record-card > *,
+.record-card > :is(ul, ol) > li { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; list-style: none; }

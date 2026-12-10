@@ -15,6 +15,7 @@ test("a dispute reaches the organizer, links to the departure and takes one repl
   await signInAs(page, EMAILS.liza);
   await page.goto("/organizer/disputes");
   const main = page.getByRole("main");
+  await main.getByRole("button", { name: /dispute to reply/ }).click();
   await expect(main.getByRole("link", { name: "See the departure" })).toBeVisible();
   await page.screenshot({ path: "test-results/disputes-phone.png", fullPage: true });
   await main.getByRole("textbox").fill("We posted the new meeting point in the group chat on Monday.");

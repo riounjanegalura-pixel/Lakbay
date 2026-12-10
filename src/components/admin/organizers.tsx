@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { organizersForAdmin, repo, type OrganizerReviewRow } from "@/lib/db/repo";
-import { CountHeading } from "@/components/ui/count-heading";
+import { Chip } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";
 import { ReceiptFile } from "@/components/bookings/receipt-file";
 import { Sheet } from "@/components/ui/sheet";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
-import { Notice } from "@/components/ui/surface";
+import { EmptyState, Notice } from "@/components/ui/surface";
 import { Facts, PageHead, ReasonDialog, VerificationChip, errorText, useFlash } from "@/components/organizer/kit";
+import { type Column } from "@/components/ui/data-table";
+import { RecordTable } from "@/components/ui/record-dialog";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
 
 /**
@@ -47,50 +49,68 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
     }
   };
 
+  const status = (r: OrganizerReviewRow) =>
+    r.organizer.suspended ? "Suspended" : { pending: "Waiting", unverified: "No documents", rejected: "Sent back", verified: "Verified" }[r.organizer.verification];
+  // The ones waiting for the admin first.
+  const rows = [...pending, ...rest];
+  const columns: Column<OrganizerReviewRow>[] = [
+    { id: "organizer", header: "Organizer", cell: (r) => r.organizer.brand, sort: true },
+    { id: "contact", header: "Contact", cell: (r) => `${r.user.name} · ${r.user.email}` },
+    { id: "packages", header: "Packages", cell: (r) => r.packages, align: "right", sort: true },
+    {
+      id: "status",
+      header: "Status",
+      filter: true,
+      cell: (r) => (r.organizer.suspended ? <Chip tone="danger" icon="ban">Suspended</Chip> : <VerificationChip status={r.organizer.verification} />),
+    },
+  ];
+
   return (
     <>
       <PageHead title="Organizers">Check each organizer&apos;s government ID and business permit before they can publish trips.</PageHead>
       {flash.node}
 
-      <div className="queue-pair">
-      <section aria-labelledby="ov-h">
-        <CountHeading id="ov-h" count={pending.length} className="mb-3">
-          Waiting for verification
-        </CountHeading>
-        {pending.length === 0 ? (
-          <p className="text-ink-2">Nobody is waiting. Organizers appear here when they send their documents.</p>
-        ) : (
-          <>
-            <p className="mb-4 flex items-start gap-2 text-sm text-ink-3">
-              <Icon name="info" size={16} className="mt-0.5 flex-none" />
-              <span>Open each document before you approve.</span>
-            </p>
-            <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
-              {pending.map((r, i) => (
+      <RecordTable
+        label="Organizers"
+        noun="organizers"
+        rows={rows}
+        rowId={(r) => `${r.organizer.userId}:${r.organizer.verification}`}
+        now={ctx.now}
+        columns={columns}
+        spec={{
+          searchText: (r) => `${r.organizer.brand} ${r.user.name} ${r.user.email}`,
+          filterValue: { status },
+          sortValue: { organizer: (r) => r.organizer.brand, packages: (r) => r.packages },
+        }}
+        needsAttention={(r) => r.organizer.verification === "pending"}
+        actions={[
+          { id: "view", icon: "eye", label: (r) => `View ${r.organizer.brand}` },
+          { id: "suspend", icon: "ban", label: (r) => `Suspend ${r.organizer.brand}`, show: (r) => r.organizer.verification === "verified" && !r.organizer.suspended },
+          { id: "lift", icon: "rotate", label: (r) => `Lift suspension ${r.organizer.brand}`, show: (r) => !!r.organizer.suspended },
+        ]}
+        onAction={(r, action) => (action === "suspend" || action === "lift" ? (setSuspending(r), true) : false)}
+        empty={<EmptyState icon="users" title="No organizers yet" />}
+        titleOf={(r) => r.organizer.brand}
+        render={(r) =>
+          r.organizer.verification === "pending" ? (
+            <div>
+              <p className="mb-4 flex items-start gap-2 text-sm text-ink-3">
+                <Icon name="info" size={16} className="mt-0.5 flex-none" />
+                <span>Open each document before you approve.</span>
+              </p>
+              <ol>
                 <PendingCard
                   key={r.organizer.userId}
                   row={r}
-                  first={i === 0}
+                  first
                   error={error?.id === r.organizer.userId ? error.text : null}
                   onApprove={() => approve(r)}
                   onSendBack={() => setSendBack(r)}
                 />
-              ))}
-            </ol>
-          </>
-        )}
-      </section>
-
-      <section aria-labelledby="oo-h" className="mt-10">
-        <CountHeading id="oo-h" count={rest.length} className="mb-3">
-          {pending.length ? "All other organizers" : "All organizers"}
-        </CountHeading>
-        {rest.length === 0 ? (
-          <p className="text-ink-3">No other organizers.</p>
-        ) : (
-          <ul className="divide-y divide-line rounded-lg border border-line bg-card shadow-paper">
-            {rest.map((r) => (
-              <li key={r.organizer.userId} className="px-4 py-3.5 sm:px-5">
+              </ol>
+            </div>
+          ) : (
+            <div>
                 <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
                   <div className="min-w-0">
                     <p className="font-semibold [overflow-wrap:anywhere]">
@@ -129,12 +149,10 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
                     <span className="font-semibold text-ink">Note sent:</span> {r.organizer.verificationNote}
                   </p>
                 ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      </div>
+            </div>
+          )
+        }
+      />
 
       <ReasonDialog
         open={suspending !== null}

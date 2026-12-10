@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { bookingView, organizerDisputes, repo, type DbState, type ReportRow } from "@/lib/db/repo";
 import { formatDateRange, formatDateTime } from "@/lib/format";
-import { CountHeading } from "@/components/ui/count-heading";
 import { Button } from "@/components/ui/button";
 import { Chip, StatusChip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
+import { type Column } from "@/components/ui/data-table";
+import { RecordTable } from "@/components/ui/record-dialog";
 import { Field, Textarea } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Notice } from "@/components/ui/surface";
@@ -28,11 +29,28 @@ export function OrganizerDisputes() {
 function Disputes({ ctx }: { ctx: OrgCtx }) {
   const rows = organizerDisputes(ctx.db, ctx.user.id);
   // Waiting for your reply first, then oldest.
-  const open = rows
-    .filter((r) => r.report.status === "open")
-    .sort((a, b) => Number(!!a.report.organizerReply) - Number(!!b.report.organizerReply) || a.report.createdAt.localeCompare(b.report.createdAt));
-  const resolved = rows.filter((r) => r.report.status === "resolved");
-  const nextUpId = open.find((r) => !r.report.organizerReply)?.report.id ?? null;
+  const yourTurn = (r: ReportRow) => r.report.status === "open" && !r.report.organizerReply;
+  const state = (r: ReportRow) => (r.report.status === "resolved" ? "Resolved" : r.report.organizerReply ? "With the admin" : "Your turn");
+  // Open first (unanswered before answered, oldest first), then resolved.
+  const rank = (r: ReportRow) => (yourTurn(r) ? 0 : r.report.status === "open" ? 1 : 2);
+  const sorted = [...rows].sort((a, b) => rank(a) - rank(b) || a.report.createdAt.localeCompare(b.report.createdAt));
+  const trip = (r: ReportRow) => r.trip?.c.name ?? "Removed trip";
+  const columns: Column<ReportRow>[] = [
+    { id: "traveler", header: "Traveler", cell: (r) => r.reporter.name, sort: true },
+    { id: "trip", header: "Trip", cell: trip, sort: true, filter: true },
+    { id: "problem", header: "Problem", cell: (r) => <span className="line-clamp-2">{r.report.reason}</span> },
+    { id: "opened", header: "Opened", cell: (r) => formatDateTime(r.report.createdAt), sort: true },
+    {
+      id: "status",
+      header: "Status",
+      cell: (r) => (
+        <Chip tone={r.report.status === "resolved" ? "ok" : yourTurn(r) ? "accent" : "info"} icon={r.report.status === "resolved" ? "check" : yourTurn(r) ? "arrow-right" : "clock"}>
+          {state(r)}
+        </Chip>
+      ),
+      filter: true,
+    },
+  ];
 
   return (
     <>
@@ -40,43 +58,37 @@ function Disputes({ ctx }: { ctx: OrgCtx }) {
         When a joiner disputes a booking, you can give your side once. An admin reads both sides, then resolves it.
       </PageHead>
 
-      {rows.length === 0 ? (
-        <EmptyState icon="flag" title="No disputes about your bookings">
-          <p>If a joiner reports a problem with a booking, it shows here and you are notified.</p>
-        </EmptyState>
-      ) : (
-        <>
-          <div className="queue-pair">
-          <section aria-labelledby="do-h">
-            <CountHeading id="do-h" count={open.length} className="mb-3">
-              Open
-            </CountHeading>
-            {open.length === 0 ? (
-              <p className="text-ink-3">Nothing open. Resolved disputes are below.</p>
-            ) : (
-              <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
-                {open.map((r) => (
-                  <DisputeCard key={r.report.id} db={ctx.db} row={r} organizerId={ctx.user.id} nextUp={r.report.id === nextUpId} />
-                ))}
-              </ol>
-            )}
-          </section>
-
-          {resolved.length > 0 ? (
-            <section aria-labelledby="dr-h" className="mt-10">
-              <CountHeading id="dr-h" count={resolved.length} className="mb-3">
-                Resolved
-              </CountHeading>
-              <ul className="grid gap-4 xl:grid-cols-2 xl:items-start">
-                {resolved.map((r) => (
-                  <DisputeCard key={r.report.id} db={ctx.db} row={r} organizerId={ctx.user.id} nextUp={false} />
-                ))}
-              </ul>
-            </section>
-          ) : null}
-          </div>
-        </>
-      )}
+      <RecordTable
+        label="Disputes"
+        noun="disputes"
+        rows={sorted}
+        rowId={(r) => r.report.id}
+        now={ctx.now}
+        columns={columns}
+        spec={{
+          searchText: (x) => `${x.reporter.name} ${trip(x)} ${x.report.reason} ${x.bookingRef ?? ""}`,
+          filterValue: { trip, status: state },
+          sortValue: { traveler: (x) => x.reporter.name, trip, opened: (x) => x.report.createdAt },
+          dateOf: (x) => x.report.createdAt,
+        }}
+        dateLabel="Opened"
+        needsAttention={yourTurn}
+        actions={[
+          { id: "reply", icon: "chat", label: (x) => `Open ${x.reporter.name}'s dispute to reply`, show: yourTurn },
+          { id: "view", icon: "eye", label: (x) => `View ${x.reporter.name}'s dispute` },
+        ]}
+        empty={
+          <EmptyState icon="flag" title="No disputes about your bookings">
+            <p>If a joiner reports a problem with a booking, it shows here and you are notified.</p>
+          </EmptyState>
+        }
+        titleOf={(r) => `${r.reporter.name}'s dispute`}
+        render={(r) => (
+          <ul>
+            <DisputeCard key={r.report.id} db={ctx.db} row={r} organizerId={ctx.user.id} nextUp={yourTurn(r)} />
+          </ul>
+        )}
+      />
     </>
   );
 }
@@ -98,7 +110,6 @@ function DisputeCard({ db, row, organizerId, nextUp }: { db: DbState; row: Repor
 
   return (
     <li aria-labelledby={id} className={cx("rounded-lg border bg-card p-4 shadow-paper sm:p-5", nextUp ? "border-sun/40 shadow-lift" : "border-line")}>
-      {nextUp ? <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-sun-ink">Next up</p> : null}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 id={id} className="min-w-0 text-lg font-bold leading-snug">
           <span className="sr-only">Dispute about </span>

@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CountHeading } from "@/components/ui/count-heading";
 import { bookingTerms, organizerRefunds, refundSender, repo, type RefundRow, type RefundStatus } from "@/lib/db/repo";
 import { formatDateTime, formatPeso } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Chip, type Tone } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
+import { type Column } from "@/components/ui/data-table";
+import { RecordTable } from "@/components/ui/record-dialog";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { RefundSteps } from "@/components/bookings/refund-steps";
@@ -33,7 +34,17 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
   // The organizer's turn comes first: to decide, or to send money already paid out to them.
   const myTurn = (r: RefundRow) => r.refund.status === "requested" || (r.refund.status === "approved" && refundSender(r.view.booking) === "organizer");
-  const ordered = [...open].sort((a, b) => Number(!myTurn(a)) - Number(!myTurn(b)));
+  // The ones waiting on the organizer first, then the rest, then the closed ones.
+  const rows = [...[...open].sort((a, b) => Number(!myTurn(a)) - Number(!myTurn(b))), ...closed];
+  const lead = (r: RefundRow) => r.view.booking.travelerNames[0];
+  const columns: Column<RefundRow>[] = [
+    { id: "traveler", header: "Traveler", cell: lead, sort: true },
+    { id: "trip", header: "Trip", cell: (r) => r.view.trip.c.name, sort: true, filter: true },
+    { id: "reason", header: "Reason", cell: (r) => <span className="line-clamp-2">{r.refund.reason}</span> },
+    { id: "amount", header: "Amount", cell: (r) => <Money amount={r.refund.amount} />, align: "right", sort: true },
+    { id: "asked", header: "Asked", cell: (r) => formatDateTime(r.refund.requestedAt), sort: true },
+    { id: "status", header: "Status", cell: (r) => <RefundStateChip status={r.refund.status} />, filter: true },
+  ];
 
   const approve = (r: RefundRow) => {
     setError(null);
@@ -52,67 +63,44 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
       </PageHead>
       {flash.node}
 
-      <div className="queue-pair">
-      <section aria-labelledby="open-h">
-        <CountHeading id="open-h" count={open.length} className="mb-3">
-          Open
-        </CountHeading>
-        {ordered.length === 0 ? (
-          <EmptyState icon="refund" title="No open refunds" as="h3">
+      <RecordTable
+        label="Refunds"
+        noun="refunds"
+        rows={rows}
+        rowId={(r) => r.refund.id}
+        now={ctx.now}
+        columns={columns}
+        spec={{
+          searchText: (x) => `${x.view.booking.travelerNames.join(" ")} ${x.view.trip.c.name} ${x.refund.reason}`,
+          filterValue: { trip: (x) => x.view.trip.c.name, status: (x) => ORG_REFUND[x.refund.status].label },
+          sortValue: { traveler: lead, trip: (x) => x.view.trip.c.name, amount: (x) => x.refund.amount, asked: (x) => x.refund.requestedAt },
+          dateOf: (x) => x.refund.requestedAt,
+        }}
+        dateLabel="Asked"
+        needsAttention={myTurn}
+        actions={[
+          { id: "approve", icon: "check", label: (x) => `Open ${lead(x)}'s refund to decide`, show: myTurn },
+          { id: "view", icon: "eye", label: (x) => `View ${lead(x)}'s refund` },
+        ]}
+        empty={
+          <EmptyState icon="refund" title="No open refunds" as="h2">
             <p>When a joiner with a confirmed, paid booking asks to cancel, the request lands here.</p>
           </EmptyState>
-        ) : (
-          <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
-            {ordered.map((r, i) => (
-              <RefundCard
-                key={r.refund.id}
-                row={r}
-                first={i === 0 && myTurn(r)}
-                error={error?.id === r.refund.id ? error.text : null}
-                onApprove={() => approve(r)}
-                onReject={() => setRejecting(r)}
-                onRecord={() => setSending(r)}
-              />
-            ))}
-          </ol>
+        }
+        titleOf={(r) => `${lead(r)}'s refund`}
+        render={(r) => (
+          <ul>
+            <RefundCard
+              row={r}
+              first={myTurn(r)}
+              error={error?.id === r.refund.id ? error.text : null}
+              onApprove={() => approve(r)}
+              onReject={() => setRejecting(r)}
+              onRecord={() => setSending(r)}
+            />
+          </ul>
         )}
-      </section>
-
-      {closed.length ? (
-        <section aria-labelledby="closed-h" className="mt-10">
-          <CountHeading id="closed-h" count={closed.length} className="mb-3">
-            Closed
-          </CountHeading>
-            <ul className="divide-y divide-line rounded-lg border border-line bg-card">
-              {closed.map((r) => (
-                <li key={r.refund.id} className="px-4 py-3 sm:px-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
-                      {r.view.booking.travelerNames[0]} <span className="font-normal text-ink-2">· {r.view.trip.c.name}</span>
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <Money amount={r.refund.amount} className={cx("font-semibold", r.refund.status === "rejected" && "text-ink-3 line-through")} />
-                      <RefundStateChip status={r.refund.status} />
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-ink-3">
-                    {r.refund.status === "recorded" && r.refund.recordedAt ? (
-                      <>
-                        Sent <span className="tabular">{formatDateTime(r.refund.recordedAt)}</span>
-                      </>
-                    ) : r.refund.decidedAt ? (
-                      <>
-                        Decided <span className="tabular">{formatDateTime(r.refund.decidedAt)}</span>
-                      </>
-                    ) : null}
-                    {r.refund.decisionNote ? <> · {r.refund.rejectedBy === "admin" ? "Lakbay" : "Note"}: {r.refund.decisionNote}</> : null}
-                  </p>
-                </li>
-              ))}
-            </ul>
-        </section>
-      ) : null}
-      </div>
+      />
 
       <div className="mt-6">
         <MoneyOutsideNote />
@@ -237,6 +225,11 @@ function RefundCard({
         <p className="mt-4 text-ink-2">
           Send <Money amount={rf.amount} className="font-semibold text-ink" /> to {lead} by GCash or bank transfer (
           <span className="font-mono tabular">{b.refundGcash || traveler.phone}</span>), then record the reference number here.
+        </p>
+      ) : rf.status === "rejected" || rf.status === "recorded" ? (
+        <p className="mt-4 text-ink-2">
+          {rf.status === "recorded" && rf.recordedAt ? <>Sent <span className="tabular">{formatDateTime(rf.recordedAt)}</span></> : rf.decidedAt ? <>Decided <span className="tabular">{formatDateTime(rf.decidedAt)}</span></> : null}
+          {rf.decisionNote ? <> · {rf.rejectedBy === "admin" ? "Lakbay" : "Note"}: {rf.decisionNote}</> : null}
         </p>
       ) : (
         <p className="mt-4 text-ink-2">{rf.status === "organizer_approved" ? "Waiting for Lakbay to approve." : "Lakbay still holds this money and sends it."}</p>

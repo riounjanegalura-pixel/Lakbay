@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { EMAILS, approveRequest, requestSeat, signInAs, uploadReceipt, verifyReceipt } from "./helpers";
+import { EMAILS, approveRequest, requestSeat, signInAs, uploadReceipt, verifyReceipt, openRecord } from "./helpers";
 
 test("a confirmed traveler sees the meet-up card, and the group chat count goes from red to grey", async ({ page }) => {
   test.setTimeout(180_000);
@@ -15,7 +15,7 @@ test("a confirmed traveler sees the meet-up card, and the group chat count goes 
   // The organizer says something in the group chat.
   await signInAs(page, EMAILS.liza);
   await page.goto("/organizer/departures");
-  await page.getByRole("link", { name: /Mt\. Pulag/i }).first().click();
+  await openRecord(page, /Mt\. Pulag/i);
   await page.getByLabel("Message to the group").fill("Meet at the ranger station at 4 PM");
   await page.getByRole("button", { name: /^send/i }).click();
   await expect(page.getByText("Meet at the ranger station at 4 PM")).toBeVisible();
@@ -49,10 +49,11 @@ test("a confirmed traveler sees the meet-up card, and the group chat count goes 
   await expect(page.getByRole("link", { name: /Open the group page/ }).getByText("2 messages, all read")).toBeVisible();
   await page.screenshot({ path: "test-results/confirmed-meetup.png", fullPage: true });
 
-  // Messages lists the group chat, and its row opens the Chat tab. The booking links to the organizer.
+  // Messages opens the group chat in place, with a way over to the booking's group page.
   await page.goto("/messages");
   await page.getByRole("link", { name: /Group chat.*Mt\. Pulag/ }).click();
-  await expect(page.getByRole("tab", { name: /^Chat/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/\/messages\?thread=group/);
+  await expect(page.getByRole("link", { name: "View booking" })).toHaveAttribute("href", /\/bookings\/[^/]+\/group$/);
   await expect(page.getByRole("log", { name: "Group chat" }).getByText("Bring a jacket")).toBeInViewport();
   await page.goto(url);
   await page.getByRole("link", { name: /Message the organizer/ }).click();

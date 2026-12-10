@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { setOrganizerSuspended } from "./actions";
-import { auditTrail, bookingsByStatus, paymentsByMonth } from "./reporting";
+import { payoutRows } from "./organizer-selectors";
+import { auditTrail, bookingsByStatus, lakbayMoney, paymentsByMonth, seatsByDeparture } from "./reporting";
+import { minimumStatus } from "./rules";
 import { createSeed } from "./seed";
 import type { AuditEntry } from "./types";
 
@@ -75,5 +77,34 @@ describe("audit trail references", () => {
   it("keeps the record id on new admin actions", () => {
     const s = setOrganizerSuspended(seed, { adminId, organizerId, suspended: true, reason: "Checking." }, now);
     expect(s.audit!.at(-1)!.ref).toBe(organizerId);
+  });
+});
+
+describe("seats by departure", () => {
+  it("lists only that organizer's upcoming published trips, soonest first", () => {
+    const rows = seatsByDeparture(seed, organizerId, now);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.map((r) => r.startDate)).toEqual(rows.map((r) => r.startDate).sort());
+    for (const r of rows) {
+      const pkg = seed.packages.find((p) => p.id === r.id)!;
+      expect(pkg.organizerId).toBe(organizerId);
+      expect(pkg.status).toBe("published");
+      expect(r.taken).toBe(minimumStatus(pkg, seed.bookings, seed.payments).taken);
+    }
+  });
+});
+
+describe("Lakbay's money", () => {
+  it("counts what is held and ready, and only this Manila month's releases", () => {
+    const old = structuredClone(seed);
+    old.bookings[0].release = { at: "2026-11-30T23:00:00+08:00", amount: 900, cut: 100 };
+    const { held } = payoutRows(old, now);
+    expect(lakbayMoney(old, now)).toEqual({
+      held: held.reduce((n, h) => n + h.amount, 0),
+      heldBookings: held.length,
+      ready: held.filter((h) => !h.refusal).length,
+      releasedThisMonth: 0,
+      feeThisMonth: 0,
+    });
   });
 });

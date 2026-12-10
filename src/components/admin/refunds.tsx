@@ -4,16 +4,16 @@ import { PayMongoRefund, refundableQr } from "./paymongo-refund";
 import { useState } from "react";
 import { adminRefunds, latePaymentsForAdmin, refundSender, repo, type LatePaymentRow, type RefundRow } from "@/lib/db/repo";
 import { KIND_LABEL, METHOD } from "@/components/bookings/booking-labels";
-import { StatusChip } from "@/components/ui/chip";
+import { Chip, StatusChip } from "@/components/ui/chip";
 import { formatDateTime, formatPeso } from "@/lib/format";
-import { CountHeading } from "@/components/ui/count-heading";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { RefundSteps } from "@/components/bookings/refund-steps";
 import { BlockedButton, Facts, PageHead, ReasonDialog, errorText, useFlash } from "@/components/organizer/kit";
-import { openActionPrimary } from "./refund-queue";
+import { type Column } from "@/components/ui/data-table";
+import { RecordTable } from "@/components/ui/record-dialog";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
 
 /** Lakbay's side of refunds: the second approval, and sending the money while Lakbay still holds it. */
@@ -40,49 +40,90 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
     }
   };
 
-  return (
-    <>
-      <PageHead title="Refunds">
-        Approve what organizers passed on. While Lakbay holds the money you send it and record the reference; after release the organizer does.
-      </PageHead>
-      {flash.node}
+  type Row = {
+    id: string;
+    who: string;
+    trip: string;
+    organizer: string;
+    amount: number;
+    date: string;
+    status: string;
+    myTurn: boolean;
+    note: string;
+    late?: LatePaymentRow;
+    open?: RefundRow;
+  };
+  const base = (v: RefundRow["view"]) => ({ who: v.booking.travelerNames[0], trip: v.trip.c.name, organizer: v.trip.organizer.brand });
+  // Late payments first, then open refunds, then everything closed.
+  const rows: Row[] = [
+    ...late.waiting.map((r): Row => ({
+      ...base(r.view),
+      id: `late-${r.payment.id}`,
+      amount: r.review.items.reduce((n, it) => n + it.amount, 0),
+      date: r.review.items[0].submittedAt,
+      status: "Late payment to review",
+      myTurn: true,
+      note: r.review.causeText,
+      late: r,
+    })),
+    ...open.map((r): Row => {
+      const mine = r.refund.status === "approved" && refundSender(r.view.booking) === "admin";
+      const asked = r.refund.status === "organizer_approved" || r.refund.status === "requested";
+      return {
+        ...base(r.view),
+        id: r.refund.id,
+        amount: r.refund.amount,
+        date: r.refund.requestedAt,
+        status: mine ? "To send" : asked ? "To approve" : "Organizer sends",
+        myTurn: mine || asked,
+        note: r.refund.reason,
+        open: r,
+      };
+    }),
+    ...late.decided.map((r): Row => ({
+      ...base(r.view),
+      id: `late-${r.payment.id}`,
+      amount: r.payment.amount,
+      date: r.payment.submittedAt,
+      status: "Closed",
+      myTurn: false,
+      note: `Late payment, ${r.payment.lateReview!.decision === "refund_per_policy" ? "refund per policy" : "no refund"}: ${r.payment.lateReview!.note}`,
+    })),
+    ...closed.map(({ refund: rf, view: v }): Row => ({
+      ...base(v),
+      id: rf.id,
+      amount: rf.amount,
+      date: rf.requestedAt,
+      status: rf.status === "recorded" ? "Sent" : "Rejected",
+      myTurn: false,
+      note: rf.status === "recorded" ? `Sent, reference ${rf.reference ?? "not given"}` : `Rejected: ${rf.decisionNote ?? ""}`,
+    })),
+  ];
 
-      {late.waiting.length > 0 ? (
-        <section aria-labelledby="al-h">
-          <CountHeading id="al-h" count={late.waiting.length} className="mb-1">
-            Late payments to review
-          </CountHeading>
-          <p className="mb-3 max-w-prose text-ink-2">
-            These payments were verified after the trip started. Nothing is refunded automatically: check the booking, the payment and why it is late, then follow the agency&apos;s refund policy or decide no refund. The traveler sees your note.
-          </p>
-          <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
-            {late.waiting.map((r, i) => (
-              <LateCard key={r.payment.id} row={r} first={i === 0} onDecide={(decision) => setDeciding({ row: r, decision })} />
-            ))}
-          </ol>
-        </section>
-      ) : null}
+  const columns: Column<Row>[] = [
+    { id: "traveler", header: "Traveler", cell: (r) => r.who, sort: true },
+    { id: "trip", header: "Trip", cell: (r) => r.trip, sort: true, filter: true },
+    { id: "amount", header: "Amount", cell: (r) => <Money amount={r.amount} />, align: "right", sort: true },
+    { id: "date", header: "Date", cell: (r) => formatDateTime(r.date), sort: true },
+    {
+      id: "status",
+      header: "Status",
+      filter: true,
+      cell: (r) => (
+        <Chip tone={r.myTurn ? "accent" : r.status === "Sent" ? "ok" : r.status === "Rejected" ? "danger" : "info"} icon={r.myTurn ? "arrow-right" : r.status === "Sent" ? "check" : r.status === "Rejected" ? "x" : "clock"}>
+          {r.status}
+        </Chip>
+      ),
+    },
+  ];
 
-      <div className="queue-pair">
-      {open.length > 0 || (closed.length === 0 && late.decided.length === 0) ? (
-      <section aria-labelledby="ar-h" className={late.waiting.length > 0 ? "mt-10" : undefined}>
-        <CountHeading id="ar-h" count={open.length} className="mb-3">
-          Open
-        </CountHeading>
-        {open.length === 0 ? (
-          <EmptyState icon="refund" title="No refunds waiting" as="h3">
-            <p>Refunds appear here once the organizer approves them.</p>
-          </EmptyState>
-        ) : (
-          <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
-            {open.map((r, i) => {
-              const { refund: rf, view: v } = r;
-              const b = v.booking;
-              const lead = b.travelerNames[0];
-              const mine = rf.status === "approved" && refundSender(b) === "admin";
-              const primary = openActionPrimary(i, late.waiting.length);
-              return (
-                <li key={rf.id} aria-labelledby={`ar-${rf.id}`} className={cx("rounded-lg border bg-card p-4 shadow-paper sm:p-5", primary ? "border-sun/40 shadow-lift" : "border-line")}>
+  const openCard = (r: RefundRow) => {
+    const { refund: rf, view: v } = r;
+    const b = v.booking;
+    const lead = b.travelerNames[0];
+    const mine = rf.status === "approved" && refundSender(b) === "admin";
+    return (
+                <li key={rf.id} aria-labelledby={`ar-${rf.id}`} className={"rounded-lg border border-line bg-card p-4"}>
                   <h3 id={`ar-${rf.id}`} className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">
                     {lead}
                     <span className="block font-sans text-base font-medium text-ink-2">
@@ -122,7 +163,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                   <div className="mt-4 flex flex-wrap gap-2">
                     {rf.status === "organizer_approved" || rf.status === "requested" ? (
                       <>
-                        <Button variant={primary ? "primary" : "secondary"} onClick={() => approve(r)}>
+                        <Button variant={"primary"} onClick={() => approve(r)}>
                           <Icon name="check" size={18} />
                           Approve<span className="sr-only"> refund for {lead}</span>
                         </Button>
@@ -131,7 +172,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                         </Button>}
                       </>
                     ) : mine ? (
-                      <Button variant={primary ? "primary" : "secondary"} onClick={() => setSending(r)} aria-haspopup="dialog">
+                      <Button variant={"primary"} onClick={() => setSending(r)} aria-haspopup="dialog">
                         <Icon name="refund" size={18} />
                         Record refund sent<span className="sr-only"> to {lead}</span>
                       </Button>
@@ -142,46 +183,60 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                     )}
                   </div>
                 </li>
-              );
-            })}
-          </ol>
-        )}
-      </section>
-      ) : null}
+    );
+  };
 
-      {closed.length > 0 || late.decided.length > 0 ? (
-        <section aria-labelledby="ac-h" className={open.length > 0 || late.waiting.length > 0 ? "mt-10" : undefined}>
-          <CountHeading id="ac-h" count={closed.length + late.decided.length} className="mb-3">
-            Closed
-          </CountHeading>
-          <ul className="divide-y divide-line rounded-lg border border-line bg-card">
-            {open.length === 0 ? (
-              <li className="px-4 py-3 text-sm text-ink-3 sm:px-5">No refunds waiting. Refunds appear here once the organizer approves them.</li>
-            ) : null}
-            {late.decided.map((r) => {
-              const lr = r.payment.lateReview!;
-              return (
-                <li key={r.payment.id} className="px-4 py-3 sm:px-5 [overflow-wrap:anywhere]">
-                  <span className="font-semibold">{r.view.booking.travelerNames[0]}</span> <span className="text-ink-2">· {r.view.trip.c.name}</span>
-                  <span className="block text-sm text-ink-3">
-                    Late payment, {lr.decision === "refund_per_policy" ? "refund per policy" : "no refund"}: {lr.note}
-                  </span>
-                </li>
-              );
-            })}
-            {closed.map(({ refund: rf, view: v }) => (
-              <li key={rf.id} className="px-4 py-3 sm:px-5 [overflow-wrap:anywhere]">
-                <span className="font-semibold">{v.booking.travelerNames[0]}</span> <span className="text-ink-2">· {v.trip.c.name}</span>
-                <span className="block text-sm text-ink-3">
-                  <Money amount={rf.amount} />{" "}
-                  {rf.status === "recorded" ? `sent, reference ${rf.reference ?? "not given"}` : `rejected: ${rf.decisionNote ?? ""}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      </div>
+  return (
+    <>
+      <PageHead title="Refunds">
+        Approve what organizers passed on. While Lakbay holds the money you send it and record the reference; after release the organizer does.
+      </PageHead>
+      {flash.node}
+
+      <RecordTable
+        label="Refunds"
+        noun="refunds"
+        rows={rows}
+        rowId={(r) => r.id}
+        now={ctx.now}
+        columns={columns}
+        spec={{
+          searchText: (r) => `${r.who} ${r.trip} ${r.organizer} ${r.note}`,
+          filterValue: { trip: (r) => r.trip, status: (r) => r.status },
+          sortValue: { traveler: (r) => r.who, trip: (r) => r.trip, amount: (r) => r.amount, date: (r) => r.date },
+          dateOf: (r) => r.date,
+        }}
+        needsAttention={(r) => r.myTurn}
+        actions={[
+          { id: "decide", icon: "check", label: (r) => `Open ${r.who}'s refund to decide`, show: (r) => r.myTurn },
+          { id: "view", icon: "eye", label: (r) => `View ${r.who}'s refund` },
+        ]}
+        empty={
+          <EmptyState icon="refund" title="No refunds waiting">
+            <p>Refunds appear here once the organizer approves them.</p>
+          </EmptyState>
+        }
+        titleOf={(r) => `${r.who}'s refund`}
+        render={(r) =>
+          r.late ? (
+            <ol>
+              <LateCard row={r.late} first onDecide={(decision) => setDeciding({ row: r.late!, decision })} />
+            </ol>
+          ) : r.open ? (
+            <ol>{openCard(r.open)}</ol>
+          ) : (
+            <div>
+              <p className="font-semibold">
+                {r.trip} with {r.organizer}
+              </p>
+              <p className="mt-1">
+                <Money amount={r.amount} />
+              </p>
+              <p className="mt-2 text-ink-2 [overflow-wrap:anywhere]">{r.note}</p>
+            </div>
+          )
+        }
+      />
 
       <ReasonDialog
         open={deciding !== null}

@@ -6,12 +6,12 @@ test("departures say how soon each leaves, and empty ones offer no passenger lis
   await signInAs(page, EMAILS.marco);
   await page.goto("/organizer/departures");
   const main = page.getByRole("main");
-  const moalboal = main.getByRole("listitem").filter({ hasText: "Moalboal" });
+  const moalboal = main.locator("tbody tr").filter({ hasText: "Moalboal" });
   await expect(moalboal.getByText(/Leaves in \d+ days/)).toBeVisible();
-  await expect(moalboal.getByRole("link", { name: /Passenger list/ })).toBeVisible();
-  const coron = main.getByRole("listitem").filter({ hasText: "Coron" });
+  await expect(moalboal.getByRole("button", { name: /Passenger list/ })).toBeVisible();
+  const coron = main.locator("tbody tr").filter({ hasText: "Coron" });
   await expect(coron.getByText("No bookings yet")).toBeVisible();
-  await expect(coron.getByRole("link", { name: /Passenger list/ })).toHaveCount(0);
+  await expect(coron.getByRole("button", { name: /Passenger list/ })).toHaveCount(0);
   await page.screenshot({ path: "test-results/departures-phone.png", fullPage: true });
 });
 

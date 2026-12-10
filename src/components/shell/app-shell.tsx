@@ -29,7 +29,8 @@ import { NAV, ROLE_HOME, ROLE_LABEL, isActive, splitForTabs, type NavItem } from
 import { PublicFooter } from "./footer";
 import { PublicHeader } from "./public-header";
 import { AppSidebar } from "./app-sidebar";
-import { InitialsTile, VerifiedLine } from "./account-menu";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { InitialsTile } from "./account-menu";
 import { accountLine, isVerifiedOrganizer } from "./account-menu-model";
 import { SidebarProvider } from "@/components/shadcn/sidebar";
 import { RAIL_KEY, RAIL_WIDE_QUERY } from "./shell-boot";
@@ -117,7 +118,9 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
         {mode !== "app" ? <PublicHeader className="public-only" /> : null}
         {mode !== "public" ? (
-          <header className="app-only flex min-h-[3.75rem] items-center justify-between gap-2 border-b border-line px-4 py-2 md:hidden">
+          <header className="app-only flex min-h-[3.75rem] items-center justify-between gap-2 border-b border-line px-4 py-2 md:min-h-0 md:justify-end md:border-b-0 md:px-8 md:pb-0 md:pt-3 xl:px-12">
+            {/* The sidebar carries the name on wider screens; the bell stays at the top on every screen. */}
+            <div className="contents md:hidden">
             {role === "organizer" && user?.role === "organizer" && account ? (
               // Organizer: their business is the place they work in, so it names the bar.
               <Link
@@ -142,7 +145,8 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
               </span>
             )}
             {/* Travelers have Notifications in the tab bar, so no second bell. */}
-            {user && role !== "traveler" ? <BellButton count={bellCount} onClick={openBell} className="-mr-2 flex-none" /> : null}
+            </div>
+            {user ? <BellButton count={bellCount} onClick={openBell} className="-mr-2 flex-none" /> : null}
           </header>
         ) : null}
 
@@ -366,8 +370,10 @@ function TabBar({ items, pathname, unread, account, onSignOut }: TabBarProps & {
               <InitialsTile name={account.name} size="lg" />
               <span className="grid min-w-0 flex-1 leading-snug">
                 <span className="truncate font-bold">{account.name}</span>
-                <span className="truncate text-sm text-ink-2">{account.line}</span>
-                {account.verified ? <VerifiedLine /> : null}
+                <span className="flex min-w-0 items-center gap-1 text-sm text-ink-2">
+                  <span className="truncate">{account.line}</span>
+                  {account.verified ? <VerifiedBadge className="size-4" /> : null}
+                </span>
                 <span className="sr-only">, open your profile</span>
               </span>
               <Icon name="chevron-right" size={18} className="flex-none text-ink-3" />

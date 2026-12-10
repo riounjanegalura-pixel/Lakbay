@@ -20,6 +20,9 @@ import { Chip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
+import { Bento, Tile } from "@/components/ui/bento";
+import { SeatsChart } from "@/components/ui/seats-chart";
+import { seatsByDeparture } from "@/lib/db/reporting";
 import { Trends } from "@/components/ui/trends";
 import { useNow } from "@/components/ui/use-now";
 import { OrganizerScreen, PageHead, SlotsMeter, VERIFICATION, ViabilityChip, manilaToday, useCreatePackage, type OrgCtx } from "./kit";
@@ -58,6 +61,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
   const toSend = refunds.length - toDecide;
   const today = manilaToday(now);
   const upcoming = ov.upcoming.filter((p) => p.pkg.content.startDate >= today).sort((a, b) => a.pkg.content.startDate.localeCompare(b.pkg.content.startDate));
+  const seats = seatsByDeparture(db, user.id, now).slice(0, 5);
   const nextHold = requests[0]?.view.holdDeadline;
   const verified = org.verification === "verified";
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -205,7 +209,11 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
 
       <Trends db={db} now={now} organizerId={user.id} className="mt-10" />
 
-      <section aria-labelledby="up-h" className="mt-10">
+      <Bento className="mt-8">
+      <Tile id="seats-h" title="Seats filled" className="lg:col-span-5 lg:self-start">
+        {seats.length ? <SeatsChart rows={seats} /> : <p className="text-ink-3">Seats show here once a package is published.</p>}
+      </Tile>
+      <section aria-labelledby="up-h" className="min-w-0 lg:col-span-7">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="up-h" className="text-xl font-bold">
             Upcoming departures
@@ -273,6 +281,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
           </div>
         ) : null}
       </section>
+      </Bento>
     </>
   );
 }

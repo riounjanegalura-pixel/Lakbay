@@ -15,6 +15,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/c
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
 import { initials } from "@/components/account/session";
 import { cx } from "@/components/ui/cx";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { Icon } from "@/components/ui/icon";
 import type { Role, User } from "@/lib/db/repo";
 import {
@@ -40,23 +41,12 @@ export function InitialsTile({ name, size = "md" }: { name: string; size?: "md" 
   );
 }
 
-/** "Verified organizer" with a check: a word and an icon, never colour alone. */
-export function VerifiedLine({ className }: { className?: string }) {
-  return (
-    <span className={cx("flex items-center gap-1 text-[0.8125rem] font-semibold text-ok", className)}>
-      <Icon name="check" size={14} />
-      Verified organizer
-    </span>
-  );
-}
-
 const itemClass =
   "min-h-11 gap-3 rounded-md px-2.5 text-[0.9375rem] font-medium text-ink focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-(--focus-ring) [&_svg:not([class*='text-'])]:text-ink-3";
 
 /**
  * The signed-in person's account button at the sidebar foot (shadcn NavUser pattern on the
- * existing dropdown-menu). Open: initials, name, business or role, chevrons; "Verified organizer"
- * under it when true. Collapsed (icon rail): the initials only, with name and role as tooltip and
+ * existing dropdown-menu). Open: initials, name, business or role (with the verified badge when true), chevrons. Collapsed (icon rail): the initials only, with name and role as tooltip and
  * accessible name. The menu: who you are, then Profile, Business settings (organizers), Help,
  * a separator and Sign out in the danger tone. Radix gives Enter/Space/arrows, Escape returns focus.
  */
@@ -96,8 +86,9 @@ export function AccountMenu({
                     <span className="truncate text-sm font-bold" title={user.name}>
                       {user.name}
                     </span>
-                    <span className="truncate text-[0.8125rem] text-ink-3" title={line}>
-                      {line}
+                    <span className="flex min-w-0 items-center gap-1 text-[0.8125rem] text-ink-3" title={line}>
+                      <span className="truncate">{line}</span>
+                      {verified ? <VerifiedBadge className="size-4" /> : null}
                     </span>
                   </span>
                   <ChevronsUpDown aria-hidden="true" className="size-4 flex-none text-ink-3" strokeWidth={1.75} />
@@ -122,8 +113,10 @@ export function AccountMenu({
               <InitialsTile name={user.name} size="lg" />
               <span className="grid min-w-0 leading-snug">
                 <span className="truncate text-[0.9375rem] font-bold text-ink">{user.name}</span>
-                <span className="truncate text-[0.8125rem] text-ink-2">{line}</span>
-                {verified ? <VerifiedLine className="mt-0.5" /> : null}
+                <span className="flex min-w-0 items-center gap-1 text-[0.8125rem] text-ink-2">
+                  <span className="truncate">{line}</span>
+                  {verified ? <VerifiedBadge className="size-4" /> : null}
+                </span>
               </span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator className="mx-1 bg-line" />
@@ -145,7 +138,6 @@ export function AccountMenu({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        {verified ? <VerifiedLine className="mx-1 mt-2 group-data-[collapsible=icon]:hidden" /> : null}
       </SidebarMenuItem>
     </SidebarMenu>
   );

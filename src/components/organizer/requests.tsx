@@ -5,42 +5,64 @@ import { organizerRequests, repo, type RequestRow } from "@/lib/db/repo";
 import { formatDate, formatDateRange, formatDateTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Countdown } from "@/components/ui/countdown";
-import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { Chip } from "@/components/ui/chip";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { RecordDialog } from "@/components/ui/record-dialog";
+import { useRecordView } from "@/lib/list";
 import { BornOn, DateAnswerChip, OrganizerScreen, PageHead, ReasonDialog, errorText, useFlash, type OrgCtx } from "./kit";
 import { dateChangeOpen } from "@/components/bookings/booking-progress";
 
-/**
- * Booking requests, soonest hold expiry first. The first card is "Next up"
- * and carries the screen's one orange button; every other card's Approve is
- * outlined, so the queue reads top-down and nothing competes with it.
- */
+/** Booking requests, soonest hold expiry first. A row opens the request; Approve and Decline live in it. */
 export function OrganizerRequests() {
   return <OrganizerScreen title="Booking requests">{(ctx) => <Requests ctx={ctx} />}</OrganizerScreen>;
 }
 
+const rowId = (r: RequestRow) => r.view.booking.id;
+const lead = (r: RequestRow) => r.view.booking.travelerNames[0];
+
 function Requests({ ctx }: { ctx: OrgCtx }) {
   const rows = organizerRequests(ctx.db, ctx.user.id);
   const flash = useFlash();
+  const view = useRecordView(rows, rowId);
   const [declining, setDeclining] = useState<RequestRow | null>(null);
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
+
+  const open = (r: RequestRow) => {
+    setError(null);
+    view.show(r);
+  };
 
   const approve = (r: RequestRow) => {
     setError(null);
     try {
       repo.approveBooking({ bookingId: r.view.booking.id, organizerId: ctx.user.id });
+      view.close();
       flash.show(
         <>
-          Approved {r.view.booking.travelerNames[0]}&apos;s request for {r.view.trip.c.name}. Their 24-hour clock to pay has started.
+          Approved {lead(r)}&apos;s request for {r.view.trip.c.name}. Their 24-hour clock to pay has started.
         </>,
       );
     } catch (e) {
-      setError({ id: r.view.booking.id, text: errorText(e) });
+      setError({ id: rowId(r), text: errorText(e) });
     }
   };
 
+  const columns: Column<RequestRow>[] = [
+    { id: "traveler", header: "Traveler", cell: (r) => lead(r) + (r.view.booking.seats > 1 ? ` + ${r.view.booking.seats - 1}` : ""), sort: true },
+    { id: "trip", header: "Trip", cell: (r) => r.view.trip.c.name, sort: true, filter: true },
+    { id: "seats", header: "Seats", cell: (r) => r.view.booking.seats, align: "right" },
+    { id: "total", header: "Total", cell: (r) => <Money amount={r.view.total} />, align: "right", sort: true },
+    {
+      id: "deadline",
+      header: "Answer by",
+      cell: (r) => (r.view.holdDeadline ? formatDateTime(r.view.holdDeadline) : <DateAnswerChip />),
+      sort: true,
+    },
+  ];
+
+  const r = view.row;
   return (
     <>
       <PageHead title="Booking requests">
@@ -48,31 +70,72 @@ function Requests({ ctx }: { ctx: OrgCtx }) {
       </PageHead>
       {flash.node}
 
-      {rows.length === 0 ? (
-        <EmptyState
-          icon="inbox"
-          title="No requests waiting"
-          action={
-            <ButtonLink href="/organizer/departures" variant="secondary">
-              See your departures
-            </ButtonLink>
+      <DataTable
+        label="Booking requests"
+        noun="requests"
+        rows={rows}
+        rowId={rowId}
+        now={ctx.now}
+        columns={columns}
+        spec={{
+          searchText: (x) => `${x.view.booking.travelerNames.join(" ")} ${x.view.trip.c.name}`,
+          filterValue: { trip: (x) => x.view.trip.c.name },
+          sortValue: { traveler: lead, trip: (x) => x.view.trip.c.name, total: (x) => x.view.total, deadline: (x) => x.view.holdDeadline ?? "~" },
+          dateOf: (x) => x.view.booking.createdAt,
+        }}
+        dateLabel="Asked"
+        needsAttention={() => true}
+        actions={[
+          { id: "approve", icon: "check", label: (x) => `Open ${lead(x)}'s request to approve` },
+          { id: "view", icon: "eye", label: (x) => `View ${lead(x)}'s request` },
+        ]}
+        onOpen={open}
+        empty={
+          <EmptyState
+            icon="inbox"
+            title="No requests waiting"
+            action={
+              <ButtonLink href="/organizer/departures" variant="secondary">
+                See your departures
+              </ButtonLink>
+            }
+          />
+        }
+      />
+
+      {r ? (
+        <RecordDialog
+          open={view.open}
+          onClose={view.close}
+          title={`${lead(r)}'s request`}
+          facts={[
+            ["Trip", r.view.trip.c.name],
+            ["Dates", formatDateRange(r.view.trip.c.startDate, r.view.trip.c.endDate)],
+            ["Total", <Money key="t" amount={r.view.total} />],
+            ["Plan", planLabel(r.view)],
+            ["Slots left", <span key="l" className="font-mono tabular">{r.slotsLeft}</span>],
+          ]}
+          actions={
+            <>
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  view.close();
+                  setDeclining(r);
+                }}
+              >
+                Decline<span className="sr-only"> {lead(r)}</span>
+              </Button>
+              <Button variant="primary" onClick={() => approve(r)} aria-describedby="rq-help">
+                <Icon name="check" size={18} />
+                Approve<span className="sr-only"> {lead(r)}</span>
+              </Button>
+            </>
           }
-        />
-      ) : (
-        <ol aria-label={`${rows.length} ${rows.length === 1 ? "request" : "requests"}, soonest to expire first`} className="grid gap-4 xl:grid-cols-2 xl:items-start">
-          {rows.map((r, i) => (
-            <RequestCard
-              key={r.view.booking.id}
-              row={r}
-              now={ctx.now}
-              first={i === 0}
-              error={error?.id === r.view.booking.id ? error.text : null}
-              onApprove={() => approve(r)}
-              onDecline={() => setDeclining(r)}
-            />
-          ))}
-        </ol>
-      )}
+        >
+          <RequestDetails row={r} now={ctx.now} error={error?.id === rowId(r) ? error.text : null} />
+        </RecordDialog>
+      ) : null}
 
       <ReasonDialog
         open={declining !== null}
@@ -116,39 +179,11 @@ export function planLabel(r: { booking: { plan: string; balanceDueDate: string }
   );
 }
 
-function RequestCard({
-  row,
-  now,
-  first,
-  error,
-  onApprove,
-  onDecline,
-}: {
-  row: RequestRow;
-  now: Date;
-  first: boolean;
-  error: string | null;
-  onApprove: () => void;
-  onDecline: () => void;
-}) {
+function RequestDetails({ row, now, error }: { row: RequestRow; now: Date; error: string | null }) {
   const { view: v } = row;
   const b = v.booking;
-  const lead = b.travelerNames[0];
-  const id = `rq-${b.id}`;
   return (
-    <li
-      aria-labelledby={id}
-      className={cx("rounded-lg border bg-card p-4 shadow-paper sm:p-5", first ? "border-sun/40 shadow-lift" : "border-line")}
-    >
-      {first ? (
-        <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-sun-ink">Next up</p>
-      ) : null}
-      <h2 id={id} className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">
-        {lead}
-        {b.seats > 1 ? <span className="font-sans font-medium text-ink-2"> + {b.seats - 1}</span> : null}
-        <span className="block font-sans text-base font-medium text-ink-2">{v.trip.c.name}</span>
-      </h2>
-      <p className="font-mono text-sm tabular text-ink-3">{formatDateRange(v.trip.c.startDate, v.trip.c.endDate)}</p>
+    <div>
       {row.samePerson ? (
         <p className="mt-2">
           <Chip tone="neutral" icon="user">
@@ -190,22 +225,6 @@ function RequestCard({
         </ol>
       </div>
 
-      {/* One line each, so Approve stays on a phone's first screen. The seat count is already in the joiner list. */}
-      <dl className="mt-3 space-y-1 border-t border-line pt-3 text-[0.9375rem]">
-        {(
-          [
-            ["Total", <Money key="t" amount={v.total} />],
-            ["Plan", planLabel(v)],
-            ["Slots left", <span key="l" className="font-mono tabular">{row.slotsLeft}</span>],
-          ] as const
-        ).map(([k, val]) => (
-          <div key={k} className="flex gap-3">
-            <dt className="w-20 flex-none text-ink-3">{k}</dt>
-            <dd className="min-w-0 font-semibold">{val}</dd>
-          </div>
-        ))}
-      </dl>
-
       {error ? (
         <div role="alert" className="mt-4">
           <Notice tone="danger" icon="alert" title="Not approved">
@@ -213,19 +232,9 @@ function RequestCard({
           </Notice>
         </div>
       ) : null}
-
-      <div className="mt-4 flex gap-2">
-        <Button variant="primary" className="flex-1 sm:flex-none" onClick={onApprove} aria-describedby={`${id}-help`}>
-          <Icon name="check" size={18} />
-          Approve<span className="sr-only"> {lead}</span>
-        </Button>
-        <Button variant="quiet" className="flex-1 sm:flex-none" onClick={onDecline} aria-haspopup="dialog">
-          Decline<span className="sr-only"> {lead}</span>
-        </Button>
-      </div>
-      <p id={`${id}-help`} className="mt-2 text-sm text-ink-3">
-        Approving starts {lead}&apos;s 24-hour clock to pay Lakbay.
+      <p id="rq-help" className="mt-3 text-sm text-ink-3">
+        Approving starts {b.travelerNames[0]}&apos;s 24-hour clock to pay Lakbay.
       </p>
-    </li>
+    </div>
   );
 }

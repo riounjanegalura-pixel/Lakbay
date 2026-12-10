@@ -24,11 +24,16 @@ test("a fund can be used from the wallet; an expired one cannot", async ({ page 
   });
   await page.reload();
   await expect(page.getByText(/to use with /)).toBeVisible();
-  const cards = page.getByTestId("fund-card");
-  await expect(cards).toHaveCount(2);
-  await expect(cards.first().getByRole("link", { name: /See trips by / })).toHaveAttribute("href", /\/organizers\//);
-  await expect(cards.last().getByText("Expired", { exact: true })).toBeVisible();
-  await expect(cards.last().getByRole("link", { name: /See trips by / })).toHaveCount(0);
+  const rows = page.getByRole("table", { name: "Travel funds" }).locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  const card = page.getByRole("dialog").getByTestId("fund-card");
+  await expect(rows.last().getByText("Expired", { exact: true })).toBeVisible();
+  await rows.last().click();
+  await expect(card.getByRole("link", { name: /See trips by / })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await rows.first().click();
+  await expect(card.getByRole("link", { name: /See trips by / })).toHaveAttribute("href", /\/organizers\//);
+  await page.keyboard.press("Escape");
   for (const [name, width, height] of [["m", 360, 780], ["d", 1280, 900]] as const) {
     await page.setViewportSize({ width, height });
     await page.screenshot({ path: `test-results/wallet-${name}.png` });
