@@ -1,5 +1,6 @@
 "use client";
 
+import { CountHeading } from "@/components/ui/count-heading";
 import { groupChannel, repo, threadMessages, type Package } from "@/lib/db/repo";
 import { shortName } from "@/components/account/session";
 import { Composer, MessageList } from "@/components/messages/chat";
@@ -15,9 +16,9 @@ export function DepartureGroupChat({ ctx, pkg, canPost, sendVariant }: { ctx: Or
   const msgs = threadMessages(ctx.db, channel);
   return (
     <section aria-labelledby="gc-h" className="mt-8">
-      <h2 id="gc-h" className="text-xl font-bold">
-        Group chat <span className="font-mono text-base font-semibold tabular text-ink-3">{msgs.length}</span>
-      </h2>
+      <CountHeading id="gc-h" count={msgs.length}>
+        Group chat
+      </CountHeading>
       <p className="mb-4 mt-1 max-w-[62ch] text-sm text-ink-3">
         Confirmed joiners read and post here from their group page. Use announcements for news everyone must see; they also notify.
       </p>

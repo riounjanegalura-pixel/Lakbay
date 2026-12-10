@@ -91,7 +91,7 @@ export function AppSidebar({
           </SidebarMenuItem>
         </SidebarMenu>
         {/* shadcn's SidebarTrigger (aria-label, Ctrl/Cmd+B works anywhere). */}
-        <SidebarTrigger className="size-9 flex-none text-ink-3 hover:bg-card hover:text-ink" title="Collapse or expand the sidebar (Ctrl+B)" />
+        <SidebarTrigger className="size-9 pointer-coarse:size-11 flex-none text-ink-3 hover:bg-card hover:text-ink" title="Collapse or expand the sidebar (Ctrl+B)" />
       </SidebarHeader>
 
       <SidebarContent>

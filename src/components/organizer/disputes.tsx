@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { bookingView, organizerDisputes, repo, type DbState, type ReportRow } from "@/lib/db/repo";
 import { formatDateRange, formatDateTime } from "@/lib/format";
+import { CountHeading } from "@/components/ui/count-heading";
 import { Button } from "@/components/ui/button";
 import { Chip, StatusChip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
@@ -46,9 +47,9 @@ function Disputes({ ctx }: { ctx: OrgCtx }) {
       ) : (
         <>
           <section aria-labelledby="do-h">
-            <h2 id="do-h" className="mb-3 text-xl font-bold">
-              Open <span className="font-mono text-base font-semibold tabular text-ink-3">{open.length}</span>
-            </h2>
+            <CountHeading id="do-h" count={open.length} className="mb-3">
+              Open
+            </CountHeading>
             {open.length === 0 ? (
               <p className="text-ink-3">Nothing open. Resolved disputes are below.</p>
             ) : (
@@ -62,9 +63,9 @@ function Disputes({ ctx }: { ctx: OrgCtx }) {
 
           {resolved.length > 0 ? (
             <section aria-labelledby="dr-h" className="mt-10">
-              <h2 id="dr-h" className="mb-3 text-xl font-bold">
-                Resolved <span className="font-mono text-base font-semibold tabular text-ink-3">{resolved.length}</span>
-              </h2>
+              <CountHeading id="dr-h" count={resolved.length} className="mb-3">
+                Resolved
+              </CountHeading>
               <ul className="grid gap-4 xl:grid-cols-2 xl:items-start">
                 {resolved.map((r) => (
                   <DisputeCard key={r.report.id} db={ctx.db} row={r} organizerId={ctx.user.id} nextUp={false} />

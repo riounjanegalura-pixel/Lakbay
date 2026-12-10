@@ -14,7 +14,9 @@ function progress(r: Refund): { done: number; rejectedBy: string | null } {
 export function RefundSteps({ refund, className }: { refund: Refund; className?: string }) {
   const { done, rejectedBy } = progress(refund);
   return (
-    <ol className={cx("grid grid-cols-2 gap-1.5 sm:grid-cols-4", className)} aria-label="Refund steps">
+    // Four across only where the card itself has room: in a narrow card the words broke apart.
+    <div className={cx("@container", className)}>
+    <ol className="grid grid-cols-2 gap-1.5 @xl:grid-cols-4" aria-label="Refund steps">
       {STEPS.map((label, i) => {
         const state = i < done ? "done" : i === done ? (rejectedBy ? "rejected" : "current") : "todo";
         return (
@@ -38,5 +40,6 @@ export function RefundSteps({ refund, className }: { refund: Refund; className?:
         );
       })}
     </ol>
+    </div>
   );
 }

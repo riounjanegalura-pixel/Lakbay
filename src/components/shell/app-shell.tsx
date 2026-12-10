@@ -25,7 +25,8 @@ import { Icon } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
 import { useNow } from "@/components/ui/use-now";
 import { BellButton, NotificationSheet } from "@/components/notifications/notifications";
-import { ILLUSTRATIVE_NOTE, NAV, ROLE_HOME, ROLE_LABEL, isActive, splitForTabs, type NavItem } from "./nav";
+import { NAV, ROLE_HOME, ROLE_LABEL, isActive, splitForTabs, type NavItem } from "./nav";
+import { PublicFooter } from "./footer";
 import { PublicHeader } from "./public-header";
 import { AppSidebar } from "./app-sidebar";
 import { InitialsTile, VerifiedLine } from "./account-menu";
@@ -151,11 +152,12 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
           className="flex-1 px-4 pt-5 pb-[calc(var(--tabbar-h)+var(--safe-bottom)+1.5rem)] focus:outline-none sm:px-6 md:px-8 md:pt-8 md:pb-10 xl:px-12"
         >
           <div className="page-col">{children}</div>
-          {/* Hidden by CSS while the page shows a loading shape (`main:has([aria-busy])`): otherwise the
-              footer sits in view under the short skeleton and is pushed down when the real content
-              arrives (a layout shift). Appearing below the content shifts nothing. */}
-          <Footer signedIn={user !== null} onSignOut={signOut} phoneLinks={splitForTabs(items).more.length === 0} />
         </main>
+        {/* Only signed-out visitors get a footer (signed in, Help, Profile and Sign out are in the
+            sidebar or the More sheet). It is hidden by CSS while the page shows a loading shape (`#main:has([aria-busy])`):
+            otherwise a footer sits in view under the short skeleton and is pushed down when the real
+            content arrives (a layout shift). Appearing below the content shifts nothing. */}
+        {mode !== "app" ? <PublicFooter /> : null}
       </div>
 
       <Suspense fallback={null}>
@@ -173,67 +175,10 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
   );
 }
 
-/**
- * The sample-data and no-money lines on every page. Signed out it also links Help and Sign in.
- * Signed in, Help, Profile and Sign out live in the sidebar's account menu (768px+) and the
- * phone More sheet. A phone role with no More sheet (traveler, admin: five tabs) keeps them
- * here below 768px, or Help and Sign out would have no way in on a phone.
- */
-function Footer({ signedIn, onSignOut, phoneLinks }: { signedIn: boolean; onSignOut: () => void; phoneLinks: boolean }) {
-  const link = "inline-flex min-h-11 items-center font-semibold text-harbor";
-  if (signedIn && !phoneLinks) return <FooterNotes />;
-  return (
-    <FooterNotes>
-      <nav aria-label="Footer" className={cx("mt-2", signedIn && "md:hidden")}>
-        <ul className="flex flex-wrap gap-x-5">
-          <li>
-            <Link href="/help" className={link}>
-              Help
-            </Link>
-          </li>
-          {signedIn ? (
-            <>
-              <li>
-                <Link href="/profile" className={link}>
-                  Profile
-                </Link>
-              </li>
-              <li>
-                <button type="button" onClick={onSignOut} className={cx(link, "border-0 bg-transparent p-0")}>
-                  Sign out
-                </button>
-              </li>
-            </>
-          ) : (
-            <li>
-              <Link href="/login" className={link}>
-                Sign in
-              </Link>
-            </li>
-          )}
-        </ul>
-      </nav>
-    </FooterNotes>
-  );
-}
-
-function FooterNotes({ children }: { children?: ReactNode }) {
-  return (
-    <footer className="app-footer page-col mt-14 border-t border-line pt-4 text-sm text-ink-3">
-      <p>{ILLUSTRATIVE_NOTE}</p>
-      <p className="mt-1">
-        Lakbay holds your payment and releases it to the organizer later. Capstone demo: the prices shown are
-        never charged.
-      </p>
-      {children}
-    </footer>
-  );
-}
-
 /** Who is signed in, as the account button and the More sheet show it. */
 type Account = { name: string; line: string; verified: boolean };
 
-/** Help at the end of the phone More sheet (the signed-in footer no longer links it). */
+/** Help at the end of the phone More sheet (signed-in pages have no footer). */
 const HELP_ITEM: NavItem = { href: "/help", label: "Help", icon: "info" };
 
 function NavBadge({ count, alert, className }: { count: number; alert?: boolean; className?: string }) {
@@ -348,7 +293,7 @@ function TabBar({ items, pathname, unread, account, onSignOut }: TabBarProps & {
           {tabs.map((item) => {
             const on = pathname !== null && isActive(item, pathname);
             return (
-              <li key={item.href} className="flex min-w-0 flex-[1_1_auto]">
+              <li key={item.href} className="flex min-w-11 flex-[1_1_auto]">
                 <Link href={item.href} aria-current={on ? "page" : undefined} className={cx(cell, "w-full")}>
                   <span className="relative">
                     <Icon name={item.icon} size={22} />
@@ -367,7 +312,7 @@ function TabBar({ items, pathname, unread, account, onSignOut }: TabBarProps & {
             );
           })}
           {more.length > 0 ? (
-            <li className="flex min-w-0 flex-[1_1_auto]">
+            <li className="flex min-w-11 flex-[1_1_auto]">
               <button
                 type="button"
                 className={cx(cell, "w-full border-0 bg-transparent")}

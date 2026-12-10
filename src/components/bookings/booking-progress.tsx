@@ -293,7 +293,7 @@ export function BookingProgress({
   const j = journey;
   const allDone = !j.ended && j.current >= JOURNEY_STEPS.length;
   return (
-    <section aria-labelledby={headingId ?? "journey-h"} className={cx("rounded-lg border border-line bg-card px-1.5 pb-4 pt-3.5 shadow-paper sm:px-5", className)}>
+    <section aria-labelledby={headingId ?? "journey-h"} className={cx("rounded-lg border border-line bg-card px-1.5 pb-4 pt-3.5 shadow-paper max-[24rem]:px-1 sm:px-5", className)}>
       {/* px-1.5 on phones so five labels fit at 360px without breaking words */}
       <h2 id={headingId ?? "journey-h"} className="sr-only">
         Booking progress
@@ -324,7 +324,7 @@ export function BookingProgress({
               </span>
               <span
                 className={cx(
-                  "max-w-full text-xs leading-tight tracking-[-0.01em] sm:text-sm sm:tracking-normal",
+                  "max-w-full text-xs leading-tight tracking-[-0.01em] max-[24rem]:max-w-none max-[24rem]:whitespace-nowrap max-[24rem]:tracking-[-0.03em] max-[22.5rem]:text-[0.75rem] sm:text-sm sm:tracking-normal",
                   st === "current" || st === "ended" ? "font-bold text-ink" : st === "done" ? "font-medium text-ink-2" : "text-ink-3",
                   st === "skipped" && "line-through decoration-line-3",
                 )}

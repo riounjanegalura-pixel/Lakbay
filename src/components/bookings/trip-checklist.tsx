@@ -103,16 +103,19 @@ export function TripChecklist({ v, userId, showMeet = true }: { v: BookingView; 
         );
       })}
 
-      <form onSubmit={add} className="mt-4 flex flex-wrap items-end gap-2 border-t border-line pt-4">
-        <div className="min-w-0 flex-[1_1_14rem]">
-          <Field label="Add a reminder" hint="For example: withdraw cash, charge the power bank." error={error ?? undefined}>
-            {(f) => <Input {...f} value={text} maxLength={120} onChange={(e) => setText(e.target.value)} />}
-          </Field>
-        </div>
-        <Button type="submit" variant="secondary">
-          <Icon name="plus" size={18} />
-          Add
-        </Button>
+      <form onSubmit={add} className="mt-4 border-t border-line pt-4">
+        {/* The button shares the control's row, so the hint and error sit under both and never move it. */}
+        <Field label="Add a reminder" hint="For example: withdraw cash, charge the power bank." error={error ?? undefined}>
+          {(f) => (
+            <div className="flex gap-2">
+              <Input {...f} className="min-w-0 flex-1" value={text} maxLength={120} onChange={(e) => setText(e.target.value)} />
+              <Button type="submit" variant="secondary" className="flex-none">
+                <Icon name="plus" size={18} />
+                Add
+              </Button>
+            </div>
+          )}
+        </Field>
       </form>
     </section>
   );

@@ -96,8 +96,9 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
         </EmptyState>
       ) : (
         <>
-        {/* Phones: the table would hide contacts and balances past the right edge. */}
-        <ul aria-label="Passengers" className="divide-y divide-line rounded-lg border border-line bg-card sm:hidden print:hidden">
+        {/* Narrow columns (phones, tablets): the table would hide contacts and balances past the right edge. */}
+        <div className="@container">
+        <ul aria-label="Passengers" className="divide-y divide-line rounded-lg border border-line bg-card @3xl:hidden print:hidden">
           {rows.map((r) => (
             <li key={`${r.bookingId}-${r.no}`} className="px-3 py-3">
               <label className="flex min-h-11 cursor-pointer items-center gap-3">
@@ -136,7 +137,7 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
             </li>
           ))}
         </ul>
-        <div className="relative overflow-x-auto rounded-lg border border-line bg-card max-sm:hidden print:block print:overflow-visible print:border-0" tabIndex={0} role="region" aria-label="Passenger table">
+        <div className="relative overflow-x-auto rounded-lg border border-line bg-card @max-3xl:hidden print:block! print:overflow-visible print:border-0" tabIndex={0} role="region" aria-label="Passenger table">
           <table className="manifest w-full min-w-[46rem] border-collapse text-left text-sm print:min-w-0">
             <thead>
               <tr className="border-b border-line-2 text-ink-3">
@@ -191,6 +192,7 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
               ))}
             </tbody>
           </table>
+        </div>
         </div>
         </>
       )}

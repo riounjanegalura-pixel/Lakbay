@@ -1307,6 +1307,26 @@ html:has(.submit-bar) {
       block-size: 10rem;
     }
   }
+  /* The narrowest phones: closer to the edges, so neighbouring words do not run together at 12px. */
+  @media (max-width: 22.5rem) {
+    .route-ticket {
+      --pad: 1.75rem;
+      /* A smaller ticket with it: --pad stays half of --tw, so stop 1 never clips it. */
+      --tw: 3.5rem;
+      --th: 2rem;
+    }
+    .route-ticket .rt-word {
+      font-size: 0.75rem;
+      letter-spacing: -0.03em;
+    }
+  }
+  /* MUI's calendar button is 40px. */
+  @media (pointer: coarse) {
+    .birth-date .MuiIconButton-root {
+      inline-size: 2.75rem;
+      block-size: 2.75rem;
+    }
+  }
   .rt-poster,
   .rt-scene {
     position: absolute;
@@ -1645,6 +1665,14 @@ html:has(.submit-bar) {
     --th: 3.125rem;
     block-size: 9.5rem;
   }
+  /* The scroll journey at 360px and below: a smaller ticket, so the stops spread far enough for 12px words. */
+  @media (max-width: 22.5rem) {
+    html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .route-ticket {
+      --pad: 2rem;
+      --tw: 4rem;
+      --th: 2.25rem;
+    }
+  }
   html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .journey-steps {
     grid-template-columns: minmax(0, 1fr);
     max-inline-size: 42rem;
@@ -1722,7 +1750,7 @@ html:has(.submit-bar) {
   }
   /* The footer lines up with a reading page. A page Next keeps alive but hidden
      (Activity, display: none) does not count. */
-  #main:has(> .page-col > .page-read:not([style*="display: none"])) > .app-footer {
+  #main:has(> .page-col > .page-read:not([style*="display: none"])) ~ .app-footer > .page-col {
     max-inline-size: 72rem;
   }
 
@@ -1867,7 +1895,7 @@ html:has(.submit-bar) {
   .utable :is(th, td) {
     text-align: start;
     vertical-align: middle;
-    padding: 0.75rem 0.75rem;
+    padding: 0.75rem 0.5rem;
     border-block-end: 1px solid var(--color-line);
   }
   .utable tbody tr:last-child :is(th, td) {
@@ -1891,16 +1919,27 @@ html:has(.submit-bar) {
   }
   .utable tbody th {
     font-weight: 600;
-    min-inline-size: 8rem;
+    min-inline-size: 14rem;
   }
   .utable .chip-cell {
     white-space: nowrap;
   }
   .utable .num {
-    text-align: end;
+    text-align: center;
+  }
+  .utable tbody tr:hover {
+    background: var(--color-harbor-wash);
+  }
+  .utable thead button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-block-size: var(--target-size);
+    font-weight: 600;
+    cursor: pointer;
   }
 
-  @container utable (width < 36rem) {
+  @container utable (width < 40rem) {
     .utable,
     .utable :is(thead, tbody, tr, th, td) {
       display: block;
@@ -1924,6 +1963,7 @@ html:has(.submit-bar) {
     }
     .utable tbody th {
       grid-column: 1 / -1;
+      min-inline-size: 0;
     }
     .utable tbody td[data-label]::before {
       content: attr(data-label);
@@ -1937,8 +1977,115 @@ html:has(.submit-bar) {
     .utable .num {
       text-align: start;
     }
+    .utable tbody td.act {
+      grid-column: 1 / -1;
+    }
+    .utable tbody td[data-empty] {
+      grid-column: 1 / -1;
+    }
     .utable tbody td[data-na] {
       display: none;
+    }
+  }
+}
+
+/*
+ * Audit log: fixed column widths and row heights, and always ten rows, so the
+ * pagination under it stays put. Narrow containers turn each row into a card as
+ * tall as its text, with no blank rows.
+ */
+@layer components {
+  .alog-wrap {
+    container: alog / inline-size;
+    border: 1px solid var(--color-line);
+    border-radius: 0.75rem;
+    background: var(--color-card);
+    box-shadow: var(--shadow-paper);
+  }
+  .alog {
+    inline-size: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .alog :is(th, td) {
+    text-align: start;
+    vertical-align: baseline;
+    padding: 0.5rem 0.75rem;
+    border-block-end: 1px solid var(--color-line);
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .alog thead th {
+    background: var(--color-paper-2);
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-ink-2);
+  }
+  .alog thead th:first-child {
+    inline-size: 11.5rem;
+    border-start-start-radius: 0.75rem;
+  }
+  .alog thead th:nth-child(3) {
+    inline-size: 17%;
+  }
+  .alog thead th:nth-child(4) {
+    inline-size: 20%;
+  }
+  .alog thead th:nth-child(5) {
+    inline-size: 10rem;
+  }
+  .alog thead th:last-child {
+    border-start-end-radius: 0.75rem;
+  }
+  .alog tbody tr {
+    block-size: 5.5rem;
+  }
+
+  /* Five columns in a narrow table: the date takes two lines so the action keeps room. */
+  @container alog (40rem <= width < 56rem) {
+    .alog thead th:first-child {
+      inline-size: 7.5rem;
+    }
+    .alog thead th:nth-child(5) {
+      inline-size: 8.5rem;
+    }
+  }
+
+  @container alog (width < 40rem) {
+    .alog,
+    .alog :is(tbody, tr, td) {
+      display: block;
+    }
+    .alog thead {
+      display: none;
+    }
+    .alog tbody tr.alog-blank {
+      display: none;
+    }
+    .alog tbody tr {
+      block-size: auto;
+      padding: 0.75rem 1rem;
+      border-block-end: 1px solid var(--color-line);
+    }
+    .alog tbody td {
+      padding: 0;
+      border: 0;
+    }
+    .alog tbody td[data-label] {
+      display: flex;
+      gap: 0.375rem;
+      margin-block-start: 0.25rem;
+    }
+    .alog tbody td.ref {
+      align-items: baseline;
+    }
+    .alog tbody td[data-label]::before {
+      content: attr(data-label) ":";
+      flex: none;
+      font-size: 0.875rem;
+      line-height: 1.5rem;
+      color: var(--color-ink-3);
     }
   }
 }
@@ -1950,7 +2097,7 @@ html:has(.submit-bar) {
  * content arrives, which counts as a layout shift. A box that appears shifts nothing.
  */
 @layer components {
-  #main:has([role="status"][aria-busy="true"]) > .app-footer {
+  #main:has([role="status"][aria-busy="true"]) ~ .app-footer {
     display: none;
   }
 }

@@ -16,6 +16,7 @@ import {
   type PackageRow,
 } from "@/lib/db/repo";
 import { formatDate, formatDateRange, formatDateTime, formatPeso } from "@/lib/format";
+import { CountHeading } from "@/components/ui/count-heading";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip, StatusChip } from "@/components/ui/chip";
 import { Field, Input } from "@/components/ui/field";
@@ -74,9 +75,9 @@ function DepartureGroup({ title, rows, ctx, empty }: { title: string; rows: Pack
   const id = `dg-${title.toLowerCase()}`;
   return (
     <section aria-labelledby={id}>
-      <h2 id={id} className="mb-3 text-xl font-bold">
-        {title} <span className="font-mono text-base font-semibold tabular text-ink-3">{rows.length}</span>
-      </h2>
+      <CountHeading id={id} count={rows.length} className="mb-3">
+        {title}
+      </CountHeading>
       {rows.length === 0 ? (
         <p className="text-ink-3">{empty}</p>
       ) : (
@@ -350,9 +351,9 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
       </section>
 
       <section aria-labelledby="j-h" className="mt-8">
-        <h2 id="j-h" className="mb-3 text-xl font-bold">
-          Joiners <span className="font-mono text-base font-semibold tabular text-ink-3">{joiners.length}</span>
-        </h2>
+        <CountHeading id="j-h" count={joiners.length} className="mb-3">
+          Joiners
+        </CountHeading>
         {joiners.length === 0 ? (
           <p className="text-ink-3">{live ? "No bookings yet. Requests appear in Booking requests first." : "No active bookings."}</p>
         ) : (
@@ -368,9 +369,9 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
 
       {closed.length ? (
         <section aria-labelledby="cl-h" className="mt-8">
-          <h2 id="cl-h" className="mb-3 text-xl font-bold">
-            Cancelled, declined and expired <span className="font-mono text-base font-semibold tabular text-ink-3">{closed.length}</span>
-          </h2>
+          <CountHeading id="cl-h" count={closed.length} className="mb-3">
+            Cancelled, declined and expired
+          </CountHeading>
           <ul className="divide-y divide-line rounded-lg border border-line bg-card">
             {closed.map((v) => {
               const rf = v.refunds[v.refunds.length - 1];

@@ -28,7 +28,7 @@ export function Stepper({
       <div className="flex items-center gap-1 rounded-md border border-line-3 bg-card p-0.5">
         <button
           type="button"
-          className="btn btn-quiet btn-sm px-2"
+          className="btn btn-quiet btn-sm px-2 pointer-coarse:min-w-11"
           onClick={() => onChange(Math.max(min, value - 1))}
           disabled={value <= min}
           aria-label={`Fewer ${unit(2)}`}
@@ -40,7 +40,7 @@ export function Stepper({
         </output>
         <button
           type="button"
-          className="btn btn-quiet btn-sm px-2"
+          className="btn btn-quiet btn-sm px-2 pointer-coarse:min-w-11"
           onClick={() => onChange(Math.min(max, value + 1))}
           disabled={value >= max}
           aria-label={`More ${unit(2)}`}

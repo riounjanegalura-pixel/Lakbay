@@ -185,7 +185,10 @@ export function LoginForm() {
               >
                 <span className="min-w-0">
                   <span className="block font-semibold">{u.name}</span>
-                  <span className="block font-mono text-xs text-ink-3">{u.email}</span>
+                  <span className="block font-mono text-xs text-ink-3 [overflow-wrap:anywhere]">
+                    {u.email.split("@")[0]}
+                    <wbr />@{u.email.split("@")[1]}
+                  </span>
                 </span>
                 <span className="flex-none text-sm text-ink-2">{ROLE_LABEL[u.role]}</span>
               </button>

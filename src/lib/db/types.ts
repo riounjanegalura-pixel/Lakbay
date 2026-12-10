@@ -446,6 +446,8 @@ export interface AuditEntry {
   actorId: string;
   action: string;
   subject: string;
+  /** Id of the organizer or package it was about. Older entries do not have it. */
+  ref?: string;
 }
 
 export class RuleError extends Error {

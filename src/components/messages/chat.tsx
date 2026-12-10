@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { RuleError, repo } from "@/lib/db/repo";
 import { formatDateTime } from "@/lib/format";
 import { layoutLog, timeOf } from "./chat-layout";
@@ -150,7 +150,7 @@ export function MessageList({
 }
 
 /**
- * The composer: one textarea and Send. Sticky above the phone tab bar so it
+ * The composer: one textarea and Send, one line high and growing to five. Sticky above the phone tab bar so it
  * stays in reach while the conversation scrolls; in DOM order, so Tab never
  * jumps. Ctrl/Cmd + Enter sends; Enter is a new line.
  */
@@ -177,6 +177,19 @@ export function Composer({
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
+  // Browsers without `field-sizing: content` get the same growth from the measured height; max-height still caps it.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || CSS.supports("field-sizing", "content")) return;
+    const fit = () => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+    };
+    fit();
+    // A new width rewraps the text, so measure again.
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [text]);
 
   const send = () => {
     if (!text.trim()) {
@@ -222,7 +235,7 @@ export function Composer({
           ref={ref}
           id={id}
           name="message"
-          rows={2}
+          rows={1}
           maxLength={2000}
           enterKeyHint="send"
           autoComplete="off"
@@ -237,10 +250,12 @@ export function Composer({
             if (status) setStatus("");
           }}
           onKeyDown={onKeyDown}
-          className="min-h-12! flex-1 resize-none! py-2.5"
+          // 24px line + 9px padding + 1px border = Send's 44px; 140px is five lines.
+          className="field-sizing-content max-h-35 min-h-11! min-w-0 flex-1 resize-none! py-[9px] leading-6 placeholder:truncate"
         />
         <Button type="submit" variant={sendVariant} className="flex-none">
-          <Icon name="arrow-right" size={18} />
+          {/* On the narrowest phones the icon makes way, so the placeholder fits on its one line. */}
+          <Icon name="arrow-right" size={18} className="max-[22.5rem]:hidden" />
           Send
         </Button>
       </div>

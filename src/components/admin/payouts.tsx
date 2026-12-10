@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { payoutRows, repo } from "@/lib/db/repo";
 import { formatDate, formatPeso } from "@/lib/format";
+import { CountHeading } from "@/components/ui/count-heading";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
@@ -35,9 +36,9 @@ function Payouts({ ctx }: { ctx: AdminCtx }) {
       ) : null}
 
       <section aria-labelledby="held-h">
-        <h2 id="held-h" className="mb-3 text-xl font-bold">
-          Held <span className="font-mono text-base font-semibold tabular text-ink-3">{held.length}</span>
-        </h2>
+        <CountHeading id="held-h" count={held.length} className="mb-3">
+          Held
+        </CountHeading>
         {held.length === 0 ? (
           <EmptyState icon="wallet" title="Nothing is being held" as="h3">
             <p>Verified payments show up here until they are released.</p>
@@ -86,9 +87,9 @@ function Payouts({ ctx }: { ctx: AdminCtx }) {
 
       {released.length > 0 ? (
         <section aria-labelledby="done-h" className="mt-10">
-          <h2 id="done-h" className="mb-3 text-xl font-bold">
-            Released <span className="font-mono text-base font-semibold tabular text-ink-3">{released.length}</span>
-          </h2>
+          <CountHeading id="done-h" count={released.length} className="mb-3">
+            Released
+          </CountHeading>
           <ul className="divide-y divide-line rounded-lg border border-line bg-card shadow-paper">
             {released.map((v) => (
               <li key={v.booking.id} className="px-4 py-3.5 [overflow-wrap:anywhere] sm:px-5">

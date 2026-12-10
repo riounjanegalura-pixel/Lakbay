@@ -157,7 +157,7 @@ function NextUp({ v, now }: { v: BookingView; now: Date }) {
 
   return (
     <article aria-labelledby="mine-next" className="ticket flex min-w-0 flex-col border-2 border-sun/60 shadow-lift">
-      <div className="ticket-stub flex items-end justify-between gap-4 px-4 pb-3.5 pt-3 sm:px-6 sm:pb-5 sm:pt-5">
+      <div className="ticket-stub flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-4 pb-3.5 pt-3 sm:px-6 sm:pb-5 sm:pt-5">
         <div className="min-w-0">
           <p className="font-mono text-xs font-semibold uppercase tracking-wider text-sun-ink">Next up</p>
           <p className="mt-0.5 font-display text-[2.125rem] font-extrabold leading-none tracking-[-0.035em] [overflow-wrap:anywhere] sm:text-[3.5rem]">
@@ -165,7 +165,7 @@ function NextUp({ v, now }: { v: BookingView; now: Date }) {
           </p>
           {region ? <p className="mt-1.5 hidden text-sm font-medium opacity-85 sm:block">{region}</p> : null}
         </div>
-        <p className="flex-none text-right font-mono text-sm font-semibold leading-tight tabular sm:text-[0.9375rem]">
+        <p className="ml-auto flex-none text-right font-mono text-sm font-semibold leading-tight tabular sm:text-[0.9375rem]">
           {formatDateRange(trip.c.startDate, trip.c.endDate)}
         </p>
       </div>

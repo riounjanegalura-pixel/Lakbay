@@ -101,7 +101,7 @@ export function DemoControls() {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-label="Panel mode"
-        className="fixed right-0 top-1/2 z-40 min-h-11 min-w-9 rounded-l-md bg-ink px-1.5 font-mono text-xs font-semibold text-card opacity-80 shadow-lift hover:opacity-100"
+        className="fixed right-0 top-1/2 z-40 min-h-11 min-w-9 pointer-coarse:min-w-11 rounded-l-md bg-ink px-1.5 font-mono text-xs font-semibold text-card opacity-80 shadow-lift hover:opacity-100"
       >
         QA
       </button>

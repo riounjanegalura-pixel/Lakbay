@@ -121,7 +121,7 @@ export function PageHead({
       <div className="min-w-0 flex-[1_1_20rem]">
         {eyebrow ? <div className="mb-1">{eyebrow}</div> : null}
         <h1 className="text-3xl font-bold [overflow-wrap:anywhere]">{title}</h1>
-        {children ? <div className="mt-1.5 max-w-[62ch] text-ink-2">{children}</div> : null}
+        {children ? <div className="mt-1.5 text-ink-2">{children}</div> : null}
       </div>
       {action ? <div className="flex flex-none flex-wrap gap-2 max-sm:w-full max-sm:[&>*]:flex-1">{action}</div> : null}
     </header>

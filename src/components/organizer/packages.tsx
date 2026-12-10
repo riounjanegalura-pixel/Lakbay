@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { CountHeading } from "@/components/ui/count-heading";
 import { organizerPackages, repo, type PackageRow } from "@/lib/db/repo";
 import { formatDateRange } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -111,9 +112,9 @@ function Group({
   const id = `g-${title.replace(/\s+/g, "-").toLowerCase()}`;
   return (
     <section aria-labelledby={id}>
-      <h2 id={id} className="mb-3 text-xl font-bold">
-        {title} <span className="font-mono text-base font-semibold tabular text-ink-3">{rows.length}</span>
-      </h2>
+      <CountHeading id={id} count={rows.length} className="mb-3">
+        {title}
+      </CountHeading>
       {rows.length === 0 ? (
         <p className="text-ink-3">{empty}</p>
       ) : (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { CountHeading } from "@/components/ui/count-heading";
 import { bookingTerms, organizerRefunds, refundSender, repo, type RefundRow, type RefundStatus } from "@/lib/db/repo";
 import { formatDateTime, formatPeso } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -52,9 +53,9 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
       {flash.node}
 
       <section aria-labelledby="open-h">
-        <h2 id="open-h" className="mb-3 text-xl font-bold">
-          Open <span className="font-mono text-base font-semibold tabular text-ink-3">{open.length}</span>
-        </h2>
+        <CountHeading id="open-h" count={open.length} className="mb-3">
+          Open
+        </CountHeading>
         {ordered.length === 0 ? (
           <EmptyState icon="refund" title="No open refunds" as="h3">
             <p>When a joiner with a confirmed, paid booking asks to cancel, the request lands here.</p>
@@ -78,9 +79,9 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
 
       {closed.length ? (
         <section aria-labelledby="closed-h" className="mt-10">
-          <h2 id="closed-h" className="mb-3 text-xl font-bold">
-            Closed <span className="font-mono text-base font-semibold tabular text-ink-3">{closed.length}</span>
-          </h2>
+          <CountHeading id="closed-h" count={closed.length} className="mb-3">
+            Closed
+          </CountHeading>
             <ul className="divide-y divide-line rounded-lg border border-line bg-card">
               {closed.map((r) => (
                 <li key={r.refund.id} className="px-4 py-3 sm:px-5">

@@ -31,8 +31,9 @@ export function TripCard({
   /** Off for illustrative cards that are not real trips (styleguide worst case). */
   compareToggle?: boolean;
   /**
-   * Home's featured ticket: the place name set large, the stub only as tall as its words (with the
-   * slots stamp in it), and price, down payment and cost per day as three facts in a row.
+   * Home's featured ticket: the place name set large, the slots stamp in the stub, and price, down
+   * payment and cost per day as three facts in a row. Stretched taller than its content, the stub
+   * (the picture) takes all the extra height, so the details sit at the bottom.
    */
   feature?: boolean;
   /** "stamp": the rubber-stamp slots-left mark (home), instead of the status chip. */
@@ -51,7 +52,8 @@ export function TripCard({
         className={cx(
           "ticket-stub flex justify-between gap-3 px-4",
           cover && "ticket-stub-photo",
-          feature ? "items-end pb-5 pt-4 sm:px-6 sm:pt-6" : cover ? "items-end pb-3 pt-3.5" : "items-start pb-4 pt-3.5",
+          // A narrow phone puts the date and stamp under the place instead of breaking the name.
+          feature ? "flex-1 flex-wrap content-end items-end pb-5 pt-4 sm:px-6 sm:pt-6" : cover ? "items-end pb-3 pt-3.5" : "items-start pb-4 pt-3.5",
         )}
       >
         {cover ? (
@@ -80,7 +82,7 @@ export function TripCard({
           )}
         </div>
         {feature ? (
-          <div className="flex flex-none flex-col items-end gap-3">
+          <div className="ml-auto flex flex-none flex-col items-end gap-3">
             <p className="text-right font-mono text-sm leading-tight tabular">
               <span className="block font-semibold uppercase">{formatDate(c.startDate, { month: "short", day: "numeric" })}</span>
               <span className="block">
@@ -95,7 +97,7 @@ export function TripCard({
       {/* Compact by default (about two tickets per phone screen): the stub already gives the start
           date and length, so the full date range and the per-day line stay on the featured ticket
           and the trip page. */}
-      <div className={cx("flex flex-1 flex-col px-4 pb-3 pt-3", feature ? "gap-2 pb-4 pt-4 sm:px-6" : "gap-1.5")}>
+      <div className={cx("flex flex-col px-4 pb-3 pt-3", feature ? "gap-2 pb-4 pt-4 sm:px-6" : "flex-1 gap-1.5")}>
         <H className={cx("font-semibold leading-snug", feature ? "text-xl" : "text-lg")}>
           <Link href={`/trips/${trip.pkg.id}`} className="card-link no-underline">
             {c.name}
@@ -112,7 +114,7 @@ export function TripCard({
         </p>
         {organizerLine ? (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-            <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-medium text-ink-2 underline-offset-2">
+            <Link href={`/organizers/${trip.pkg.organizerId}`} className="font-medium text-ink-2 underline-offset-2 pointer-coarse:-my-3 pointer-coarse:py-3">
               {trip.organizer.brand}
             </Link>
             <span aria-hidden="true" className="text-line-3">
@@ -139,14 +141,14 @@ export function TripCard({
                 ) : null}
               </div>
             ) : null}
-            <dl className="mt-auto grid grid-cols-3 gap-3 border-y border-line py-3">
-              <div className="min-w-0">
+            <dl className="mt-2 grid grid-cols-3 gap-3 border-y border-line py-3">
+              <div className="flex min-w-0 flex-col justify-between">
                 <dt className="text-sm text-ink-3">Per joiner</dt>
                 <dd>
                   <Money amount={c.pricePerSeat} className="text-xl font-semibold sm:text-2xl" />
                 </dd>
               </div>
-              <div className="min-w-0">
+              <div className="flex min-w-0 flex-col justify-between">
                 <dt className="text-sm text-ink-3">Down payment</dt>
                 <dd>
                   {hasDownPayment(c) ? (
@@ -156,7 +158,7 @@ export function TripCard({
                   )}
                 </dd>
               </div>
-              <div className="min-w-0">
+              <div className="flex min-w-0 flex-col justify-between">
                 <dt className="text-sm text-ink-3">A day</dt>
                 <dd>
                   <Money amount={trip.pricePerDay} className="text-xl font-semibold sm:text-2xl" />

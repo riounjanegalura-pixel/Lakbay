@@ -178,11 +178,13 @@ function RequestCard({
         </h3>
         <ol className="mt-1 space-y-0.5">
           {b.travelerNames.map((n, i) => (
-            <li key={`${n}-${i}`} className="flex flex-wrap items-baseline gap-x-2">
-              <Icon name="user" size={16} className="flex-none self-center text-ink-3" />
-              <span className="min-w-0 [overflow-wrap:anywhere]">{n}</span>
-              {i === 0 ? <span className="text-sm text-ink-3">booked</span> : null}
-              <BornOn date={b.travelerBirthdates?.[i]} />
+            <li key={`${n}-${i}`} className="flex items-start gap-x-2">
+              <Icon name="user" size={16} className="mt-1 flex-none text-ink-3" />
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{n}</span>
+                {i === 0 ? <span className="text-sm text-ink-3">booked</span> : null}
+                <BornOn date={b.travelerBirthdates?.[i]} />
+              </span>
             </li>
           ))}
         </ol>

@@ -1,6 +1,6 @@
 /** Read-only views for the admin audit log and the two overview pages. */
 import { manilaDate, verifiedPaid } from "./rules";
-import type { Booking, DbState, TimelineKind } from "./types";
+import type { AuditEntry, Booking, DbState, TimelineKind } from "./types";
 
 export interface AuditRow {
   at: string;
@@ -8,20 +8,49 @@ export interface AuditRow {
   who: string;
   /** An admin or organizer action, or the booking event's kind. */
   action: string | { kind: TimelineKind };
+  /** What it was about: the trip for a booking event. */
   subject: string;
+  /** The kind of record behind the entry, and its id when it can be told. */
+  record?: "booking" | "organizer" | "listing" | "report";
+  ref?: string;
   note?: string;
+}
+
+/** Admin and organizer actions about an organizer or a listing (their stored subject is its name). */
+const ORGANIZER_ACTIONS = ["Verified an organizer", "Sent organizer documents back", "Suspended an organizer", "Lifted a suspension"];
+const LISTING_ACTIONS = ["Approved a listing", "Sent a listing back", "Removed a trip", "Cancelled a departure"];
+
+/** Which record an admin or organizer action was about. Older entries carry only a name, so an id is used only when one matches. */
+function recordOf(s: DbState, a: AuditEntry): Pick<AuditRow, "record" | "ref" | "subject"> {
+  const tripName = (packageId?: string | null) => s.packages.find((p) => p.id === packageId)?.content.name;
+  const only = (ids: string[]) => (ids.length === 1 ? ids[0] : undefined);
+  if (a.action === "Released a payout") {
+    const ref = a.subject.replace(/^Booking /, "");
+    return { record: "booking", ref, subject: tripName(s.bookings.find((b) => b.id === ref)?.packageId) || a.subject };
+  }
+  if (a.action === "Resolved a report") {
+    const ref = a.subject.replace(/^Report /, "");
+    const report = s.reports.find((x) => x.id === ref);
+    const packageId = report?.packageId ?? s.bookings.find((b) => b.id === report?.bookingId)?.packageId;
+    return { record: "report", ref, subject: tripName(packageId) || a.subject };
+  }
+  if (ORGANIZER_ACTIONS.includes(a.action))
+    return { record: "organizer", ref: a.ref ?? only(s.organizers.filter((o) => o.brand === a.subject).map((o) => o.userId)), subject: a.subject };
+  if (LISTING_ACTIONS.includes(a.action))
+    return { record: "listing", ref: a.ref ?? only(s.packages.filter((p) => p.content.name === a.subject).map((p) => p.id)), subject: a.subject || "Untitled" };
+  return { subject: a.subject };
 }
 
 /** Everything that happened, newest first: admin and organizer actions, then every booking's timeline. */
 export function auditTrail(s: DbState): AuditRow[] {
   const name = (id: string) => s.users.find((u) => u.id === id)?.name ?? id;
-  const rows: AuditRow[] = (s.audit ?? []).map((a) => ({ at: a.at, who: name(a.actorId), action: a.action, subject: a.subject }));
+  const rows: AuditRow[] = (s.audit ?? []).map((a) => ({ at: a.at, who: name(a.actorId), action: a.action, ...recordOf(s, a) }));
   for (const b of s.bookings) {
     const pkg = s.packages.find((p) => p.id === b.packageId);
     const brand = s.organizers.find((o) => o.userId === pkg?.organizerId)?.brand ?? "Organizer";
     const who = { traveler: b.travelerNames[0], organizer: brand, admin: "Lakbay admin", system: "Lakbay (automatic)" };
     for (const e of b.timeline)
-      rows.push({ at: e.at, who: who[e.actor], action: { kind: e.kind }, subject: `${pkg?.content.name ?? "Trip"} · ${b.id}`, note: e.note });
+      rows.push({ at: e.at, who: who[e.actor], action: { kind: e.kind }, subject: pkg?.content.name || "Trip", record: "booking", ref: b.id, note: e.note });
   }
   return rows.sort((a, b) => b.at.localeCompare(a.at));
 }

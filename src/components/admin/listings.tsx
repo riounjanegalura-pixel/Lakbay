@@ -13,6 +13,7 @@ import {
   type RescheduledRow,
 } from "@/lib/db/repo";
 import { formatDate, formatDateRange, formatDateTime, formatPeso, formatRefundWindow, tripDays, formatTime } from "@/lib/format";
+import { CountHeading } from "@/components/ui/count-heading";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
@@ -51,9 +52,9 @@ function Published({ ctx }: { ctx: AdminCtx }) {
   const hit = removing ? liveOn(removing.id) : 0;
   return (
     <section aria-labelledby="pub-h" className="mt-10">
-      <h2 id="pub-h" className="mb-3 text-xl font-bold">
-        Published trips <span className="font-mono text-base font-semibold tabular text-ink-3">{trips.length}</span>
-      </h2>
+      <CountHeading id="pub-h" count={trips.length} className="mb-3">
+        Published trips
+      </CountHeading>
       {flash.node}
       {trips.length === 0 ? (
         <p className="text-ink-3">No published trips.</p>
@@ -63,7 +64,7 @@ function Published({ ctx }: { ctx: AdminCtx }) {
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
               <p className="min-w-0 [overflow-wrap:anywhere]">
                 {/* Open it before deciding to take it down. */}
-                <Link href={`/trips/${p.id}`} className="inline-block font-semibold text-harbor-ink underline">
+                <Link href={`/trips/${p.id}`} className="inline-block font-semibold text-harbor-ink underline pointer-coarse:py-2.5">
                   {p.content.name}
                 </Link>
                 <span className="block text-sm text-ink-2">{brandOf(p.organizerId)}</span>

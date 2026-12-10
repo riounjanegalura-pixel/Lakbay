@@ -228,7 +228,7 @@ function RefundSummary({ trip }: { trip: TripView }) {
 function OrganizerCard({ trip }: { trip: TripView }) {
   return (
     <Card as="div" className="flex flex-col gap-3">
-      <div className="flex items-start gap-3">
+      <div className="flex items-center gap-3">
         <span className="grid size-12 flex-none place-items-center rounded-md bg-harbor text-card font-display text-lg font-bold">
           {trip.organizer.brand
             .split(/\s+/)
@@ -243,18 +243,18 @@ function OrganizerCard({ trip }: { trip: TripView }) {
               {trip.organizer.brand}
             </Link>
           </p>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            {trip.organizer.verification === "verified" ? (
-              <Chip tone="ok" icon="shield">
-                Verified organizer
-              </Chip>
-            ) : null}
-            <RatingLine rating={trip.rating} reviewCount={trip.reviewCount} />
-          </p>
         </div>
       </div>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        {trip.organizer.verification === "verified" ? (
+          <Chip tone="ok" icon="shield">
+            Verified organizer
+          </Chip>
+        ) : null}
+        <RatingLine rating={trip.rating} reviewCount={trip.reviewCount} />
+      </p>
       {trip.organizer.bio ? <p className="max-w-[60ch] text-ink-2">{trip.organizer.bio}</p> : null}
-      <Link href={`/organizers/${trip.pkg.organizerId}`} className="inline-flex min-h-11 items-center gap-1 font-semibold text-harbor">
+      <Link href={`/organizers/${trip.pkg.organizerId}`} className="flex min-h-11 items-center justify-between gap-3 border-t border-line pt-2 font-semibold text-harbor">
         Reviews and other trips
         <Icon name="chevron-right" size={16} />
       </Link>

@@ -273,7 +273,7 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
               <Icon name="shield" size={18} className="mt-px text-harbor" />
               {HELD}
             </p>
-            <Button type="button" variant="secondary" onClick={() => setUseReceipt(true)}>
+            <Button type="button" variant="secondary" className="max-w-full whitespace-normal" onClick={() => setUseReceipt(true)}>
               Pay another way and upload a receipt
             </Button>
           </div>

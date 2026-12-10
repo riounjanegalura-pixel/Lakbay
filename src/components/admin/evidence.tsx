@@ -167,7 +167,7 @@ function actorWord(actor: TimelineEvent["actor"], organizer?: string): ReactNode
   return "Lakbay";
 }
 
-function historyItems(timeline: TimelineEvent[], organizer?: string): TimelineItem[] {
+export function historyItems(timeline: TimelineEvent[], organizer?: string): TimelineItem[] {
   return timeline.map((e, i) => {
     const meta = EVENT[e.kind];
     return { id: `${e.kind}-${i}`, title: meta.title, at: e.at, by: actorWord(e.actor, organizer), note: eventNote(e), tone: meta.tone, icon: meta.icon };

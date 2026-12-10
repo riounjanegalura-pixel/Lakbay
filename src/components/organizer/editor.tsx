@@ -604,7 +604,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 figure={published ? (changed.length ? `${changed.length} changed` : "Live") : `${done}/${CHECKLIST.length}`}
                 note={submitBlocked ? undefined : published && needAdmin.length ? "Waits for admin" : undefined}
               >
-                <div className="flex gap-2 [&>*]:flex-1">{actions("bar")}</div>
+                <div className="flex flex-wrap gap-2 [&>*]:flex-1">{actions("bar")}</div>
                 {blockedReason("bar")}
               </SubmitBar>
             ) : null}
@@ -860,13 +860,13 @@ function Itinerary({
                 <h3 className="font-mono text-sm font-semibold uppercase tracking-wider text-ink-2">Day {i + 1}</h3>
                 {!readOnly ? (
                   <div className="flex gap-1">
-                    <Button id={`f-day-${i}-up`} size="sm" variant="quiet" className="px-2 disabled:invisible" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move day ${i + 1} up`}>
+                    <Button id={`f-day-${i}-up`} size="sm" variant="quiet" className="px-2 disabled:invisible pointer-coarse:min-w-11" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move day ${i + 1} up`}>
                       <Icon name="chevron-down" size={18} className="rotate-180" />
                     </Button>
-                    <Button id={`f-day-${i}-down`} size="sm" variant="quiet" className="px-2 disabled:invisible" disabled={i === days.length - 1} onClick={() => move(i, 1)} aria-label={`Move day ${i + 1} down`}>
+                    <Button id={`f-day-${i}-down`} size="sm" variant="quiet" className="px-2 disabled:invisible pointer-coarse:min-w-11" disabled={i === days.length - 1} onClick={() => move(i, 1)} aria-label={`Move day ${i + 1} down`}>
                       <Icon name="chevron-down" size={18} />
                     </Button>
-                    <Button size="sm" variant="quiet" className="px-2 disabled:invisible" disabled={days.length === 1} onClick={() => remove(i)} aria-label={`Remove day ${i + 1}`}>
+                    <Button size="sm" variant="quiet" className="px-2 disabled:invisible pointer-coarse:min-w-11" disabled={days.length === 1} onClick={() => remove(i)} aria-label={`Remove day ${i + 1}`}>
                       <Icon name="x" size={18} />
                     </Button>
                   </div>

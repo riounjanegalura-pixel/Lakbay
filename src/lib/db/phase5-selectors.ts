@@ -3,6 +3,7 @@ import { organizerRating, tripView, type TripView } from "./selectors";
 import type {
   Announcement,
   AppNotification,
+  BookingStatus,
   DbState,
   Message,
   Organizer,
@@ -410,6 +411,37 @@ export function usersForAdmin(s: DbState): UserRow[] {
     bookings: s.bookings.filter((b) => b.travelerId === user.id).length,
     packages: s.packages.filter((p) => p.organizerId === user.id).length,
   }));
+}
+
+export interface UserRecord<S> {
+  id: string;
+  name: string;
+  status: S;
+}
+
+export type UserRecords =
+  | { kind: "bookings"; active: UserRecord<BookingStatus>[]; rest: UserRecord<BookingStatus>[] }
+  | { kind: "packages"; active: UserRecord<PackageStatus>[]; rest: UserRecord<PackageStatus>[] };
+
+/** What the admin can look at behind one account: a traveler's bookings or an organizer's packages. Read-only. */
+export function userRecordsForAdmin(s: DbState, userId: string): UserRecords | null {
+  const split = <S>(rows: UserRecord<S>[], live: S[]) => ({
+    active: rows.filter((r) => live.includes(r.status)),
+    rest: rows.filter((r) => !live.includes(r.status)),
+  });
+  const nameOf = (p: Package | undefined) => p?.content.name.trim() || "Untitled";
+  const role = s.users.find((u) => u.id === userId)?.role;
+  if (role === "traveler") {
+    const rows = s.bookings
+      .filter((b) => b.travelerId === userId)
+      .map((b) => ({ id: b.id, name: nameOf(s.packages.find((p) => p.id === b.packageId)), status: b.status }));
+    return { kind: "bookings", ...split(rows, ["pending", "awaiting_payment", "confirmed"]) };
+  }
+  if (role === "organizer") {
+    const rows = s.packages.filter((p) => p.organizerId === userId).map((p) => ({ id: p.id, name: nameOf(p), status: p.status }));
+    return { kind: "packages", ...split(rows, ["published"]) };
+  }
+  return null;
 }
 
 export function adminOverview(s: DbState) {

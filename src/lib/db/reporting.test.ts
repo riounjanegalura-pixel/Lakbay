@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { setOrganizerSuspended } from "./actions";
 import { auditTrail, bookingsByStatus, paymentsByMonth } from "./reporting";
 import { createSeed } from "./seed";
+import type { AuditEntry } from "./types";
 
 const now = new Date("2026-12-08T10:00:00+08:00");
 const seed = createSeed(now);
@@ -32,5 +33,47 @@ describe("overview charts", () => {
     const own = bookingsByStatus(seed, organizerId).reduce((n, b) => n + b.value, 0);
     expect(all).toBe(seed.bookings.length);
     expect(own).toBeLessThan(all);
+  });
+});
+
+describe("audit trail booking rows", () => {
+  it("give the trip name and the booking number apart", () => {
+    const b = seed.bookings[0];
+    const name = seed.packages.find((p) => p.id === b.packageId)!.content.name;
+    expect(auditTrail(seed).find((r) => r.ref === b.id)).toMatchObject({ subject: name });
+  });
+});
+
+describe("audit trail references", () => {
+  const trail = (...extra: AuditEntry[]) => auditTrail({ ...seed, audit: extra });
+  const at = "2027-01-01T00:00:00.000Z";
+  const entry = (action: string, subject: string, ref?: string): AuditEntry => ({ at, actorId: adminId, action, subject, ref });
+  const b = seed.bookings[0];
+  const pkg = seed.packages.find((p) => p.id === b.packageId)!;
+
+  it("points booking events at their booking", () => {
+    expect(auditTrail(seed).find((r) => r.ref === b.id)).toMatchObject({ record: "booking", subject: pkg.content.name });
+  });
+  it("reads the booking behind a payout release and names its trip", () => {
+    expect(trail(entry("Released a payout", `Booking ${b.id}`))[0]).toMatchObject({ record: "booking", ref: b.id, subject: pkg.content.name });
+  });
+  it("reads a report's number and names its trip", () => {
+    const report = { id: "rp_1", packageId: pkg.id, bookingId: null, reporterId: b.travelerId, reason: "x", status: "resolved" as const, createdAt: at };
+    const row = auditTrail({ ...seed, reports: [report], audit: [entry("Resolved a report", "Report rp_1")] })[0];
+    expect(row).toMatchObject({ record: "report", ref: "rp_1", subject: pkg.content.name });
+  });
+  it("finds the organizer and the listing behind older entries by name", () => {
+    expect(trail(entry("Verified an organizer", seed.organizers[0].brand))[0]).toMatchObject({ record: "organizer", ref: organizerId });
+    expect(trail(entry("Approved a listing", pkg.content.name))[0]).toMatchObject({ record: "listing", ref: pkg.id });
+  });
+  it("does not guess between two listings with one name", () => {
+    const twin = { ...pkg, id: "pkg_twin" };
+    const s = { ...seed, packages: [...seed.packages, twin], audit: [entry("Removed a trip", pkg.content.name)] };
+    expect(auditTrail(s)[0].ref).toBeUndefined();
+    expect(auditTrail({ ...s, audit: [entry("Removed a trip", pkg.content.name, "pkg_twin")] })[0].ref).toBe("pkg_twin");
+  });
+  it("keeps the record id on new admin actions", () => {
+    const s = setOrganizerSuspended(seed, { adminId, organizerId, suspended: true, reason: "Checking." }, now);
+    expect(s.audit!.at(-1)!.ref).toBe(organizerId);
   });
 });

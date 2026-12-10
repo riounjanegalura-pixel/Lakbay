@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { organizerPackages, repo } from "@/lib/db/repo";
 import { formatDateRange, formatDateTime } from "@/lib/format";
+import { CountHeading } from "@/components/ui/count-heading";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
@@ -149,9 +150,9 @@ function Announcements({ ctx }: { ctx: OrgCtx }) {
         </section>
 
         <section aria-labelledby="past-h">
-          <h2 id="past-h" className="mb-3 text-xl font-bold">
-            Posted <span className="font-mono text-base font-semibold tabular text-ink-3">{past.length}</span>
-          </h2>
+          <CountHeading id="past-h" count={past.length} className="mb-3">
+            Posted
+          </CountHeading>
           {past.length === 0 ? (
             <p className="text-ink-3">Nothing posted yet.</p>
           ) : (

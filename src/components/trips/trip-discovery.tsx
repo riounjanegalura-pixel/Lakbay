@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { MAX_SEATS, matchesTripSearch, publishedTrips, useDb, type TripView } from "@/lib/db/repo";
+import { MAX_SEATS, publishedTrips, useDb, type TripView } from "@/lib/db/repo";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input, Select, SelectField } from "@/components/ui/field";
@@ -13,6 +13,7 @@ import { CompareModeButton, CompareTray } from "@/components/compare/compare-pic
 import { TripCard, TripCardSkeleton } from "./trip-card";
 import { TripTabs } from "./save-trip";
 import { splitByOpen } from "./trip-order";
+import { matchesFilters, toInt } from "./trip-filter";
 import { PriceRange, priceBoundsOf } from "./price-range";
 
 type Sort = "soonest" | "price_asc" | "price_desc" | "slots";
@@ -60,26 +61,8 @@ function toQuery(f: Filters): string {
   return s ? `?${s}` : "";
 }
 
-const toInt = (s: string) => {
-  const n = Number.parseInt(s.replace(/[^\d]/g, ""), 10);
-  return Number.isFinite(n) ? n : null;
-};
-
 function apply(trips: TripView[], f: Filters): TripView[] {
-  const q = f.q;
-  const min = toInt(f.min);
-  const max = toInt(f.max);
-  const slots = toInt(f.slots);
-  const out = trips.filter((t) => {
-    if (!matchesTripSearch(t, q)) return false;
-    if (min !== null && t.c.pricePerSeat < min) return false;
-    if (max !== null && t.c.pricePerSeat > max) return false;
-    if (f.month && t.c.startDate.slice(0, 7) !== f.month) return false;
-    if (slots !== null && t.slotsLeft < slots) return false;
-    if (f.org && t.pkg.organizerId !== f.org) return false;
-    if (f.type && (t.c.international ? "international" : "domestic") !== f.type) return false;
-    return true;
-  });
+  const out = trips.filter((t) => matchesFilters(t, f));
   const by: Record<Sort, (a: TripView, b: TripView) => number> = {
     soonest: (a, b) => a.c.startDate.localeCompare(b.c.startDate),
     price_asc: (a, b) => a.c.pricePerSeat - b.c.pricePerSeat,

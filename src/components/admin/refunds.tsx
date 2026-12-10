@@ -4,6 +4,7 @@ import { PayMongoRefund, refundableQr } from "./paymongo-refund";
 import { useState } from "react";
 import { adminRefunds, refundSender, repo, type RefundRow } from "@/lib/db/repo";
 import { formatDateTime, formatPeso } from "@/lib/format";
+import { CountHeading } from "@/components/ui/count-heading";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
@@ -43,9 +44,9 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
       {flash.node}
 
       <section aria-labelledby="ar-h">
-        <h2 id="ar-h" className="mb-3 text-xl font-bold">
-          Open <span className="font-mono text-base font-semibold tabular text-ink-3">{open.length}</span>
-        </h2>
+        <CountHeading id="ar-h" count={open.length} className="mb-3">
+          Open
+        </CountHeading>
         {open.length === 0 ? (
           <EmptyState icon="refund" title="No refunds waiting" as="h3">
             <p>Refunds appear here once the organizer approves them.</p>
@@ -118,9 +119,9 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
 
       {closed.length > 0 ? (
         <section aria-labelledby="ac-h" className="mt-10">
-          <h2 id="ac-h" className="mb-3 text-xl font-bold">
-            Closed <span className="font-mono text-base font-semibold tabular text-ink-3">{closed.length}</span>
-          </h2>
+          <CountHeading id="ac-h" count={closed.length} className="mb-3">
+            Closed
+          </CountHeading>
           <ul className="divide-y divide-line rounded-lg border border-line bg-card">
             {closed.map(({ refund: rf, view: v }) => (
               <li key={rf.id} className="px-4 py-3 sm:px-5 [overflow-wrap:anywhere]">

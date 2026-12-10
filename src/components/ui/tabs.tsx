@@ -78,7 +78,7 @@ export function Tabs({
               id={`${base}-tab-${t.id}`}
               aria-selected={on}
               tabIndex={on ? 0 : -1}
-              className={cx("tab snap-start", fill && "min-w-0 flex-1 px-1 sm:flex-none sm:px-3.5")}
+              className={cx("tab snap-start", fill && "min-w-11 flex-auto px-1 sm:flex-none sm:px-3.5")}
               onClick={() => select(i)}
               onKeyDown={(e) => onKeyDown(e, i)}
             >

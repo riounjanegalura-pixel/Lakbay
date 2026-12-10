@@ -271,16 +271,19 @@ export function BookingDetail({ id }: { id: string }) {
         <YourReports rows={travelerReports(db, b.id)} />
       </div>
 
-      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-12">
-        <section aria-labelledby="history">
-          <h2 id="history" className="mb-4 text-xl font-bold">
-            History
-          </h2>
-          <Timeline label="Booking history, oldest first" items={timelineItems(v)} />
-        </section>
-
-        <div className="space-y-10">
+      {/* From 1024px: money and its history on the left, people and actions on the right. */}
+      <div className="mt-10 grid gap-10 lg:grid-cols-2 lg:items-start lg:gap-12">
+        <div className="min-w-0 space-y-10">
           <Ledger v={v} />
+          <section aria-labelledby="history">
+            <h2 id="history" className="mb-4 text-xl font-bold">
+              History
+            </h2>
+            <Timeline label="Booking history, oldest first" items={timelineItems(v)} />
+          </section>
+        </div>
+
+        <div className="min-w-0 space-y-10">
           <section aria-labelledby="travelers">
             <h2 id="travelers" className="text-xl font-bold">
               Travelers
@@ -792,7 +795,7 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
 
           {cta && href ? (
             <div className="mt-4">
-              <ButtonLink href={href} variant={yours ? "primary" : "secondary"} className="max-sm:w-full">
+              <ButtonLink href={href} variant={yours ? "primary" : "secondary"} className="max-w-full whitespace-normal max-sm:w-full">
                 {cta}
                 <Icon name="arrow-right" size={18} />
               </ButtonLink>

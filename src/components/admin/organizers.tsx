@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { organizersForAdmin, repo, type OrganizerReviewRow } from "@/lib/db/repo";
+import { CountHeading } from "@/components/ui/count-heading";
 import { Button } from "@/components/ui/button";
 import { ReceiptFile } from "@/components/bookings/receipt-file";
 import { Sheet } from "@/components/ui/sheet";
@@ -52,9 +53,9 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
       {flash.node}
 
       <section aria-labelledby="ov-h">
-        <h2 id="ov-h" className="mb-3 text-xl font-bold">
-          Waiting for verification <span className="font-mono text-base font-semibold tabular text-ink-3">{pending.length}</span>
-        </h2>
+        <CountHeading id="ov-h" count={pending.length} className="mb-3">
+          Waiting for verification
+        </CountHeading>
         {pending.length === 0 ? (
           <p className="text-ink-2">Nobody is waiting. Organizers appear here when they send their documents.</p>
         ) : (
@@ -80,9 +81,9 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
       </section>
 
       <section aria-labelledby="oo-h" className="mt-10">
-        <h2 id="oo-h" className="mb-3 text-xl font-bold">
-          {pending.length ? "All other organizers" : "All organizers"} <span className="font-mono text-base font-semibold tabular text-ink-3">{rest.length}</span>
-        </h2>
+        <CountHeading id="oo-h" count={rest.length} className="mb-3">
+          {pending.length ? "All other organizers" : "All organizers"}
+        </CountHeading>
         {rest.length === 0 ? (
           <p className="text-ink-3">No other organizers.</p>
         ) : (

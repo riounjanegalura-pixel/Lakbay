@@ -306,9 +306,10 @@ function RequestForm({
                 Only {trip.slotsLeft} {trip.slotsLeft === 1 ? "slot" : "slots"} left on this trip.
               </p>
             ) : null}
-            <div className="space-y-4">
+            {/* Side by side by the column's own width: beside the sidebar and summary a wide screen leaves it narrow. */}
+            <div className="@container space-y-4">
               {Array.from({ length: n }, (_, i) => (
-                <div key={i} className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_20rem] sm:items-start">
+                <div key={i} className="grid gap-4 @lg:grid-cols-[minmax(0,1fr)_17rem] @lg:items-start">
                 <Field
                   label={i === 0 ? "Joiner 1: your full name" : `Joiner ${i + 1}: full name`}
                   error={shown(i) || undefined}

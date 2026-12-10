@@ -7,11 +7,6 @@
  * AppShell, so the first frame already has the right chrome and nothing jumps.
  */
 @layer components {
-  /* Signed out (and before the store loads for a signed-out visitor): no sidebar. */
-  html[data-auth="out"] [data-slot="sidebar"],
-  html[data-auth="out"] [data-slot="sidebar-gap"] {
-    display: none;
-  }
   /* The sidebar's places still scroll on very short screens (wheel, touch, keyboard focus), without a visible scrollbar. */
   .app-sidebar [data-sidebar="content"] {
     scrollbar-width: none;
@@ -122,7 +117,7 @@
       grid-template-columns: minmax(0, 1fr) auto auto;
     }
     .ticket-search-fields {
-      grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
     }
     .ticket-search > .perforation {
       display: none;
@@ -159,66 +154,27 @@
       padding: 1rem 1.25rem;
     }
   }
+  /*
+   * Each field is a bordered box: the label printed inside the top of its control, so the whole
+   * box is the target. The native select and the Radix trigger share .ticket-control, so the
+   * swap after mounting moves nothing.
+   */
   .ticket-field {
+    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 0.125rem;
     min-inline-size: 0;
-    padding: 0.625rem 0.875rem;
-    border-radius: var(--radius-md);
-    transition: background-color 160ms ease;
   }
   .ticket-field label {
+    position: absolute;
+    inset-block-start: 0.625rem;
+    inset-inline: 0.875rem;
     font-size: 0.8125rem;
     font-weight: 600;
     line-height: 1.2;
     color: var(--color-ink-3);
+    pointer-events: none;
   }
-  .ticket-field :is(input, select) {
-    inline-size: 100%;
-    min-block-size: 2rem;
-    padding: 0.25rem 0;
-    border: 0;
-    background-color: transparent;
-    color: var(--color-ink);
-    font-family: var(--font-sans);
-    font-size: 16px;
-    font-weight: 500;
-    line-height: 1.3;
-  }
-  .ticket-field input::placeholder {
-    color: var(--color-ink-3);
-  }
-  .ticket-field select {
-    appearance: none;
-    padding-inline-end: 1.75rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2300445a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 0.125rem center;
-    background-size: 1.125rem;
-  }
-  /* The whole field carries the ring (like .choice); the wash shows which one is active. */
-  .ticket-field:focus-within {
-    background: var(--color-harbor-wash);
-  }
-  .ticket-field:has(:focus-visible) {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 0;
-  }
-  .ticket-field :is(input, select):focus-visible {
-    outline: none;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .ticket-field:hover:not(:focus-within) {
-      background: var(--color-paper);
-    }
-  }
-  @media (forced-colors: active) {
-    .ticket-field:has(:focus-visible) {
-      outline-color: Highlight;
-    }
-  }
-
   /* Rubber stamp: slots left on home's trip tickets. Words first; the tilt is print, not motion. */
   .stamp {
     display: inline-flex;
@@ -238,6 +194,10 @@
     text-transform: uppercase;
     white-space: nowrap;
     transform: rotate(-2.5deg);
+  }
+  /* On a cover photo the stamp is printed on card stock, readable over any picture. */
+  .ticket-stub-photo .stamp {
+    background: var(--color-card);
   }
   .stamp[data-tone="warn"] {
     color: var(--color-warn);
@@ -282,7 +242,154 @@
   }
 }
 
+/* Search ticket controls. Unlayered so they beat the shadcn Select's utility classes. */
+.ticket-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: 4.125rem;
+  padding: 1.5rem 0.75rem 0.25rem 0.875rem;
+  border: 1px solid var(--color-line-3);
+  border-radius: var(--radius-md);
+  background-color: var(--color-card);
+  box-shadow: none;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: start;
+  text-overflow: ellipsis;
+  transition:
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out);
+}
+.ticket-control::placeholder {
+  color: var(--color-ink-3);
+}
+select.ticket-control {
+  appearance: none;
+  padding-inline-end: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2300445a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem;
+}
+.ticket-control > [data-slot="select-value"] {
+  display: block;
+  overflow: hidden;
+  min-inline-size: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ticket-control > svg {
+  flex: none;
+  align-self: center;
+  margin-block-start: -1.25rem;
+  color: var(--color-harbor-ink);
+  opacity: 1;
+  transition: rotate 180ms var(--ease-out);
+}
+.ticket-control[data-state="open"] {
+  border-color: var(--color-harbor-ink);
+  background-color: var(--color-harbor-wash);
+}
+.ticket-control[data-state="open"] > svg {
+  rotate: 180deg;
+}
+.ticket-control:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ticket-control:hover:not([data-state="open"]) {
+    background-color: var(--color-paper);
+  }
+}
+
+/* The list under a field. Radix keeps it mounted until the closing animation ends. */
+.ticket-menu {
+  min-inline-size: max(var(--radix-select-trigger-width), 15rem);
+  max-inline-size: var(--radix-select-content-available-width);
+  border-color: var(--color-harbor-ink);
+  border-radius: var(--radius-lg);
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-lift);
+}
+.ticket-menu[data-state="open"] {
+  animation: ticket-menu-in 180ms var(--ease-out);
+}
+.ticket-menu[data-state="closed"] {
+  animation: ticket-menu-out 130ms var(--ease-out) forwards;
+}
+.ticket-menu [data-slot="select-item"] {
+  min-block-size: 2.75rem;
+  padding-inline: 0.75rem 2.25rem;
+  border-radius: var(--radius-md);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.ticket-menu [data-slot="select-item"][data-highlighted] {
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+}
+.ticket-menu [data-slot="select-item"][data-state="checked"] {
+  background: var(--color-harbor-wash);
+  color: var(--color-harbor-ink);
+  font-weight: 700;
+}
+/* The chosen option keeps its own fill, so the cursor on it needs a ring. */
+.ticket-menu [data-slot="select-item"][data-state="checked"][data-highlighted] {
+  box-shadow: inset 0 0 0 2px var(--color-harbor-ink);
+}
+.ticket-menu [data-slot="select-item"] > span:last-child {
+  flex: 1;
+  justify-content: space-between;
+  gap: 1rem;
+}
+@keyframes ticket-menu-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+    scale: 0.97;
+  }
+}
+@keyframes ticket-menu-out {
+  to {
+    opacity: 0;
+    translate: 0 -6px;
+    scale: 0.97;
+  }
+}
+@keyframes ticket-menu-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ticket-menu-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticket-menu[data-state="open"] {
+    animation-name: ticket-menu-fade-in;
+  }
+  .ticket-menu[data-state="closed"] {
+    animation-name: ticket-menu-fade-out;
+  }
+  .ticket-control > svg {
+    transition: none;
+  }
+}
+
 /* Unlayered so it beats any display utility on the same element. */
+/* The sidebar too, before the store loads: its `md:block` is a utility. */
+html[data-auth="out"] [data-slot="sidebar"],
 html[data-auth="out"] .app-only {
   display: none !important;
 }

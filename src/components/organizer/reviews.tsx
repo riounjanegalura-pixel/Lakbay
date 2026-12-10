@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CountHeading } from "@/components/ui/count-heading";
 import { organizerReviews } from "@/lib/db/repo";
 import { ButtonLink } from "@/components/ui/button";
 import { RATING_WORDS, ReviewQuote, Stars } from "@/components/ui/rating";
@@ -92,9 +93,9 @@ function Reviews({ ctx }: { ctx: OrgCtx }) {
         </section>
 
         <section aria-labelledby="rlist-h">
-          <h2 id="rlist-h" className="mb-3 text-xl font-bold">
-            All reviews <span className="font-mono text-base font-semibold tabular text-ink-3">{count}</span>
-          </h2>
+          <CountHeading id="rlist-h" count={count} className="mb-3">
+            All reviews
+          </CountHeading>
           <ul className="space-y-3">
             {rows.map((r) => (
               <li key={r.review.id}>

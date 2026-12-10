@@ -1166,8 +1166,8 @@ function approveFullRefund(s: DbState, b: Booking, input: { reason: string; deci
   return owed;
 }
 
-const audit = (s: DbState, actorId: string, action: string, subject: string, now: Date) => {
-  (s.audit ??= []).push({ at: iso(now), actorId, action, subject });
+const audit = (s: DbState, actorId: string, action: string, subject: string, now: Date, ref?: string) => {
+  (s.audit ??= []).push({ at: iso(now), actorId, action, subject, ref });
 };
 
 const SUSPENDED = "This organizer is suspended, so their trips take no requests or approvals.";
@@ -1196,7 +1196,7 @@ export function setOrganizerSuspended(
 ): DbState {
   const s = clone(state);
   assertAdmin(s, input.adminId);
-  audit(s, input.adminId, input.suspended ? "Suspended an organizer" : "Lifted a suspension", s.organizers.find((o) => o.userId === input.organizerId)?.brand ?? input.organizerId, now);
+  audit(s, input.adminId, input.suspended ? "Suspended an organizer" : "Lifted a suspension", s.organizers.find((o) => o.userId === input.organizerId)?.brand ?? input.organizerId, now, input.organizerId);
   const reason = input.reason.trim();
   if (!reason) throw new RuleError("Give a reason. The organizer receives it.");
   if (input.suspended) suspend(s, input.organizerId, reason, now);
@@ -1260,7 +1260,7 @@ export function leaveSuspendedTrip(state: DbState, input: { bookingId: string; t
 export function removeTrip(state: DbState, input: { adminId: string; packageId: string; reason: string }, now = nowOf(state)): DbState {
   const s = clone(state);
   assertAdmin(s, input.adminId);
-  audit(s, input.adminId, "Removed a trip", packageOf(s, input.packageId).content.name, now);
+  audit(s, input.adminId, "Removed a trip", packageOf(s, input.packageId).content.name, now, input.packageId);
   const pkg = packageOf(s, input.packageId);
   if (pkg.status !== "published") throw new RuleError("Only a published trip can be removed.");
   if (now.getTime() > endOfDay(pkg.content.endDate).getTime()) throw new RuleError("This trip has already ended.");
@@ -1274,7 +1274,7 @@ export function removeTrip(state: DbState, input: { adminId: string; packageId: 
 export function cancelDeparture(state: DbState, input: { packageId: string; organizerId: string; reason: string }, now = nowOf(state)): DbState {
   const s = clone(state);
   const pkg = ownPackage(s, input.packageId, input.organizerId);
-  audit(s, input.organizerId, "Cancelled a departure", pkg.content.name, now);
+  audit(s, input.organizerId, "Cancelled a departure", pkg.content.name, now, pkg.id);
   if (pkg.status !== "published") throw new RuleError("Only a published departure can be cancelled.");
   if (now.getTime() > endOfDay(pkg.content.endDate).getTime()) throw new RuleError("This trip has already ended.");
   if (!input.reason.trim()) throw new RuleError("Give joiners a reason for the cancellation.");
@@ -1808,7 +1808,7 @@ export function reviewOrganizer(
 ): DbState {
   const s = clone(state);
   assertAdmin(s, input.adminId);
-  audit(s, input.adminId, input.approve ? "Verified an organizer" : "Sent organizer documents back", s.organizers.find((o) => o.userId === input.organizerId)?.brand ?? input.organizerId, now);
+  audit(s, input.adminId, input.approve ? "Verified an organizer" : "Sent organizer documents back", s.organizers.find((o) => o.userId === input.organizerId)?.brand ?? input.organizerId, now, input.organizerId);
   const o = must(s.organizers.find((x) => x.userId === input.organizerId), "Organizer not found.");
   if (o.verification !== "pending") throw new RuleError("This organizer is not waiting for verification.");
   if (input.approve) {
@@ -1930,7 +1930,7 @@ export function rescheduleDeparture(
 export function approvePackage(state: DbState, input: { adminId: string; packageId: string }, now = nowOf(state)): DbState {
   const s = clone(state);
   assertAdmin(s, input.adminId);
-  audit(s, input.adminId, "Approved a listing", packageOf(s, input.packageId).content.name, now);
+  audit(s, input.adminId, "Approved a listing", packageOf(s, input.packageId).content.name, now, input.packageId);
   const pkg = packageOf(s, input.packageId);
   const org = must(s.organizers.find((o) => o.userId === pkg.organizerId), "Organizer not found.");
   if (pkg.status === "pending_review") {
@@ -1963,7 +1963,7 @@ export function approvePackage(state: DbState, input: { adminId: string; package
 export function rejectPackage(state: DbState, input: { adminId: string; packageId: string; note: string }, now = nowOf(state)): DbState {
   const s = clone(state);
   assertAdmin(s, input.adminId);
-  audit(s, input.adminId, "Sent a listing back", packageOf(s, input.packageId).content.name, now);
+  audit(s, input.adminId, "Sent a listing back", packageOf(s, input.packageId).content.name, now, input.packageId);
   const pkg = packageOf(s, input.packageId);
   if (!input.note.trim()) throw new RuleError("Tell the organizer what to change.");
   const note = input.note.trim();

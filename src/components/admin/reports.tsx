@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { bookingView, reportEvidence, reportsForAdmin, repo, type DbState, type ReportOutcome, type ReportRow } from "@/lib/db/repo";
+import { CountHeading } from "@/components/ui/count-heading";
 import { Field, Select } from "@/components/ui/field";
 import { formatDateRange, formatDateTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -39,9 +40,9 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
       {flash.node}
 
       <section aria-labelledby="ro-h">
-        <h2 id="ro-h" className="mb-3 text-xl font-bold">
-          Open <span className="font-mono text-base font-semibold tabular text-ink-3">{openSorted.length}</span>
-        </h2>
+        <CountHeading id="ro-h" count={openSorted.length} className="mb-3">
+          Open
+        </CountHeading>
         {openSorted.length === 0 ? (
           <p className="text-ink-2">No open reports. You are notified when one arrives.</p>
         ) : (
@@ -57,9 +58,9 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
       </section>
 
       <section aria-labelledby="rr-h" className="mt-10">
-        <h2 id="rr-h" className="mb-3 text-xl font-bold">
-          Resolved <span className="font-mono text-base font-semibold tabular text-ink-3">{resolvedSorted.length}</span>
-        </h2>
+        <CountHeading id="rr-h" count={resolvedSorted.length} className="mb-3">
+          Resolved
+        </CountHeading>
         {resolvedSorted.length === 0 ? (
           <p className="text-ink-3">Nothing resolved yet.</p>
         ) : (

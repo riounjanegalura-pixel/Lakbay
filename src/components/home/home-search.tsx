@@ -1,25 +1,110 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { MAX_SEATS, publishedTrips, seedPublishedTrips, useDb, type TripView } from "@/lib/db/repo";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { MAX_SEATS, publishedTrips, useDb, type TripView } from "@/lib/db/repo";
 import { formatDate, formatPeso } from "@/lib/format";
 import { Icon } from "@/components/ui/icon";
-import { splitDestination } from "@/components/trips/trip-meta";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/shadcn/select";
+import { countMatching } from "@/components/trips/trip-filter";
+import { useOpenPlaces } from "./places";
 
-const placesOf = (trips: TripView[]) => [...new Set(trips.map((t) => splitDestination(t.c.destination).place))];
 const monthsOf = (trips: TripView[]) => [...new Set(trips.map((t) => t.c.startDate.slice(0, 7)))].sort();
-
-/**
- * The destination links before the browser store has loaded (server HTML and the first client
- * render). They come from the same sample data the store starts from, so on a first visit the row
- * is identical once the store loads and nothing below it moves. Each is a plain search link.
- */
-let initialPlaces: string[] | null = null;
-const firstPlaces = () => (initialPlaces ??= placesOf(seedPublishedTrips()));
 
 /** "Budget per joiner" sets the price ceiling (/trips reads `max`). */
 const BUDGETS = [5000, 10000, 15000, 20000];
+
+type Option = { value: string; label: string };
+
+/** The value to show and submit: a choice that left the options (a month with no trips now) is "". */
+export const offeredValue = (options: Option[], value: string) => (options.some((o) => o.value === value) ? value : "");
+
+/** Radix items cannot hold an empty value; the hidden input still submits "" for this one. */
+const ANY = "any";
+const noSubscribe = () => () => {};
+
+/**
+ * One dropdown of the search. Server HTML and the first render are a native select, so the form
+ * works before JavaScript; once mounted it is the shadcn Select, with a hidden input submitting
+ * the same name and value. Each option counts the published trips it matches on its own.
+ */
+function SearchSelect({
+  id,
+  name,
+  label,
+  options,
+  trips,
+}: {
+  id: string;
+  name: "month" | "max" | "slots";
+  label: string;
+  /** The first option is the "no limit" one, with value "". */
+  options: Option[];
+  /** null while the store loads: no counts. */
+  trips: TripView[] | null;
+}) {
+  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const [chosen, setValue] = useState("");
+  const value = offeredValue(options, chosen);
+  // The native select had focus when the Select replaced it.
+  const refocus = useRef(false);
+
+  return (
+    <>
+      <label htmlFor={id}>{label}</label>
+      {mounted ? (
+        <>
+          <input type="hidden" name={name} value={value} />
+          <Select value={value || ANY} onValueChange={(v) => setValue(v === ANY ? "" : v)}>
+            <SelectTrigger
+              id={id}
+              className="ticket-control"
+              ref={(el) => {
+                if (!el || !refocus.current) return;
+                refocus.current = false;
+                el.focus();
+              }}
+            >
+              <SelectValue>{(options.find((o) => o.value === value) ?? options[0]).label}</SelectValue>
+            </SelectTrigger>
+            <SelectContent position="popper" align="start" collisionPadding={8} className="ticket-menu">
+              {options.map((o) => {
+                const count = trips ? countMatching(trips, { [name]: o.value }) : null;
+                return (
+                  <SelectItem key={o.value} value={o.value || ANY} textValue={o.label}>
+                    <span>{o.label}</span>
+                    {count === null ? null : (
+                      <span className="font-mono text-[0.8125rem] font-medium text-ink-3 tabular">
+                        {count}
+                        <span className="sr-only"> {count === 1 ? "trip" : "trips"}</span>
+                      </span>
+                    )}
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+        </>
+      ) : (
+        // The ref keeps a choice, and the focus, from before JavaScript arrived.
+        <select id={id} name={name} defaultValue="" ref={(el) => {
+            if (el?.value) setValue(el.value);
+            return () => {
+              refocus.current = document.activeElement === el;
+            };
+          }}
+          className="ticket-control"
+        >
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </>
+  );
+}
 
 /**
  * The hero search as a printed ticket: four fields, a dashed tear line, then the page's one
@@ -34,9 +119,9 @@ const BUDGETS = [5000, 10000, 15000, 20000];
  */
 export function HomeSearch({ id = "home", quiet = false, className = "mt-8 md:mt-10" }: { id?: string; quiet?: boolean; className?: string }) {
   const db = useDb();
-  const trips = db ? publishedTrips(db) : [];
-  const months = monthsOf(trips);
-  const places = db ? placesOf(trips) : firstPlaces();
+  const loaded = db ? publishedTrips(db) : null;
+  const months = monthsOf(loaded ?? []);
+  const places = useOpenPlaces();
   const [more, setMore] = useState(false);
 
   return (
@@ -53,19 +138,21 @@ export function HomeSearch({ id = "home", quiet = false, className = "mt-8 md:mt
                 enterKeyHint="search"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="Sagada, or your area: Cubao, Bulacan…"
+                placeholder="Place or pickup point"
+                className="ticket-control"
               />
             </div>
             <div className="ticket-field">
-              <label htmlFor={`${id}-month`}>When</label>
-              <select id={`${id}-month`} name="month" defaultValue="">
-                <option value="">Any month</option>
-                {months.map((m) => (
-                  <option key={m} value={m}>
-                    {formatDate(`${m}-15`, { month: "long", year: "numeric" })}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect
+                id={`${id}-month`}
+                name="month"
+                label="When"
+                trips={loaded}
+                options={[
+                  { value: "", label: "Any month" },
+                  ...months.map((m) => ({ value: m, label: formatDate(`${m}-15`, { month: "long", year: "numeric" }) })),
+                ]}
+              />
             </div>
             <div className="ticket-search-more">
               <button
@@ -80,26 +167,25 @@ export function HomeSearch({ id = "home", quiet = false, className = "mt-8 md:mt
               </button>
             </div>
             <div id={`${id}-max-field`} className="ticket-field ticket-field-extra">
-              <label htmlFor={`${id}-max`}>Budget per joiner</label>
-              <select id={`${id}-max`} name="max" defaultValue="">
-                <option value="">Any budget</option>
-                {BUDGETS.map((b) => (
-                  <option key={b} value={b}>
-                    Up to {formatPeso(b)}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect
+                id={`${id}-max`}
+                name="max"
+                label="Budget per joiner"
+                trips={loaded}
+                options={[{ value: "", label: "Any budget" }, ...BUDGETS.map((b) => ({ value: String(b), label: `Up to ${formatPeso(b)}` }))]}
+              />
             </div>
             <div id={`${id}-slots-field`} className="ticket-field ticket-field-extra">
-              <label htmlFor={`${id}-slots`}>How many of you</label>
-              <select id={`${id}-slots`} name="slots" defaultValue="">
-                <option value="">Not sure yet</option>
-                {Array.from({ length: MAX_SEATS }, (_, i) => i + 1).map((n) => (
-                  <option key={n} value={n}>
-                    {n === 1 ? "Just me" : `${n} of us`}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect
+                id={`${id}-slots`}
+                name="slots"
+                label="How many of you"
+                trips={loaded}
+                options={[
+                  { value: "", label: "Not sure yet" },
+                  ...Array.from({ length: MAX_SEATS }, (_, i) => ({ value: String(i + 1), label: i === 0 ? "Just me" : `${i + 1} of us` })),
+                ]}
+              />
             </div>
           </div>
           <div className="perforation" aria-hidden="true" />
