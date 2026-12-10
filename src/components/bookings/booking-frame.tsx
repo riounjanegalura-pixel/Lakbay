@@ -19,7 +19,7 @@ export function ownedBooking(db: DbState, id: string): { v: BookingView } | { bl
     return {
       blocked: (
         <Gate back="/bookings" backLabel="My bookings" icon="ticket" title="Booking not found" action={<ButtonLink href="/bookings" variant="primary">My bookings</ButtonLink>}>
-          The link may be wrong, or the sample data was reset.
+          The link may be wrong, or it was removed.
         </Gate>
       ),
     };

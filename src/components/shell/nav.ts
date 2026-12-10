@@ -91,5 +91,3 @@ export function splitForTabs(items: NavItem[]): { tabs: NavItem[]; more: NavItem
   const tabs = items.filter((i) => i.primary).slice(0, 4);
   return { tabs, more: items.filter((i) => !tabs.includes(i) && i.href !== "/profile") };
 }
-
-export { ILLUSTRATIVE_NOTE } from "@/lib/db/repo";

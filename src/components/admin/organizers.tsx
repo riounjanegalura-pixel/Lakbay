@@ -63,7 +63,7 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
           <>
             <p className="mb-4 flex items-start gap-2 text-sm text-ink-3">
               <Icon name="info" size={16} className="mt-0.5 flex-none" />
-              <span>Open each document before you approve. Sample accounts have file names only.</span>
+              <span>Open each document before you approve.</span>
             </p>
             <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
               {pending.map((r, i) => (

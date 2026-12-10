@@ -133,7 +133,7 @@ export function MoneyOutsideNote({ children }: { children?: ReactNode }) {
   return (
     <p className="flex items-start gap-2 text-sm text-ink-3">
       <Icon name="info" size={16} className="mt-0.5" />
-      <span>{children ?? "Travelers pay Lakbay, which holds the money and releases it to you less 10%. This prototype only records it."}</span>
+      <span>{children ?? "Travelers pay Lakbay, which holds the money and releases it to you less 10%."}</span>
     </p>
   );
 }

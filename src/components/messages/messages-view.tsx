@@ -121,7 +121,7 @@ export function MessagesView() {
           <Conversation key={open.channel} db={db} user={user} channel={open.channel} packageId={open.packageId} />
         ) : drilled ? (
           <EmptyState as="h2" icon="chat" title="Conversation not found">
-            <p>The link may be wrong, or the sample data was reset.</p>
+            <p>The link may be wrong, or it was removed.</p>
           </EmptyState>
         ) : (
           <div className="hidden rounded-lg border border-dashed border-line-2 px-6 py-16 text-center text-ink-2 lg:block">

@@ -187,7 +187,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
             ) : undefined
           }
         >
-          <p>{row ? "This package isn't published, so it has no joiners yet." : "It may belong to another organizer, or the sample data was reset."}</p>
+          <p>{row ? "This package isn't published, so it has no joiners yet." : "It may belong to another organizer, or it was removed."}</p>
         </EmptyState>
       </>
     );

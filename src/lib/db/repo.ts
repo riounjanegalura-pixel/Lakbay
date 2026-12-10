@@ -20,7 +20,6 @@ export * from "./types";
 export { nowOf, graceEndsAt, refundEligibility, bookingTerms, bookingRefundEligibility, missingForPublish, needsApproval, APPROVAL_FIELDS, gcashNumber } from "./rules";
 export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal, swapRefusal, PHONE_ERROR } from "./actions";
 export type { ReportOutcome } from "./actions";
-export { ILLUSTRATIVE_NOTE } from "./seed";
 export {
   HOLD_MS,
   GRACE_MS,

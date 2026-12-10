@@ -29,7 +29,7 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
       <>
         <BackTo href="/organizer/departures" label="Departures" />
         <EmptyState as="h1" icon="departures" title="Departure not found">
-          <p>It may belong to another organizer, or the sample data was reset.</p>
+          <p>It may belong to another organizer, or it was removed.</p>
         </EmptyState>
       </>
     );

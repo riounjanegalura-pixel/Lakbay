@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useOpenPlaces } from "@/components/home/places";
 import { cx } from "@/components/ui/cx";
-import { ILLUSTRATIVE_NOTE } from "./nav";
 import { Wordmark } from "./wordmark";
 
 const COLUMNS = [
@@ -80,7 +79,6 @@ export function PublicFooter() {
         </div>
         <div className="space-y-1 border-t border-ink-2 py-4 text-[0.8125rem] text-line-2">
           <p>Lakbay holds your payment and releases it to the organizer later.</p>
-          <p>{ILLUSTRATIVE_NOTE}</p>
         </div>
       </div>
     </footer>

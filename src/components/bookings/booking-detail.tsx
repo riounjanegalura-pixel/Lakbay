@@ -176,7 +176,7 @@ export function BookingDetail({ id }: { id: string }) {
             </ButtonLink>
           }
         >
-          <p>The link may be wrong, or the sample data was reset.</p>
+          <p>The link may be wrong, or it was removed.</p>
         </EmptyState>
       </>
     );

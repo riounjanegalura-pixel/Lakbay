@@ -14,8 +14,6 @@ import type {
 
 /** Bump with a step in migrate.ts so saved data is upgraded, not replaced. */
 export const DB_VERSION = 5;
-export const ILLUSTRATIVE_NOTE =
-  "Sample data for illustration only. Trips, organizers, people and prices are made up.";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;

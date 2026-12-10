@@ -100,7 +100,7 @@ function Messages({ ctx }: { ctx: OrgCtx }) {
           <Conversation key={open.channel} ctx={ctx} t={open} />
         ) : drilled ? (
           <EmptyState as="h2" icon="chat" title="Conversation not found">
-            <p>It may be about another organizer&apos;s trip, or the sample data was reset.</p>
+            <p>It may be about another organizer&apos;s trip, or it was removed.</p>
           </EmptyState>
         ) : (
           <div className="hidden rounded-lg border border-dashed border-line-2 px-6 py-16 text-center text-ink-2 lg:block">

@@ -3,7 +3,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Wordmark } from "@/components/shell/wordmark";
-import { ILLUSTRATIVE_NOTE } from "@/components/shell/nav";
 
 /**
  * Sign in, sign up, forgot: a calm single column with no app navigation, so
@@ -22,8 +21,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         {children}
       </main>
       <footer className="mx-auto mt-10 w-full max-w-[27rem] text-sm text-ink-3">
-        <p>{ILLUSTRATIVE_NOTE}</p>
-        <p className="mt-1">
+        <p>
           <Link href="/help" className="font-semibold text-harbor">
             Help
           </Link>
