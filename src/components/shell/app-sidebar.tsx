@@ -134,7 +134,7 @@ function RowCount({ n, alert }: { n: number; alert?: boolean }) {
   return (
     <SidebarMenuBadge
       aria-hidden="true"
-      className={`top-2.5! rounded-full font-mono text-[0.6875rem] text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white ${alert ? "bg-danger" : "bg-sun"}`}
+      className={`top-1/2! -translate-y-1/2 rounded-full font-mono text-[0.6875rem] text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white ${alert ? "bg-danger" : "bg-sun"}`}
     >
       {n > 9 ? "9+" : n}
     </SidebarMenuBadge>
