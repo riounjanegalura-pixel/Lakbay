@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
-import { bookingView, type BookingView } from "@/lib/db/repo";
+import { bookingView, latePaymentsForAdmin, type BookingView, type DbState } from "@/lib/db/repo";
 import { formatDateRange, formatDateTime } from "@/lib/format";
 import { KIND_LABEL, METHOD } from "@/components/bookings/booking-labels";
 import { RefundChip } from "@/components/bookings/refund-chip";
@@ -75,6 +75,8 @@ function Record({ ctx, id }: { ctx: AdminCtx; id: string }) {
 
       <Payments v={v} />
 
+      <LateReviews db={ctx.db} v={v} />
+
       {v.refunds.length ? (
         <Section id="refunds" title="Refunds">
           {v.refunds.map((r) => (
@@ -90,7 +92,7 @@ function Record({ ctx, id }: { ctx: AdminCtx; id: string }) {
                 </p>
               ) : null}
               <p className="text-sm text-ink-3 [overflow-wrap:anywhere]">
-                Requested <When at={r.requestedAt} />
+                {r.origin === "admin" ? "Decided by Lakbay after a payment review" : "Requested"} <When at={r.requestedAt} />
                 {r.reference ? (
                   <>
                     , reference <span className="font-mono">{r.reference}</span>
@@ -149,6 +151,50 @@ function Payments({ v }: { v: BookingView }) {
           {p.rejectReason && p.status === "rejected" ? <p className="text-sm text-danger [overflow-wrap:anywhere]">Rejected: {p.rejectReason}</p> : null}
         </li>
       ))}
+    </Section>
+  );
+}
+
+/** A payment verified after departure: waiting for Lakbay's decision, or decided, with each payment's cause. */
+function LateReviews({ db, v }: { db: DbState; v: BookingView }) {
+  const { waiting, decided } = latePaymentsForAdmin(db);
+  const rows = [...waiting, ...decided].filter((r) => r.booking.id === v.booking.id);
+  if (!rows.length) return null;
+  return (
+    <Section id="late-review" title="Late-payment review">
+      {rows.map((r) => {
+        const lr = r.payment.lateReview!;
+        return (
+          <li key={r.payment.id} className="px-4 py-3">
+            <p className="font-semibold">
+              {lr.reviewedAt ? (lr.decision === "refund_per_policy" ? "Decided: refund per policy" : "Decided: no refund") : "Waiting for Lakbay's decision"}
+            </p>
+            <ul className="mt-1 space-y-1">
+              {r.review.items.map((it) => {
+                const p = v.payments.find((x) => x.id === it.paymentId);
+                return (
+                  <li key={it.paymentId} className="text-sm text-ink-2 [overflow-wrap:anywhere]">
+                    {p ? KIND_LABEL[p.kind] : "Payment"} <Money amount={it.amount} />: {it.causeText} {it.policyText}
+                  </li>
+                );
+              })}
+            </ul>
+            {lr.reviewedAt ? (
+              <p className="mt-1 text-sm text-ink-3 [overflow-wrap:anywhere]">
+                Decided <When at={lr.reviewedAt} />. Note: {lr.note}
+              </p>
+            ) : (
+              <p className="mt-1 text-sm text-ink-3">
+                Decide it under{" "}
+                <Link href="/admin/refunds" className="font-semibold text-harbor-ink underline">
+                  Refunds
+                </Link>
+                .
+              </p>
+            )}
+          </li>
+        );
+      })}
     </Section>
   );
 }

@@ -32,9 +32,10 @@ export type PackageStatus =
   | "cancelled";
 export type HoldReason = "organizer_reply" | "receipt_upload";
 /** Why a booking ended in "cancelled". Set when it is cancelled; never parsed from text. */
-export type CancelKind = "traveler" | "departure" | "overdue" | "refund" | "dates";
+/** `late_review`: closed by an admin's decision on a payment verified after departure (the decision settled the money). */
+export type CancelKind = "traveler" | "departure" | "overdue" | "refund" | "dates" | "late_review";
 /** Who opened a refund: the traveler asked, or the organizer opened it (departure cancelled, overdue cancel). */
-export type RefundOrigin = "traveler" | "organizer";
+export type RefundOrigin = "traveler" | "organizer" | "admin";
 
 export interface User {
   id: string;
@@ -158,6 +159,7 @@ export type TimelineKind =
   | "refund_rejected"
   | "refund_recorded"
   | "refund_withdrawn"
+  | "payment_reviewed"
   | "dates_changed"
   | "dates_accepted"
   | "dates_declined"
@@ -318,6 +320,20 @@ export interface Payment {
   referenceNumber?: string;
   /** The admins were told this receipt was still unchecked on departure day. */
   staleNotifiedAt?: string;
+  /** Verified on or after the trip's start day: Lakbay decides whether any of it goes back. */
+  lateReview?: LateReview;
+}
+
+/** A payment verified after departure, waiting for or carrying an admin decision. Never refunded automatically. */
+export interface LateReview {
+  /** Who was late: Lakbay (the receipt was sent before the start day) or the traveler. */
+  cause: "lakbay_late" | "traveler_late";
+  reviewedAt?: string;
+  reviewedBy?: string;
+  decision?: "refund_per_policy" | "no_refund";
+  note?: string;
+  /** The refund opened by "refund_per_policy". */
+  refundId?: string;
 }
 
 export interface Refund {

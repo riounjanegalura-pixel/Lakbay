@@ -14,6 +14,7 @@ import { SubmitBar } from "@/components/ui/submit-bar";
 import { Money, Notice } from "@/components/ui/surface";
 import { BookingPageHead, FrameSkeleton, Gate, LedgerCard, ownedBooking } from "./booking-frame";
 import { METHOD } from "./booking-labels";
+import { lateClosedWords } from "./late-review-words";
 import { QrPay } from "./qr-pay";
 import { ReceiptUpload, type Receipt } from "./receipt-upload";
 import { dateChangeOpen, gaveUpSeat } from "./booking-progress";
@@ -63,7 +64,9 @@ export function PayView({ id }: { id: string }) {
         There is nothing to pay on it.
         {gaveUpSeat(v)
           ? ` ${b.cancelKind === "dates" ? "You cancelled after the date change" : "You gave up your seat"}. What you paid stays with ${v.trip.organizer.brand} under this booking's terms, and nothing more is owed.`
-          : v.paid > 0
+          : b.cancelKind === "late_review" && lateClosedWords(v.payments, v.refunds, v.paid)
+            ? ` ${lateClosedWords(v.payments, v.refunds, v.paid)}`
+            : v.paid > 0
             ? " Money already paid goes through the refund steps."
             : ""}
       </Gate>
@@ -78,7 +81,8 @@ export function PayView({ id }: { id: string }) {
   }
 
   const qrPaid = watched ? v.payments.find((p) => p.intentId === watched && p.status === "verified") : undefined;
-  if (qrPaid && ["confirmed", "awaiting_payment"].includes(b.status)) {
+  // Not while Lakbay is reviewing a payment verified after departure: that is not "confirmed" yet.
+  if (qrPaid && !v.lateReviewWaiting && ["confirmed", "awaiting_payment"].includes(b.status)) {
     return (
       <>
         <BookingPageHead v={v} title="Payment received" />
@@ -119,6 +123,16 @@ export function PayView({ id }: { id: string }) {
         </div>
         <p className="mt-8 max-w-[65ch] text-sm text-ink-3">{HELD}</p>
       </>
+    );
+  }
+
+  // Money checked after departure waits for Lakbay's decision: nothing more is taken until it is made.
+  if (v.lateReviewWaiting) {
+    return (
+      <Gate back={back} backLabel="Booking details" icon="clock" title="Lakbay is reviewing a payment" action={<ButtonLink href={back} variant="secondary">Booking details</ButtonLink>}>
+        Your payment was checked after the trip started, so Lakbay is deciding it under the agency&apos;s refund policy. There is nothing to pay meanwhile.
+        {b.status === "awaiting_payment" ? " The booking was not fully paid, so it closes once Lakbay decides." : ""} No refund is promised.
+      </Gate>
     );
   }
 

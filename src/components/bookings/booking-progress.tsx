@@ -2,6 +2,7 @@ import { canAnswerDateChange, type BookingView, isOpenRefund } from "@/lib/db/re
 import { formatDate, formatPeso } from "@/lib/format";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
+import { lateClosedWords } from "./late-review-words";
 
 /**
  * The booking journey, the same five steps everywhere a booking appears:
@@ -73,6 +74,11 @@ export function gaveUpSeat(v: Pick<BookingView, "seatGivenUp">): boolean {
   return v.seatGivenUp;
 }
 
+/** Who recorded the last refund as sent, read from the booking's history. */
+function recordedBy(v: BookingView): string | undefined {
+  return [...v.booking.timeline].reverse().find((e) => e.kind === "refund_recorded")?.actor;
+}
+
 export function journeyOf(v: BookingView, now: Date): Journey {
   const first = v.payments.filter((p) => p.status === "verified").sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))[0];
   return { ...stepsOf(v, now), autoVerified: first?.method === "qr" };
@@ -100,6 +106,15 @@ function stepsOf(v: BookingView, now: Date): Journey {
       waitingOn: "you",
       now: `Your turn: the trip dates changed. Accept the new dates, or cancel${v.paid > 0 && v.dateRefund ? " for a full refund" : ""}.`,
       next: "Payments pause until you answer.",
+    };
+
+  // A payment checked after departure: nothing is asked of the traveler until Lakbay decides.
+  if (v.lateReviewWaiting && !openRefund && (b.status === "awaiting_payment" || b.status === "confirmed"))
+    return {
+      current: b.status === "awaiting_payment" ? 3 : 5,
+      waitingOn: "lakbay",
+      now: "Lakbay is reviewing a payment checked after the trip started.",
+      next: b.status === "awaiting_payment" ? "The booking was not fully paid, so it closes once Lakbay decides." : "Lakbay posts the decision and the reason here.",
     };
 
   switch (b.status) {
@@ -171,7 +186,7 @@ function stepsOf(v: BookingView, now: Date): Journey {
         ended: { at, label: "Cancelled", tone: "neutral" },
         waitingOn: checking || (approved && !b.release) ? "lakbay" : approved || requested ? "organizer" : "none",
         now: recorded
-          ? `This booking was cancelled. ${org} recorded a ${formatPeso(recorded.amount)} refund.`
+          ? `This booking was cancelled. ${recordedBy(v) === "admin" ? "Lakbay" : org} recorded a ${formatPeso(recorded.amount)} refund.`
           : approved
             ? `This booking was cancelled. Waiting on ${b.release ? org : "Lakbay"} to send your ${formatPeso(approved.amount)} refund.`
             : checking
@@ -182,6 +197,8 @@ function stepsOf(v: BookingView, now: Date): Journey {
                 ? `This booking was cancelled. Your money is a travel fund with ${org}.`
                 : gaveUpSeat(v)
                 ? `${b.cancelKind === "dates" ? "You cancelled after the date change" : "You gave up your seat"}. The ${formatPeso(v.paid)} you paid is not refunded under this booking's terms.`
+                : b.cancelKind === "late_review" && lateClosedWords(v.payments, v.refunds, v.paid, false)
+                ? `This booking was closed. ${lateClosedWords(v.payments, v.refunds, v.paid, false)}`
                 : v.paid > 0
                 ? "This booking was cancelled. Money paid goes through the refund steps."
                 : "This booking was cancelled.",
@@ -232,6 +249,13 @@ export function organizerJourneyOf(v: BookingView, now: Date): Journey {
       next: undefined,
     };
   }
+  if (v.lateReviewWaiting && (b.status === "awaiting_payment" || b.status === "confirmed"))
+    return {
+      ...t,
+      waitingOn: "lakbay",
+      now: `Waiting on Lakbay: ${lead}'s payment was checked after the trip started and is under review.`,
+      next: b.status === "awaiting_payment" ? "The booking was not fully paid, so it closes once Lakbay decides." : undefined,
+    };
   switch (b.status) {
     case "pending":
       return { ...t, waitingOn: "you", now: `Your turn: approve or decline ${lead}'s request.`, next: "Approving starts their 24-hour clock to pay." };

@@ -45,6 +45,7 @@ import { TripChecklist } from "./trip-checklist";
 import { SwapJoiner } from "./swap-joiner";
 import { EVENT, KIND_LABEL, METHOD, eventNote } from "./booking-labels";
 import { ChatBadge } from "./chat-badge";
+import { lateClosedWords, lateReviewClosedNote, lateReviewWords, refundOriginWords } from "./late-review-words";
 import { leavesLabel } from "./leaves";
 
 const CTA: Partial<Record<NextActionKind, string>> = {
@@ -77,6 +78,8 @@ function cancelStory(v: BookingView): { title: string; reason: string | null; by
   const org = v.trip.organizer.brand;
   const kind = v.booking.cancelKind;
   if (kind === "departure") return { title: `${org} cancelled this departure`, reason, byOrganizer: true };
+  if (kind === "late_review")
+    return { title: "Closed after a late-payment review", reason: lateReviewClosedNote(v.payments), byOrganizer: false, label: "Lakbay's reason" };
   if (kind === "overdue") return { title: "Cancelled for an overdue balance", reason, byOrganizer: true };
   if (kind === "dates")
     return {
@@ -92,7 +95,10 @@ function cancelStory(v: BookingView): { title: string; reason: string | null; by
     };
   if (gaveUpSeat(v)) return { title: "You gave up your seat", reason, byOrganizer: false, label: "Your reason" };
   const recorded = v.refunds.find((r) => r.status === "recorded");
-  if (recorded) return { title: "Cancelled and refunded", reason: recorded.reason, byOrganizer: false, label: "Your refund request" };
+  if (recorded)
+    return recorded.origin === "admin"
+      ? { title: "Cancelled and refunded", reason: recorded.decisionNote ?? recorded.reason, byOrganizer: false, label: "Lakbay's reason" }
+      : { title: "Cancelled and refunded", reason: recorded.reason, byOrganizer: false, label: "Your refund request" };
   const byOrganizer = [...v.booking.timeline].reverse().find((e) => e.kind === "cancelled")?.actor === "organizer";
   return { title: "This booking was cancelled", reason, byOrganizer };
 }
@@ -117,6 +123,9 @@ function RefundOutcome({ v }: { v: BookingView }) {
         {formatDate(v.travelFund.expiresOn)}.
       </p>
     );
+  // Lakbay's reason is already in the card's quote above: not repeated here.
+  const lateText = v.booking.cancelKind === "late_review" ? lateClosedWords(v.payments, v.refunds, v.paid, false) : null;
+  if (!r && lateText) return <p className="mt-2 text-ink-2 [overflow-wrap:anywhere]">{lateText}</p>;
   if (!r) return v.paid > 0 ? <p className="mt-2 text-ink-2">Money already paid goes through the refund steps.</p> : null;
   const m = REFUND_STATUS[r.status];
   return (
@@ -142,7 +151,7 @@ function RefundOutcome({ v }: { v: BookingView }) {
         )}
       </p>
       <ClaimLinks r={r} />
-      {r.decisionNote && !v.booking.reason?.endsWith(r.decisionNote) ? <p className="mt-1 text-sm text-ink-2">{r.rejectedBy === "admin" ? "Lakbay" : "Organizer"}&apos;s note: {r.decisionNote}</p> : null}
+      {r.decisionNote && r.origin !== "admin" && !v.booking.reason?.endsWith(r.decisionNote) ? <p className="mt-1 text-sm text-ink-2">{r.rejectedBy === "admin" ? "Lakbay" : "Organizer"}&apos;s note: {r.decisionNote}</p> : null}
     </div>
   );
 }
@@ -930,6 +939,8 @@ function timelineItems(v: BookingView): TimelineItem[] {
 function Ledger({ v }: { v: BookingView }) {
   const b = v.booking;
   const split = b.plan === "down_plus_balance";
+  // A booking the decision closed already says the decision and Lakbay's reason in its card above: not a third time here.
+  const lateWords = b.cancelKind === "late_review" ? null : lateReviewWords(v.payments, b.status === "awaiting_payment");
   return (
     <section aria-labelledby="ledger">
       <h2 id="ledger" className="text-xl font-bold">
@@ -962,6 +973,12 @@ function Ledger({ v }: { v: BookingView }) {
             </LedgerRow>
           )}
         </dl>
+
+        {lateWords ? (
+          <Notice tone={lateWords.state === "waiting" ? "warn" : "info"} icon={lateWords.state === "waiting" ? "clock" : "refund"} title={lateWords.title} className="mt-4">
+            <p className="[overflow-wrap:anywhere]">{lateWords.text}</p>
+          </Notice>
+        ) : null}
 
         <h3 className="mt-5 border-t border-line pt-4 text-base font-semibold">Receipts</h3>
         {v.payments.length === 0 ? (
@@ -997,11 +1014,15 @@ function Ledger({ v }: { v: BookingView }) {
                     <RefundChip status={r.status} />
                   </div>
                   <p className="mt-1 text-sm text-ink-2">
-                    {r.origin === "organizer" ? "Opened" : "Requested"}{" "}
-                    <span className="tabular">{formatDateTime(r.requestedAt)}</span> ·{" "}
-                    {r.origin === "organizer" ? r.reason : <>Your reason: {r.reason}</>}
+                    {refundOriginWords(r).opened} <span className="tabular">{formatDateTime(r.requestedAt)}</span>
+                    {r.origin === "admin" ? null : (
+                      <>
+                        {" "}· {refundOriginWords(r).reasonPrefix}
+                        {r.reason}
+                      </>
+                    )}
                   </p>
-                  {r.decisionNote ? <p className="mt-1 text-sm text-ink-2">{r.rejectedBy === "admin" ? "Lakbay" : "Organizer"}&apos;s note: {r.decisionNote}</p> : null}
+                  {r.decisionNote && r.origin !== "admin" ? <p className="mt-1 text-sm text-ink-2">{r.rejectedBy === "admin" ? "Lakbay" : "Organizer"}&apos;s note: {r.decisionNote}</p> : null}
                   {r.status === "recorded" && r.recordedAt ? (
                     <p className="mt-1 text-sm text-ink-2">
                       Recorded as sent <span className="tabular">{formatDateTime(r.recordedAt)}</span>

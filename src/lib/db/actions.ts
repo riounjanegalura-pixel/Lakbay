@@ -9,6 +9,9 @@ import {
   daysUntil,
   datesChanged,
   isOverdue,
+  lateReview,
+  lateGroup,
+  lateGroupReview,
   MIN_ALERT_DAYS,
   nextRequiredPayment,
   nowOf,
@@ -185,8 +188,12 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
     const pkg = s.packages.find((p) => p.id === b.packageId);
     if (!pkg) continue;
 
+    // Money verified after departure waits for an admin: nothing expires, forfeits or refunds by itself meanwhile.
+    const reviewWaiting = s.payments.some((p) => p.bookingId === b.id && p.lateReview && !p.lateReview.reviewedAt);
+    // A decided review already settled what happens to that money: no balance forfeit or overdue notice after it.
+    const reviewed = s.payments.some((p) => p.bookingId === b.id && p.lateReview);
     const qrWaiting = !!b.qr && now.getTime() - new Date(b.qr.createdAt).getTime() < QR_HOLD_MS;
-    if ((b.status === "pending" || b.status === "awaiting_payment") && b.holdExpiresAt && !holdPaused(b, now) && !qrWaiting) {
+    if ((b.status === "pending" || b.status === "awaiting_payment") && b.holdExpiresAt && !holdPaused(b, now) && !qrWaiting && !reviewWaiting) {
       if (new Date(b.holdExpiresAt).getTime() <= now.getTime()) {
         const why =
           b.holdReason === "organizer_reply"
@@ -245,11 +252,11 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
     }
 
     // While the organizer is suspended the traveler may be waiting to see: no forfeit, no chasing.
-    if (isSuspended(s, pkg.organizerId)) continue;
+    if (isSuspended(s, pkg.organizerId) || reviewWaiting) continue;
     const payments = s.payments.filter((p) => p.bookingId === b.id);
     // A week before departure an unpaid balance cancels the booking: the down payment is not refundable, and the
     // seat stays empty because there is no time left to sell it again.
-    if (pkg.status === "published" && balanceForfeited(b, payments, s.refunds, pkg.content.startDate, now)) {
+    if (!reviewed && pkg.status === "published" && balanceForfeited(b, payments, s.refunds, pkg.content.startDate, now)) {
       b.status = "cancelled";
       b.seatsKept = true;
       b.cancelKind = "overdue";
@@ -271,7 +278,8 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
       !payments.some((p) => p.status === "submitted") &&
       !s.refunds.some((r) => r.bookingId === b.id && isOpenRefund(r))
     ) {
-      const went = !!b.checkedIn?.length;
+      // A decided late-payment review already settled the money: the booking just completes, never the overdue forfeit.
+      const went = reviewed || !!b.checkedIn?.length;
       b.status = went ? "completed" : "cancelled";
       if (!went) {
         b.seatsKept = true;
@@ -279,12 +287,12 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
         b.reason = "The trip ended with the balance unpaid.";
       }
       log(b, went ? "completed" : "cancelled", "system", now, b.reason);
-      notify(s, b.travelerId, went ? "Trip completed" : "Booking cancelled", `${pkg.content.name}: the trip ended with a balance unpaid.`, `/bookings/${b.id}`, now);
+      notify(s, b.travelerId, went ? "Trip completed" : "Booking cancelled", reviewed ? `${pkg.content.name}: the trip has ended.` : `${pkg.content.name}: the trip ended with a balance unpaid.`, `/bookings/${b.id}`, now);
       refreshPayment(s, b);
       changed = true;
       continue;
     }
-    if (isOverdue(b, payments, now) && !b.overdueNotifiedAt) {
+    if (!reviewed && isOverdue(b, payments, now) && !b.overdueNotifiedAt) {
       b.overdueNotifiedAt = iso(now);
       log(b, "overdue", "system", now, "Balance is past its due date.");
       notify(s, b.travelerId, "Balance overdue", `${pkg.content.name}: pay your balance now.`, `/bookings/${b.id}/pay`, now);
@@ -585,6 +593,9 @@ function payable(s: DbState, b: Booking, travelerId: string) {
   if (b.dateChange?.status === "open")
     throw new RuleError("The trip dates changed. Accept the new dates, or cancel, before you pay.");
   const payments = s.payments.filter((p) => p.bookingId === b.id);
+  // The decision on money verified after departure settles the booking: nothing more is taken until it is made.
+  if (payments.some((p) => p.lateReview && !p.lateReview.reviewedAt))
+    throw new RuleError("Lakbay is deciding on a payment verified after departure. You can pay again once it is decided.");
   const next = nextRequiredPayment(b, payments);
   if (!next) throw new RuleError("Nothing left to pay on this booking.");
   if (payments.some((p) => p.status === "submitted")) throw new RuleError("A receipt is already waiting for review.");
@@ -725,7 +736,8 @@ export function verifyReceipt(state: DbState, input: { paymentId: string; adminI
   const pkg = packageOf(s, b.packageId);
   if (p.status !== "submitted") throw new RuleError("This receipt was already reviewed.");
   // A receipt still waiting when the booking was cancelled is real money: verify it, then refund it.
-  const lateReceipt = b.status === "cancelled" && !!b.cancelKind && b.cancelKind !== "overdue";
+  // Not after a late-payment decision closed it: that decision settled the money, and a full refund would override it.
+  const lateReceipt = b.status === "cancelled" && !!b.cancelKind && b.cancelKind !== "overdue" && b.cancelKind !== "late_review";
   if (b.status !== "awaiting_payment" && b.status !== "confirmed" && !lateReceipt)
     throw new RuleError("This booking is no longer active, so the receipt cannot be verified.");
   const got = input.amountReceived;
@@ -746,11 +758,14 @@ function settle(s: DbState, b: Booking, pkg: Package, p: Payment, got: number, n
   const short = needed - verifiedPaid(s.payments, b.id);
   const wasAwaiting = b.status === "awaiting_payment";
   const confirms = wasAwaiting && short <= 0;
+  // Anything verified on or after the start day while the booking still waited for payment goes to an admin: no hold, no expiry.
+  const late = wasAwaiting && !lateReceipt ? lateReview(b, pkg.content, p, now) : null;
+  const underReview = !!late?.late;
   if (confirms) {
     b.status = "confirmed";
     b.holdExpiresAt = null;
     b.holdReason = null;
-  } else if (wasAwaiting) {
+  } else if (wasAwaiting && !underReview) {
     b.holdExpiresAt = iso(new Date(now.getTime() + HOLD_MS));
     b.holdReason = "receipt_upload";
   }
@@ -761,20 +776,17 @@ function settle(s: DbState, b: Booking, pkg: Package, p: Payment, got: number, n
     notify(s, b.travelerId, "Payment verified", `${pkg.content.name}: your payment arrived after the booking was cancelled. It will be refunded in full.`, `/bookings/${b.id}`, now);
     return;
   }
-  // The trip left before they were confirmed: everything paid goes back, whichever payment plan.
-  if (confirms && now.getTime() >= startOfDay(pkg.content.startDate).getTime()) {
-    b.status = "cancelled";
-    b.cancelKind = "refund";
-    b.reason = "The payment was checked after the trip had started.";
-    log(b, "cancelled", "system", now, b.reason);
-    approveFullRefund(s, b, { reason: "Payment checked after the trip had started", decisionNote: b.reason }, now);
-    notify(s, b.travelerId, "Booking cancelled", `${pkg.content.name}: your payment was checked after the trip had started, so it will be refunded in full.`, `/bookings/${b.id}`, now);
-    refreshPayment(s, b);
-    return;
+  // The trip left before they were confirmed: nothing moves by itself. An admin decides whether any of it goes back.
+  if (underReview) {
+    p.lateReview = { cause: late!.cause };
+    b.holdExpiresAt = null;
+    b.holdReason = null;
+    for (const u of s.users.filter((x) => x.role === "admin"))
+      notify(s, u.id, "Late payment to decide", `${pkg.content.name}: A payment was verified after departure and needs a decision.`, "/admin/refunds", now);
   }
   // A down payment checked late, or a balance only partly paid, must not cost the traveler.
   let dueNote = "";
-  if ((confirms || (b.status === "confirmed" && got < asked)) && b.plan === "down_plus_balance" && verifiedPaid(s.payments, b.id) < bookingTotal(b)) {
+  if (!underReview && (confirms || (b.status === "confirmed" && got < asked)) && b.plan === "down_plus_balance" && verifiedPaid(s.payments, b.id) < bookingTotal(b)) {
     const moved = giveTimeToPay(b, now);
     if (moved) dueNote = ` Pay your balance by ${formatDate(moved, { month: "short", day: "numeric" })}.`;
   }
@@ -782,14 +794,93 @@ function settle(s: DbState, b: Booking, pkg: Package, p: Payment, got: number, n
   notify(
     s,
     b.travelerId,
-    confirms ? "Booking confirmed" : got < asked ? "Part payment received" : "Payment verified",
-    got < asked
+    underReview ? "Payment under review" : confirms ? "Booking confirmed" : got < asked ? "Part payment received" : "Payment verified",
+    underReview
+      ? `${pkg.content.name}: your payment was verified after the trip had started, so it is under review by Lakbay. Your booking is not cancelled or refunded meanwhile. We will tell you what is decided.`
+      : got < asked
       ? `${pkg.content.name}: ₱${got.toLocaleString("en-PH")} arrived. Send ₱${rest.toLocaleString("en-PH")} more${wasAwaiting ? " within 24 hours" : ""}.${dueNote}`
       : `${pkg.content.name}: your payment was verified.${dueNote}`,
     `/bookings/${b.id}`,
     now,
   );
   if (confirms) notify(s, pkg.organizerId, "Joiner confirmed", `${pkg.content.name}: ${b.travelerNames[0]}'s payment was verified.`, "/organizer/departures", now);
+}
+
+/**
+ * Lakbay decides a payment that was verified after departure. "Refund per policy" opens an admin refund for what the
+ * booking's own terms give (paid minus the processing fee) that Lakbay then records like any other; "No refund" only
+ * records the decision. The note is required and the traveler is told it. One decision per payment.
+ */
+export function decideLatePayment(
+  state: DbState,
+  input: { paymentId: string; adminId: string; decision: "refund_per_policy" | "no_refund"; note: string },
+  now = nowOf(state),
+): DbState {
+  const s = clone(state);
+  assertAdmin(s, input.adminId);
+  const p = must(s.payments.find((x) => x.id === input.paymentId), "Payment not found.");
+  const r = p.lateReview;
+  if (!r) throw new RuleError("This payment is not waiting for a late-payment decision.");
+  if (r.reviewedAt) throw new RuleError("This payment was already decided.");
+  const note = input.note.trim();
+  if (!note) throw new RuleError("Write a short note on why. The traveler will read it.");
+  const b = bookingOf(s, p.bookingId);
+  const pkg = packageOf(s, b.packageId);
+  const group = must(lateGroup(s.payments, p.id), "This payment is not waiting for a late-payment decision.");
+  // A receipt not yet checked could be more money verified after departure: decide with all of it, never before.
+  if (s.payments.some((x) => x.bookingId === b.id && x.status === "submitted"))
+    throw new RuleError("A receipt on this booking is still waiting to be checked. Verify or reject it first, then decide.");
+  const view = lateGroupReview(b, pkg.content, group.all);
+  const name = pkg.content.name;
+  // A booking still short when the trip started cannot be completed: it closes on this decision.
+  const closes = b.status === "awaiting_payment";
+  // Like an expiry, travel-fund credit goes back to the fund (not as cash) before any refund is counted.
+  const fundBack = closes
+    ? s.payments.filter((x) => x.bookingId === b.id && x.method === "fund" && x.status === "verified").reduce((n, x) => n + x.amount, 0)
+    : 0;
+  if (closes) returnToFund(s, b);
+  let refundId: string | undefined;
+  if (input.decision === "refund_per_policy") {
+    if (s.refunds.some((x) => x.bookingId === b.id && isOpenRefund(x))) throw new RuleError("A refund is already open on this booking. Finish or reject it first.");
+    if (view.policy.kind !== "eligible") throw new RuleError(`${view.policyText} Choose No refund, or refund outside the policy by handling it with the organizer.`);
+    const amount = Math.min(view.policy.amount, unrefunded(s, b.id));
+    if (amount <= 0) throw new RuleError("Nothing is left to refund on this booking.");
+    refundId = nextId(s, "rf");
+    s.refunds.push({ id: refundId, bookingId: b.id, amount, reason: "Payment verified after departure", origin: "admin", status: "approved", ...(b.status === "awaiting_payment" ? {} : { keepsBooking: true }), requestedAt: iso(now), decidedAt: iso(now), decisionNote: note });
+    log(b, "refund_approved", "admin", now, `Late payment: refund per policy. ${note}`);
+    if (refundSender(b) === "organizer")
+      notify(s, pkg.organizerId, "Send an approved refund", `${name}: you were already paid out, so you send this one.`, "/organizer/refunds", now);
+  }
+  for (const q of group.all) {
+    q.lateReview = { ...q.lateReview!, decision: input.decision, note, reviewedAt: iso(now), reviewedBy: input.adminId, ...(refundId ? { refundId } : {}) };
+  }
+  const given = refundId ? s.refunds.find((x) => x.id === refundId)!.amount : 0;
+  log(b, "payment_reviewed", "admin", now, `${input.decision === "no_refund" ? "No refund" : "Refund per policy"}. ${note}`);
+  audit(s, input.adminId, input.decision === "no_refund" ? "Decided a late payment: no refund" : "Decided a late payment: refund per policy", name, now, p.id);
+  if (closes) {
+    // Closed by this decision, not cancelled for a reason that refunds everything (see verifyReceipt).
+    b.status = "cancelled";
+    b.cancelKind = "late_review";
+    b.holdExpiresAt = null;
+    b.holdReason = null;
+    b.reason = "The trip started before the booking was fully paid.";
+    log(b, "cancelled", "system", now, b.reason);
+  }
+  // One notice: the decision, and the closing when it closes the booking.
+  const decided = input.decision === "no_refund" ? "Lakbay decided no refund" : `Lakbay will refund ₱${given.toLocaleString("en-PH")}`;
+  const fundText = fundBack > 0 ? ` ₱${fundBack.toLocaleString("en-PH")} went back to your travel fund.` : "";
+  notify(
+    s,
+    b.travelerId,
+    closes ? "Booking closed" : "Late payment decided",
+    closes
+      ? `${name}: your booking was closed because the trip had started before it was fully paid. ${decided}.${fundText} ${note}`
+      : input.decision === "no_refund" ? `${name}: Lakbay decided no refund for your payment. ${note}` : `${name}: Lakbay will refund ₱${given.toLocaleString("en-PH")} of what you paid. ${note}`,
+    `/bookings/${b.id}`,
+    now,
+  );
+  refreshPayment(s, b);
+  return s;
 }
 
 /** Moves a balance due date that is about to pass to 3 days from now. Returns the new date if it moved. */
@@ -1158,6 +1249,7 @@ function approveFullRefund(s: DbState, b: Booking, input: { reason: string; deci
   if (open) {
     Object.assign(open, patch);
     delete open.fundCredit; // the full refund replaces the traveler's split
+    delete open.keepsBooking; // everything goes back now, so the booking can show as refunded
   }
   else s.refunds.push({ id: nextId(s, "rf"), bookingId: b.id, reason: input.reason, origin: "organizer", requestedAt: iso(now), mandatory: true, ...patch });
   log(b, "refund_approved", "system", now, "Full refund of verified payments. Waiting for Lakbay.");

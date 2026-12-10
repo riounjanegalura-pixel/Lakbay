@@ -156,12 +156,13 @@ describe("C9: a suspended organizer cannot move a departure", () => {
 });
 
 describe("C10: a full payment checked after departure", () => {
-  it("is refunded, like a down payment", () => {
+  it("is kept and held for an admin decision, with no automatic refund", () => {
     const x = base();
     const a = approved(x);
     const s = verify(x, receipt(x, a.s, a.id), a.id, new Date(startOfDay(x.pkg.content.startDate).getTime() + 3_600_000));
-    expect(bk(s, a.id).status).toBe("cancelled");
-    expect(refundOf(s, a.id).amount).toBe(x.pkg.content.pricePerSeat);
+    expect(bk(s, a.id).status).toBe("confirmed");
+    expect(s.refunds.some((r) => r.bookingId === a.id)).toBe(false);
+    expect(s.payments.find((p) => p.bookingId === a.id)?.lateReview).toMatchObject({ cause: "lakbay_late" });
   });
 });
 

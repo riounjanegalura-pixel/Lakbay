@@ -192,6 +192,7 @@ function RefundCard({
   const requested = rf.status === "requested";
   const mine = rf.status === "approved" && refundSender(b) === "organizer";
   const byTraveler = rf.origin === "traveler";
+  const byLakbay = rf.origin === "admin";
   return (
     <li aria-labelledby={id} className={cx("rounded-lg border bg-card p-4 shadow-paper sm:p-5", first ? "border-sun/40 shadow-lift" : "border-line")}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -217,9 +218,9 @@ function RefundCard({
       />
 
       <blockquote className="mt-4 rounded-md border border-line bg-paper px-3.5 py-2.5">
-        <p className="text-sm font-semibold text-ink-3">{byTraveler ? `${lead}'s reason` : "Reason"}</p>
-        <p className="[overflow-wrap:anywhere]">{rf.reason}</p>
-        {rf.decisionNote && !requested ? <p className="mt-1 text-sm text-ink-2">Note: {rf.decisionNote}</p> : null}
+        <p className="text-sm font-semibold text-ink-3">{byTraveler ? `${lead}'s reason` : byLakbay ? "Lakbay's decision after a late-payment review" : "Reason"}</p>
+        <p className="[overflow-wrap:anywhere]">{byLakbay ? (rf.decisionNote ?? rf.reason) : rf.reason}</p>
+        {rf.decisionNote && !requested && !byLakbay ? <p className="mt-1 text-sm text-ink-2">Note: {rf.decisionNote}</p> : null}
       </blockquote>
 
       {requested ? (

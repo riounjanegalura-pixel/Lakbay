@@ -7,7 +7,7 @@ import {
   adminOverview,
   currentUser,
   adminReceipts,
-  adminRefunds,
+  adminRefundWork,
   organizerRefundTurns,
   disputesAwaitingReply,
   organizerRefunds,
@@ -68,7 +68,7 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
       const ov = adminOverview(db);
       unread["/admin/receipts"] = adminReceipts(db).length;
       unread["/admin/organizers"] = ov.organizersPending;
-      unread["/admin/refunds"] = adminRefunds(db).open.filter((r) => r.refund.status === "organizer_approved" || !r.view.booking.release).length;
+      unread["/admin/refunds"] = adminRefundWork(db).count;
       unread["/admin/listings"] = ov.listingsPending;
       unread["/admin/reports"] = ov.reportsOpen;
     }

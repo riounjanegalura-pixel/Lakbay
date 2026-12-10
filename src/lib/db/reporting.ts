@@ -34,6 +34,11 @@ function recordOf(s: DbState, a: AuditEntry): Pick<AuditRow, "record" | "ref" | 
     const packageId = report?.packageId ?? s.bookings.find((b) => b.id === report?.bookingId)?.packageId;
     return { record: "report", ref, subject: tripName(packageId) || a.subject };
   }
+  if (a.action.startsWith("Decided a late payment")) {
+    // Stored with the payment id: the record to open is its booking.
+    const b = s.bookings.find((x) => x.id === s.payments.find((p) => p.id === a.ref)?.bookingId);
+    return b ? { record: "booking", ref: b.id, subject: tripName(b.packageId) || a.subject } : { subject: a.subject };
+  }
   if (ORGANIZER_ACTIONS.includes(a.action))
     return { record: "organizer", ref: a.ref ?? only(s.organizers.filter((o) => o.brand === a.subject).map((o) => o.userId)), subject: a.subject };
   if (LISTING_ACTIONS.includes(a.action))

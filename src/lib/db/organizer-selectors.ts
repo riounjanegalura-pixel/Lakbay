@@ -1,5 +1,5 @@
 import { isOpenRefund, heldAmount, releaseRefusal, isOverdue, nowOf, slotsTaken, organizerLate } from "./rules";
-import { bookingView, otherBookingsSameTrip, tripView, type BookingView, type TripView } from "./selectors";
+import { bookingView, latePaymentsForAdmin, otherBookingsSameTrip, tripView, type BookingView, type TripView } from "./selectors";
 import type { DbState, Organizer, Package, Payment, Refund, User } from "./types";
 
 const userOf = (s: DbState, id: string): User =>
@@ -104,6 +104,17 @@ export function adminRefunds(s: DbState): { open: RefundRow[]; closed: RefundRow
   // Ones waiting for approval first, then oldest first.
   open.sort((a, b) => Number(a.refund.status === "approved") - Number(b.refund.status === "approved") || a.refund.requestedAt.localeCompare(b.refund.requestedAt));
   return { open, closed: all.flatMap((x) => x.closed) };
+}
+
+/**
+ * Lakbay's refund work: open refunds it must approve or send, plus late payments waiting for a decision.
+ * The overview tile, its orange button and the nav badge all count this.
+ */
+export function adminRefundWork(s: DbState): { refunds: number; late: number; count: number; oldest: string | null } {
+  const rows = adminRefunds(s).open.filter((r) => r.refund.status === "organizer_approved" || !r.view.booking.release);
+  const late = latePaymentsForAdmin(s).waiting;
+  const oldest = [...rows.map((r) => r.refund.requestedAt), ...late.map((r) => r.payment.decidedAt ?? r.payment.submittedAt)].sort()[0] ?? null;
+  return { refunds: rows.length, late: late.length, count: rows.length + late.length, oldest };
 }
 
 /** Refunds waiting on the organizer: to approve, or to send after they were paid out. */

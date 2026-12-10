@@ -14,7 +14,7 @@ const DEMO_CHARGE = "Capstone demo: the amount shown is never charged.";
 export function QrPay({ v, travelerId }: { v: BookingView; travelerId: string }) {
   const db = useDb();
   const b = v.booking;
-  const next = v.nextRequired!;
+  const next = v.nextRequired;
   const qr = db && qrPending(b, nowOf(db)) ? b.qr : undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,6 +22,11 @@ export function QrPay({ v, travelerId }: { v: BookingView; travelerId: string })
 
   const make = async () => {
     if (making.current) return;
+    // Never ask PayMongo for a code the booking cannot take (a payment under Lakbay's review blocks new payments).
+    if (v.lateReviewWaiting || !v.nextRequired) {
+      setError("Lakbay is reviewing a payment on this booking, so nothing can be paid until it is decided.");
+      return;
+    }
     making.current = true;
     setBusy(true);
     setError(null);
@@ -38,7 +43,7 @@ export function QrPay({ v, travelerId }: { v: BookingView; travelerId: string })
   return (
     <section aria-labelledby="qr-h" className="space-y-4">
       <h2 id="qr-h" className="text-xl font-bold">
-        Pay <Money amount={qr?.amount ?? next.amount} /> by QR
+        Pay <Money amount={qr?.amount ?? next?.amount ?? 0} /> by QR
       </h2>
       {qr ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-card p-5 text-center">

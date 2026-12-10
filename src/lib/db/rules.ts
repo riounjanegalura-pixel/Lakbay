@@ -194,6 +194,8 @@ export function organizerLate(r: Pick<Refund, "status" | "requestedAt">, now: Da
 
 export function isOverdue(booking: Booking, payments: Payment[], now: Date): boolean {
   if (booking.status !== "confirmed" || booking.plan !== "down_plus_balance") return false;
+  // A late-payment review (waiting or decided) settles this booking's money: never overdue, so never cancelled for it.
+  if (payments.some((p) => p.bookingId === booking.id && p.lateReview)) return false;
   // Payments pause while new trip dates wait for an answer; accepting sets a fresh due date.
   // Like the hold, the pause ends on the new start day, so an unanswered change cannot shield a balance forever.
   const dc = booking.dateChange;
@@ -422,6 +424,9 @@ export function releaseRefusal(s: DbState, bookingId: string, now: Date): string
   if (s.organizers.find((o) => o.userId === pkg.organizerId)?.suspended) return "The organizer is suspended, so the money stays with Lakbay.";
   if (b.status !== "confirmed" && b.status !== "completed" && b.status !== "cancelled") return "Nothing to release on this booking.";
   if (s.refunds.some((r) => r.bookingId === b.id && (isOpenRefund(r)))) return "A refund is open on this booking.";
+  // The decision may send some of it back: nothing leaves Lakbay until it is made.
+  if (s.payments.some((p) => p.bookingId === b.id && p.lateReview && !p.lateReview.reviewedAt))
+    return "A late payment on this booking is waiting for Lakbay's review. Decide it under Refunds first.";
   if (b.status === "confirmed" && verifiedPaid(s.payments, b.id) < bookingTotal(b)) return "The booking is not fully paid yet.";
   if (b.dateChange?.status === "open") return "The traveler has new dates to answer.";
   if (heldAmount(b.id, s.payments, s.refunds, s.travelFunds) <= 0) return "Lakbay holds no money for this booking.";
@@ -432,4 +437,101 @@ export function releaseRefusal(s: DbState, bookingId: string, now: Date): string
 
 export function canRelease(s: DbState, bookingId: string, now: Date): boolean {
   return releaseRefusal(s, bookingId, now) === null;
+}
+
+export type LatePolicy =
+  | { kind: "eligible"; amount: number; fee: number; percent: number; deadline: string | null }
+  | { kind: "closed"; deadline: string | null }
+  | { kind: "non_refundable" };
+
+export interface LateReviewView {
+  /** The payment was verified on or after the trip's start day (Manila). */
+  late: boolean;
+  /** Lakbay was late: the receipt was sent before the start day. Traveler paid late: sent on or after it. */
+  cause: "lakbay_late" | "traveler_late";
+  submittedAt: string;
+  verifiedAt: string;
+  startDate: string;
+  /** When the booking's own refund terms were judged: the submission for Lakbay's delay, the verification for the traveler's. */
+  judgedAt: string;
+  policy: LatePolicy;
+  /** Plain-English pieces for the screens. */
+  causeText: string;
+  policyText: string;
+  /** Each payment of the review judged on its own cause and submission time. */
+  items: { paymentId: string; amount: number; cause: "lakbay_late" | "traveler_late"; submittedAt: string; verifiedAt: string; policy: LatePolicy; causeText: string; policyText: string }[];
+}
+
+/**
+ * Reads a payment verified after departure. The booking's own stored terms are judged when the traveler
+ * submitted it if Lakbay was late, and when it was verified if the traveler paid late. An open window that
+ * is not non-refundable gives the payment minus the processing fee; otherwise the policy suggests no refund.
+ * `verifiedAt` defaults to the payment's decision time.
+ */
+export function lateReview(b: Booking, c: PackageContent, p: Payment, verifiedAt?: Date): LateReviewView {
+  const amount = p.amount;
+  const verified = verifiedAt ?? new Date(p.decidedAt ?? p.submittedAt);
+  const submitted = new Date(p.submittedAt);
+  const startDate = c.startDate;
+  const start = startOfDay(startDate).getTime();
+  const late = !!startDate && verified.getTime() >= start;
+  const cause = submitted.getTime() < start ? "lakbay_late" : "traveler_late";
+  const judged = cause === "lakbay_late" ? submitted : verified;
+  const e = bookingRefundEligibility(b, c, judged);
+  const percent = feePercent(b, c);
+  const policy: LatePolicy =
+    e.kind === "eligible"
+      ? { kind: "eligible", amount: refundAfterFee(amount, percent), fee: amount - refundAfterFee(amount, percent), percent, deadline: e.deadline }
+      : e.kind === "closed"
+        ? { kind: "closed", deadline: e.deadline }
+        : { kind: "non_refundable" };
+  const peso = (n: number) => `₱${n.toLocaleString("en-PH")}`;
+  const causeText =
+    cause === "lakbay_late"
+      ? "The traveler sent this payment before the trip started. Lakbay checked it after departure."
+      : "The traveler sent this payment on or after the day the trip started.";
+  const policyText =
+    policy.kind === "eligible"
+      ? `The agency's refund policy was still open, so it gives ${peso(policy.amount)} back (${peso(amount)} paid minus a ${peso(policy.fee)} processing fee).`
+      : policy.kind === "closed"
+        ? "The agency's refund window had already closed, so the policy gives no refund."
+        : "The agency's policy is non-refundable, so it gives no refund.";
+  return { late, cause, submittedAt: p.submittedAt, verifiedAt: verified.toISOString(), startDate, judgedAt: judged.toISOString(), policy, causeText, policyText, items: [{ paymentId: p.id, amount, cause, submittedAt: p.submittedAt, verifiedAt: verified.toISOString(), policy, causeText, policyText }] };
+}
+
+/**
+ * Every payment on one booking that is under the same late-payment review (all waiting, or all decided together),
+ * earliest first, with the total they cover. One decision settles them all.
+ */
+export function lateGroup(payments: Payment[], paymentId: string): { head: Payment; all: Payment[]; total: number } | null {
+  const p = payments.find((x) => x.id === paymentId);
+  if (!p?.lateReview) return null;
+  const all = payments
+    .filter((x) => x.bookingId === p.bookingId && x.lateReview && x.lateReview.reviewedAt === p.lateReview!.reviewedAt)
+    .sort((a, b) => (a.decidedAt ?? "").localeCompare(b.decidedAt ?? ""));
+  return { head: all[0], all, total: all.reduce((n, x) => n + x.amount, 0) };
+}
+
+/**
+ * The review of a group of payments (see `lateGroup`): each is judged by its own cause and submission time, and the
+ * refundable amount is the sum of what the policy gives for the ones that are eligible, after fee.
+ */
+export function lateGroupReview(b: Booking, c: PackageContent, payments: Payment[]): LateReviewView {
+  const views = payments.map((p) => lateReview(b, c, p));
+  const items = views.flatMap((v) => v.items);
+  const eligible = items.filter((i) => i.policy.kind === "eligible");
+  const head = views[0];
+  if (!eligible.length) return { ...head, items };
+  const amount = eligible.reduce((n, i) => n + (i.policy as { amount: number }).amount, 0);
+  const fee = eligible.reduce((n, i) => n + (i.policy as { fee: number }).fee, 0);
+  const paid = eligible.reduce((n, i) => n + i.amount, 0);
+  const percent = (eligible[0].policy as { percent: number }).percent;
+  const peso = (n: number) => `₱${n.toLocaleString("en-PH")}`;
+  const only = eligible.length < items.length ? " Payments sent after the refund window closed are not counted." : "";
+  return {
+    ...head,
+    policy: { kind: "eligible", amount, fee, percent, deadline: null },
+    policyText: `The agency's refund policy gives ${peso(amount)} back (${peso(paid)} paid inside the policy minus a ${peso(fee)} processing fee).${only}`,
+    items,
+  };
 }

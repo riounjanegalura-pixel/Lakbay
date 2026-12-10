@@ -30,11 +30,12 @@ describe("a down payment the admin checks late", () => {
     expect(s.refunds.some((r) => r.bookingId === x.id)).toBe(false);
   });
 
-  it("after the trip started refunds it in full", () => {
+  it("after the trip started is kept for an admin decision, not refunded automatically", () => {
     const x = waiting();
     const s = x.check(day(x.start, 2));
-    expect(s.bookings.find((q) => q.id === x.id)!.status).toBe("cancelled");
-    expect(s.refunds.find((r) => r.bookingId === x.id)).toMatchObject({ amount: x.paid, mandatory: true });
+    expect(s.bookings.find((q) => q.id === x.id)!.status).toBe("confirmed");
+    expect(s.refunds.some((r) => r.bookingId === x.id)).toBe(false);
+    expect(s.payments.find((p) => p.bookingId === x.id)?.lateReview).toBeDefined();
   });
 
   it("checked early leaves the balance date alone", () => {

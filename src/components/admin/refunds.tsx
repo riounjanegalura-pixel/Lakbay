@@ -2,7 +2,9 @@
 
 import { PayMongoRefund, refundableQr } from "./paymongo-refund";
 import { useState } from "react";
-import { adminRefunds, refundSender, repo, type RefundRow } from "@/lib/db/repo";
+import { adminRefunds, latePaymentsForAdmin, refundSender, repo, type LatePaymentRow, type RefundRow } from "@/lib/db/repo";
+import { KIND_LABEL, METHOD } from "@/components/bookings/booking-labels";
+import { StatusChip } from "@/components/ui/chip";
 import { formatDateTime, formatPeso } from "@/lib/format";
 import { CountHeading } from "@/components/ui/count-heading";
 import { Button } from "@/components/ui/button";
@@ -10,7 +12,8 @@ import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { RefundSteps } from "@/components/bookings/refund-steps";
-import { Facts, PageHead, ReasonDialog, errorText, useFlash } from "@/components/organizer/kit";
+import { BlockedButton, Facts, PageHead, ReasonDialog, errorText, useFlash } from "@/components/organizer/kit";
+import { openActionPrimary } from "./refund-queue";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
 
 /** Lakbay's side of refunds: the second approval, and sending the money while Lakbay still holds it. */
@@ -20,6 +23,8 @@ export function AdminRefunds() {
 
 function Refunds({ ctx }: { ctx: AdminCtx }) {
   const { open, closed } = adminRefunds(ctx.db);
+  const late = latePaymentsForAdmin(ctx.db);
+  const [deciding, setDeciding] = useState<{ row: LatePaymentRow; decision: "refund_per_policy" | "no_refund" } | null>(null);
   const flash = useFlash();
   const [rejecting, setRejecting] = useState<RefundRow | null>(null);
   const [sending, setSending] = useState<RefundRow | null>(null);
@@ -43,7 +48,24 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
       </PageHead>
       {flash.node}
 
-      <section aria-labelledby="ar-h">
+      {late.waiting.length > 0 ? (
+        <section aria-labelledby="al-h">
+          <CountHeading id="al-h" count={late.waiting.length} className="mb-1">
+            Late payments to review
+          </CountHeading>
+          <p className="mb-3 max-w-prose text-ink-2">
+            These payments were verified after the trip started. Nothing is refunded automatically: check the booking, the payment and why it is late, then follow the agency&apos;s refund policy or decide no refund. The traveler sees your note.
+          </p>
+          <ol className="grid gap-4 xl:grid-cols-2 xl:items-start">
+            {late.waiting.map((r, i) => (
+              <LateCard key={r.payment.id} row={r} first={i === 0} onDecide={(decision) => setDeciding({ row: r, decision })} />
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
+      {open.length > 0 || (closed.length === 0 && late.decided.length === 0) ? (
+      <section aria-labelledby="ar-h" className={late.waiting.length > 0 ? "mt-10" : undefined}>
         <CountHeading id="ar-h" count={open.length} className="mb-3">
           Open
         </CountHeading>
@@ -58,8 +80,9 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
               const b = v.booking;
               const lead = b.travelerNames[0];
               const mine = rf.status === "approved" && refundSender(b) === "admin";
+              const primary = openActionPrimary(i, late.waiting.length);
               return (
-                <li key={rf.id} aria-labelledby={`ar-${rf.id}`} className={cx("rounded-lg border bg-card p-4 shadow-paper sm:p-5", i === 0 ? "border-sun/40 shadow-lift" : "border-line")}>
+                <li key={rf.id} aria-labelledby={`ar-${rf.id}`} className={cx("rounded-lg border bg-card p-4 shadow-paper sm:p-5", primary ? "border-sun/40 shadow-lift" : "border-line")}>
                   <h3 id={`ar-${rf.id}`} className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">
                     {lead}
                     <span className="block font-sans text-base font-medium text-ink-2">
@@ -73,11 +96,19 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                       ["Paid and verified", <Money key="p" amount={r.paid} />],
                       ["Refund", <Money key="a" amount={rf.amount} />],
                       ["Refund GCash", <span key="g" className="font-mono tabular">{b.refundGcash ?? r.traveler.phone}</span>],
-                      ["Requested", <span key="r" className="text-sm tabular">{formatDateTime(rf.requestedAt)}</span>],
+                      [rf.origin === "admin" ? "Decided" : "Requested", <span key="r" className="text-sm tabular">{formatDateTime(rf.requestedAt)}</span>],
                     ]}
                   />
                   <p className="mt-3 text-ink-2 [overflow-wrap:anywhere]">
-                    <span className="font-semibold text-ink">Reason:</span> {rf.reason}
+                    {rf.origin === "admin" ? (
+                      <>
+                        <span className="font-semibold text-ink">Decided by Lakbay after a payment review:</span> {rf.decisionNote ?? rf.reason}
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-semibold text-ink">Reason:</span> {rf.reason}
+                      </>
+                    )}
                   </p>
                   {rf.status === "requested" ? <p className="mt-2 text-sm text-ink-2">{v.trip.organizer.brand} has not answered in 3 days, so you can answer for them. Approving once moves it to your own approval.</p> : null}
                   {rf.fundCredit ? <p className="mt-2 text-sm text-ink-2"><Money amount={rf.fundCredit} /> more goes back to their travel fund when this is done.</p> : null}
@@ -91,7 +122,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                   <div className="mt-4 flex flex-wrap gap-2">
                     {rf.status === "organizer_approved" || rf.status === "requested" ? (
                       <>
-                        <Button variant="primary" onClick={() => approve(r)}>
+                        <Button variant={primary ? "primary" : "secondary"} onClick={() => approve(r)}>
                           <Icon name="check" size={18} />
                           Approve<span className="sr-only"> refund for {lead}</span>
                         </Button>
@@ -100,7 +131,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                         </Button>}
                       </>
                     ) : mine ? (
-                      <Button variant={i === 0 ? "primary" : "secondary"} onClick={() => setSending(r)} aria-haspopup="dialog">
+                      <Button variant={primary ? "primary" : "secondary"} onClick={() => setSending(r)} aria-haspopup="dialog">
                         <Icon name="refund" size={18} />
                         Record refund sent<span className="sr-only"> to {lead}</span>
                       </Button>
@@ -116,13 +147,28 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
           </ol>
         )}
       </section>
+      ) : null}
 
-      {closed.length > 0 ? (
-        <section aria-labelledby="ac-h" className="mt-10">
-          <CountHeading id="ac-h" count={closed.length} className="mb-3">
+      {closed.length > 0 || late.decided.length > 0 ? (
+        <section aria-labelledby="ac-h" className={open.length > 0 || late.waiting.length > 0 ? "mt-10" : undefined}>
+          <CountHeading id="ac-h" count={closed.length + late.decided.length} className="mb-3">
             Closed
           </CountHeading>
           <ul className="divide-y divide-line rounded-lg border border-line bg-card">
+            {open.length === 0 ? (
+              <li className="px-4 py-3 text-sm text-ink-3 sm:px-5">No refunds waiting. Refunds appear here once the organizer approves them.</li>
+            ) : null}
+            {late.decided.map((r) => {
+              const lr = r.payment.lateReview!;
+              return (
+                <li key={r.payment.id} className="px-4 py-3 sm:px-5 [overflow-wrap:anywhere]">
+                  <span className="font-semibold">{r.view.booking.travelerNames[0]}</span> <span className="text-ink-2">· {r.view.trip.c.name}</span>
+                  <span className="block text-sm text-ink-3">
+                    Late payment, {lr.decision === "refund_per_policy" ? "refund per policy" : "no refund"}: {lr.note}
+                  </span>
+                </li>
+              );
+            })}
             {closed.map(({ refund: rf, view: v }) => (
               <li key={rf.id} className="px-4 py-3 sm:px-5 [overflow-wrap:anywhere]">
                 <span className="font-semibold">{v.booking.travelerNames[0]}</span> <span className="text-ink-2">· {v.trip.c.name}</span>
@@ -135,6 +181,33 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
           </ul>
         </section>
       ) : null}
+
+      <ReasonDialog
+        open={deciding !== null}
+        onClose={() => setDeciding(null)}
+        title={deciding?.decision === "refund_per_policy" ? "Refund per the agency's policy" : "No refund for this late payment"}
+        description={deciding ? `${deciding.row.view.booking.travelerNames[0]} · ${deciding.row.view.trip.c.name}` : undefined}
+        label="Your note"
+        hint="Required. The traveler sees it."
+        missingMessage="Write a note for the traveler about this decision."
+        confirmLabel={deciding?.decision === "refund_per_policy" ? "Refund per policy" : "No refund"}
+        confirmIcon={deciding?.decision === "refund_per_policy" ? "refund" : "x"}
+        confirmVariant={deciding?.decision === "refund_per_policy" ? "primary" : "danger"}
+        onConfirm={(note) => {
+          if (!deciding) return;
+          const { row, decision } = deciding;
+          repo.decideLatePayment({ paymentId: row.payment.id, adminId: ctx.user.id, decision, note });
+          flash.show(<>{decision === "refund_per_policy" ? "Refund approved per policy" : "No refund"} for {row.view.booking.travelerNames[0]}. They can see your note.</>);
+          setDeciding(null);
+        }}
+      >
+        {deciding ? (
+          <>
+            <p>{deciding.decision === "refund_per_policy" ? deciding.row.review.policyText : "Nothing is refunded in cash. The money paid goes to the agency at payout, as usual."}</p>
+            {closingWords(deciding.row) ? <p>{closingWords(deciding.row)}</p> : null}
+          </>
+        ) : null}
+      </ReasonDialog>
 
       <ReasonDialog
         open={rejecting !== null}
@@ -193,4 +266,85 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
       </ReasonDialog>
     </>
   );
+}
+
+/** One payment (or the payments reviewed together on one booking) waiting for Lakbay's decision. */
+function LateCard({ row, first, onDecide }: { row: LatePaymentRow; first: boolean; onDecide: (d: "refund_per_policy" | "no_refund") => void }) {
+  const { view: v, review } = row;
+  const b = v.booking;
+  const lead = b.travelerNames[0];
+  const eligible = review.policy.kind === "eligible";
+  const id = `lp-${row.payment.id}`;
+  return (
+    <li aria-labelledby={id} className={cx("rounded-lg border bg-card p-4 shadow-paper sm:p-5", first ? "border-sun/40 shadow-lift" : "border-line")}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h3 id={id} className="min-w-0 text-lg font-bold leading-snug [overflow-wrap:anywhere]">
+          {lead}
+          <span className="block font-sans text-base font-medium text-ink-2">
+            {v.trip.c.name} with {v.trip.organizer.brand}
+          </span>
+        </h3>
+        <StatusChip kind="booking" status={b.status} />
+      </div>
+
+      <ul className="mt-3 space-y-3">
+        {review.items.map((it) => {
+          const p = v.payments.find((x) => x.id === it.paymentId);
+          return (
+            <li key={it.paymentId} className="rounded-md border border-line bg-paper px-3.5 py-3">
+              <Facts
+                items={[
+                  ["Payment", p ? KIND_LABEL[p.kind] : "Payment"],
+                  ["Amount", <Money key="a" amount={it.amount} />],
+                  ["Method", p ? METHOD[p.method] : ""],
+                  ["Reference", <span key="r" className="font-mono tabular">{p?.referenceNumber ?? "not given"}</span>],
+                  ["Submitted", <span key="s" className="text-sm tabular">{formatDateTime(it.submittedAt)}</span>],
+                  ["Verified", <span key="v" className="text-sm tabular">{formatDateTime(it.verifiedAt)}</span>],
+                ]}
+              />
+              {review.items.length > 1 ? (
+                <p className="mt-2 text-sm text-ink-2">
+                  {it.causeText} {it.policyText}
+                </p>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+
+      <p className="mt-3 text-ink-2 [overflow-wrap:anywhere]">
+        <span className="font-semibold text-ink">Why it is late:</span> {review.causeText}
+      </p>
+      <p className="mt-2 text-ink-2 [overflow-wrap:anywhere]">
+        <span className="font-semibold text-ink">Agency refund policy:</span> {review.policyText}
+      </p>
+
+      {closingWords(row) ? <p className="mt-2 text-ink-2 [overflow-wrap:anywhere]">{closingWords(row)}</p> : null}
+
+      <div className="mt-4 flex flex-wrap items-start gap-2">
+        {eligible ? (
+          <Button variant={first ? "primary" : "secondary"} onClick={() => onDecide("refund_per_policy")} aria-haspopup="dialog">
+            <Icon name="refund" size={18} />
+            Refund per policy<span className="sr-only"> for {lead}</span>
+          </Button>
+        ) : (
+          <BlockedButton variant="secondary" reason="The policy gives no refund here, so Refund per policy is not available.">
+            <Icon name="refund" size={18} />
+            Refund per policy<span className="sr-only"> for {lead}</span>
+          </BlockedButton>
+        )}
+        <Button variant="secondary" onClick={() => onDecide("no_refund")} aria-haspopup="dialog">
+          No refund<span className="sr-only"> for {lead}</span>
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/** What either decision does to a booking that was still awaiting payment: it closes, and travel-fund credit goes back to the fund. */
+function closingWords(row: LatePaymentRow): string | null {
+  const v = row.view;
+  if (v.booking.status !== "awaiting_payment") return null;
+  const fund = v.payments.filter((p) => p.method === "fund" && p.status === "verified").reduce((n, p) => n + p.amount, 0);
+  return `This booking is still awaiting payment, so either decision closes it.${fund > 0 ? ` The ${formatPeso(fund)} of travel-fund credit used on it goes back to the traveler's fund, not as cash.` : ""}`;
 }

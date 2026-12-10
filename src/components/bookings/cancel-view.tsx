@@ -13,6 +13,7 @@ import { BookingPageHead, FrameSkeleton, Gate, LedgerCard, ownedBooking } from "
 import { REFUND_STATUS, RefundChip } from "./refund-chip";
 import { RefundSteps } from "./refund-steps";
 import { dateChangeOpen } from "./booking-progress";
+import { refundPageWords } from "./late-review-words";
 
 /**
  * One address for "I can't go": a plain cancel while nothing is paid, a refund
@@ -38,25 +39,35 @@ export function CancelView({ id }: { id: string }) {
       </Gate>
     );
 
+  // A payment checked after departure: Lakbay's decision settles the money, so there is nothing to ask for meanwhile.
+  if (v.lateReviewWaiting && !v.refunds.some(isOpenRefund))
+    return (
+      <Gate back={back} backLabel="Booking details" icon="clock" title="Lakbay is reviewing a payment" action={<ButtonLink href={back} variant="secondary">Booking details</ButtonLink>}>
+        Your payment was checked after the trip started, so Lakbay is deciding it under the agency&apos;s refund policy.
+        {b.status === "awaiting_payment" ? " The booking was not fully paid, so it closes once Lakbay decides." : ""} The decision and the reason appear on the booking page. No refund is promised.
+      </Gate>
+    );
+
   if (b.status === "confirmed" && v.paid > 0) {
     const open = v.refunds.find(isOpenRefund);
     if (open) {
       const m = REFUND_STATUS[open.status];
+      const words = refundPageWords(open);
       return (
         <>
-          <BookingPageHead v={v} title="Refund request" />
+          <BookingPageHead v={v} title={words.title} />
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10">
             <section aria-labelledby="rf-h" className="space-y-3 rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 id="rf-h" className="text-xl font-bold">
-                  <Money amount={open.amount + (open.fundCredit ?? 0)} /> requested
+                  <Money amount={open.amount + (open.fundCredit ?? 0)} /> {words.amountLabel}
                 </h2>
                 <RefundChip status={open.status} />
               </div>
               <RefundSteps refund={open} />
-              <p className="text-ink-2">{m.detail}</p>
+              <p className="text-ink-2">{open.origin === "admin" && open.status === "approved" ? "The money is sent next and recorded here with its reference number." : m.detail}</p>
               <p className="text-sm text-ink-3">
-                Sent <span className="tabular">{formatDateTime(open.requestedAt)}</span>. Your reason: {open.reason}
+                {open.origin === "traveler" ? "Sent" : "Opened"} <span className="tabular">{formatDateTime(open.requestedAt)}</span>. {words.line}
               </p>
               {open.fundCredit ? (
                 <p className="text-sm text-ink-2">

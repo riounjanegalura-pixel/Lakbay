@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { adminOverview, adminReceipts, adminRefunds, payoutRows, pendingListings, reportsForAdmin } from "@/lib/db/repo";
+import { adminOverview, adminReceipts, adminRefundWork, payoutRows, pendingListings, reportsForAdmin } from "@/lib/db/repo";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Trends } from "@/components/ui/trends";
@@ -12,7 +12,7 @@ import { AdminScreen, type AdminCtx } from "./admin-screen";
 /**
  * The admin's first glance: the queues that have something waiting (the
  * empty ones fold into one quiet line), then plain totals. The tiles and the one
- * orange action share one order: money someone is waiting on (receipts, refunds),
+ * orange action share one order: money someone is waiting on (receipts, refunds and late payments to decide),
  * then reports, organizers (their listings are blocked until verified), listings,
  * and last the payouts that are ready to release.
  */
@@ -38,8 +38,9 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
   const oldestReport = [...open].sort((a, b) => a.report.createdAt.localeCompare(b.report.createdAt))[0];
 
   const receipts = adminReceipts(ctx.db);
-  const refunds = adminRefunds(ctx.db).open.filter((r) => r.refund.status === "organizer_approved" || !r.view.booking.release);
-  const oldestRefund = refunds.map((r) => r.refund.requestedAt).sort()[0];
+  // Refunds to approve or send, and late payments waiting for a decision: both are money someone waits on.
+  const refundWork = adminRefundWork(ctx.db);
+  const oldestRefund = refundWork.oldest;
   const payouts = payoutRows(ctx.db, ctx.now).held.filter((p) => !p.refusal);
 
   const primary =
@@ -48,9 +49,9 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
         Check {plural(receipts.length, "receipt", "receipts")}
         <Icon name="arrow-right" size={18} />
       </ButtonLink>
-    ) : refunds.length > 0 ? (
+    ) : refundWork.count > 0 ? (
       <ButtonLink href="/admin/refunds" variant="primary">
-        Handle {plural(refunds.length, "refund", "refunds")}
+        {refundWork.late > 0 ? `Decide ${plural(refundWork.late, "late payment", "late payments")}` : `Handle ${plural(refundWork.refunds, "refund", "refunds")}`}
         <Icon name="arrow-right" size={18} />
       </ButtonLink>
     ) : ov.reportsOpen > 0 ? (
@@ -89,8 +90,12 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
       href: "/admin/refunds",
       icon: "refund",
       label: "Refunds waiting",
-      count: refunds.length,
-      baseline: oldestRefund ? <>oldest <span className="font-mono tabular">{ago(oldestRefund, ctx.now)}</span> ago</> : null,
+      count: refundWork.count,
+      baseline: oldestRefund ? (
+        <>
+          {refundWork.late > 0 ? `${plural(refundWork.late, "late payment", "late payments")} to decide · ` : null}oldest <span className="font-mono tabular">{ago(oldestRefund, ctx.now)}</span> ago
+        </>
+      ) : null,
     },
     {
       key: "reports",

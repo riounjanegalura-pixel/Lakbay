@@ -16,6 +16,9 @@ import {
   canAnswerDateChange,
   manilaDate,
   startOfDay,
+  lateGroupReview,
+  lateGroup,
+  type LateReviewView,
 } from "./rules";
 import type { Booking, DateChange, DbState, Organizer, Package, Payment, Refund, RefundStatus, Review, TravelFund, User } from "./types";
 
@@ -148,6 +151,8 @@ export interface BookingView {
   graceEndsAt: string | null;
   organizerMayCancelOverdue: boolean;
   nextRequired: { kind: "full" | "down" | "balance"; amount: number } | null;
+  /** A payment verified after departure waits for Lakbay's decision: nothing is asked of anyone else meanwhile. */
+  lateReviewWaiting: boolean;
   nextAction: NextAction;
   canTravelerCancel: boolean;
   reviewed: boolean;
@@ -175,7 +180,9 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
   const hasOpenRefund = refunds.some((r) => isOpenRefund(r));
   // Answerable only until the new start day, even before reconcile marks the change lapsed.
   const dateOpen = canAnswerDateChange(booking, now) && (booking.status === "pending" || booking.status === "awaiting_payment" || booking.status === "confirmed");
-  const nextRequired = hasOpenRefund || dateOpen ? null : nextRequiredPayment(booking, payments);
+  // Money verified after departure waits for Lakbay's decision: nothing more is asked of the traveler until then.
+  const lateReviewWaiting = payments.some((p) => p.lateReview && !p.lateReview.reviewedAt);
+  const nextRequired = hasOpenRefund || dateOpen || lateReviewWaiting ? null : nextRequiredPayment(booking, payments);
   const reviewed = s.reviews.some((r) => r.bookingId === booking.id);
   // Cancelled by the traveler with money paid and no refund: given up outright, or after a date change.
   const seatGivenUp =
@@ -217,6 +224,13 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
             ? "The organizer's step is done. Lakbay approves or rejects it next."
             : `${sender} sends the money and records the reference number.`,
       href: `${base}/cancel`,
+    };
+  } else if ((booking.status === "awaiting_payment" || booking.status === "confirmed") && lateReviewWaiting) {
+    nextAction = {
+      kind: "wait_verify",
+      waitingOn: "lakbay",
+      label: "Lakbay is reviewing a payment",
+      detail: "It was checked after the trip started. Lakbay will post the decision and the reason on this page. No refund is promised.",
     };
   } else
   switch (booking.status) {
@@ -312,6 +326,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
     graceEndsAt: overdue ? graceEndsAt(booking).toISOString() : null,
     organizerMayCancelOverdue: canOrganizerCancelOverdue(booking, payments, now),
     nextRequired,
+    lateReviewWaiting,
     nextAction,
     canTravelerCancel,
     reviewed,
@@ -384,4 +399,30 @@ export function closeTrips(s: DbState, travelerId: string, packageId: string): T
 export function fundsFor(s: DbState, travelerId: string, organizerId: string, now: Date): TravelFund[] {
   const today = manilaDate(now);
   return (s.travelFunds ?? []).filter((f) => f.travelerId === travelerId && f.organizerId === organizerId && f.amount > 0 && today <= f.expiresOn);
+}
+
+export interface LatePaymentRow {
+  payment: Payment;
+  booking: Booking;
+  view: BookingView;
+  review: LateReviewView;
+}
+
+/** Payments verified after departure: those waiting for an admin decision, and those decided (newest first). */
+export function latePaymentsForAdmin(s: DbState): { waiting: LatePaymentRow[]; decided: LatePaymentRow[] } {
+  const rows: LatePaymentRow[] = [];
+  for (const payment of s.payments) {
+    if (!payment.lateReview) continue;
+    const booking = s.bookings.find((b) => b.id === payment.bookingId);
+    const pkg = booking && s.packages.find((p) => p.id === booking.packageId);
+    const view = booking && bookingView(s, booking.id);
+    if (!booking || !pkg || !view) continue;
+    const g = lateGroup(s.payments, payment.id)!;
+    if (g.head.id !== payment.id) continue; // one row per decision, led by the earliest payment
+    rows.push({ payment, booking, view, review: lateGroupReview(booking, pkg.content, g.all) });
+  }
+  const by = (k: "decidedAt") => (a: LatePaymentRow, b: LatePaymentRow) => (a.payment[k] ?? "").localeCompare(b.payment[k] ?? "");
+  const waiting = rows.filter((r) => !r.payment.lateReview!.reviewedAt).sort(by("decidedAt"));
+  const decided = rows.filter((r) => r.payment.lateReview!.reviewedAt).sort((a, b) => b.payment.lateReview!.reviewedAt!.localeCompare(a.payment.lateReview!.reviewedAt!));
+  return { waiting, decided };
 }
