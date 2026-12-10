@@ -1116,6 +1116,40 @@ html:has(.submit-bar) {
       display: none;
     }
   }
+
+  /* "Your change was not saved" (SyncNotices): floats above the phone tab bar
+     and, on Book and Pay, above the submit bar; bottom right from 768px. Its top
+     stays below the sticky DEMO strip, so it never covers the strip's controls.
+     The submit bar's room comes from `--submit-bar-h`, which only a mounted bar
+     publishes (a hidden, kept-alive Book page still matches `.submit-bar`):
+     with the bar, its height plus a 0.5rem gap; without it, the -0.5rem
+     fallback cancels the gap. */
+  .sync-notices {
+    --sync-notices-lift: calc(var(--submit-bar-h, -0.5rem) + 0.5rem);
+    position: fixed;
+    z-index: 45;
+    inset-inline: 0.75rem;
+    inset-block-end: calc(var(--tabbar-h) + var(--safe-bottom) + 0.5rem + var(--sync-notices-lift));
+    display: grid;
+    gap: 0.5rem;
+    max-block-size: calc(100dvh - var(--tabbar-h) - var(--safe-bottom) - var(--sync-notices-lift) - 4.5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  @media (min-width: 48rem) {
+    .sync-notices {
+      inset-inline: auto 1rem;
+      inset-block-end: calc(1rem + var(--safe-bottom) + var(--sync-notices-lift));
+      inline-size: min(26rem, 100vw - 2rem);
+      max-block-size: calc(100dvh - var(--safe-bottom) - var(--sync-notices-lift) - 5rem);
+    }
+  }
+  /* From 1024px the submit bar is a plain in-flow row: nothing to clear. */
+  @media (min-width: 64rem) {
+    .sync-notices {
+      --sync-notices-lift: 0px;
+    }
+  }
 }
 
 /*

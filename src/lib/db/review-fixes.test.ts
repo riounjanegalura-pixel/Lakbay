@@ -28,7 +28,7 @@ function setup(plan: "full" | "down_plus_balance" = "full", paid = 2000) {
 }
 type X = { id: string; ben: string; admin: string; org: string };
 function send(x: X, s: DbState, at = NOW) {
-  return submitReceipt(s, { bookingId: x.id, travelerId: x.ben, method: "gcash", referenceNumber: "R1", receiptName: "r.png", receiptData: null }, at);
+  return submitReceipt(s, { bookingId: x.id, travelerId: x.ben, method: "gcash", referenceNumber: `R1-${s.payments.length}`, receiptName: "r.png", receiptData: null }, at);
 }
 function verify(x: X, s: DbState, amountReceived: number, at = NOW) {
   return verifyReceipt(s, { paymentId: s.payments.at(-1)!.id, adminId: x.admin, amountReceived }, at);

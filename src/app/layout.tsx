@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Figtree, IBM_Plex_Mono } from "next/font/google";
 import { QrWatcher } from "@/components/bookings/qr-watcher";
-import { SaveProblemNotice } from "@/components/shell/save-problem";
 import { DemoControls } from "@/components/demo";
 import { SHELL_BOOT_SCRIPT } from "@/components/shell/shell-boot";
+import { SyncNotices } from "@/components/shell/sync-notices";
 import "./globals.css";
 
 const display = Bricolage_Grotesque({
@@ -59,8 +59,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           Skip to content
         </a>
         <DemoControls />
+        <SyncNotices />
         <QrWatcher />
-        <SaveProblemNotice />
         {children}
       </body>
     </html>

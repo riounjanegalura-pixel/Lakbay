@@ -76,29 +76,50 @@ function clone(state: DbState): DbState {
   return structuredClone(state);
 }
 
-/** Ids one change handed out, by prefix, so redoing it on newer data gives the same ones. */
-export type IdTape = Record<string, string[]>;
-let tape: { ids: IdTape; used: Record<string, number> } | null = null;
+/** Set only while an action wrapped by stableIds runs: its salt and how many ids of each prefix it has made. */
+let idRun: { salt: string; counts: Map<string, number> } | null = null;
 
-export function withIds<T>(ids: IdTape, fn: () => T): T {
-  const outer = tape;
-  tape = { ids, used: {} };
-  try {
-    return fn();
-  } finally {
-    tape = outer;
-  }
-}
-
-/** The count keeps ids readable; the random tail keeps two devices from making the same one. */
+/**
+ * Inside stableIds: `prefix_<salt>` for the first id of a prefix, then `prefix_<salt>_2`, ...
+ * The salt starts with a letter, so it never equals an older all-digit id like `bk_1119`.
+ * Outside (tests, reconcile from load, tick or sync): `prefix_<seq>_<random>`, so two devices working from
+ * the same data never name different records alike. Older ids stay as they are. `seq` counts up either way.
+ */
 function nextId(s: DbState, prefix: string): string {
   s.seq += 1;
-  const fresh = () => `${prefix}_${s.seq}_${Math.random().toString(36).slice(2, 7)}`;
-  if (!tape) return fresh();
-  const list = (tape.ids[prefix] ??= []);
-  const at = tape.used[prefix] ?? 0;
-  tape.used[prefix] = at + 1;
-  return (list[at] ??= fresh());
+  if (!idRun) return `${prefix}_${s.seq}_${Math.random().toString(36).slice(2, 7)}`;
+  const n = (idRun.counts.get(prefix) ?? 0) + 1;
+  idRun.counts.set(prefix, n);
+  return n === 1 ? `${prefix}_${idRun.salt}` : `${prefix}_${idRun.salt}_${n}`;
+}
+
+const LETTERS = "abcdefghijklmnopqrstuvwxyz";
+const ALNUM = `${LETTERS}0123456789`;
+
+/** 10 random characters (about 51 bits), lowercase letters and digits, the first a letter. */
+function newSalt(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return Array.from(bytes, (b, i) => (i === 0 ? LETTERS[b % LETTERS.length] : ALNUM[b % ALNUM.length])).join("");
+}
+
+/**
+ * Wrap an action so the ids it creates come from one random salt, made now, instead of `seq`.
+ * Every run of the wrapper, including a replay on newer shared data, then names what it creates
+ * the same way, and two wrapped actions (on this device or another) never pick the same ids.
+ * The salt is also the change's id for sharing (`salt` on the wrapper, see `once` in sync.ts).
+ */
+export function stableIds<R>(fn: (s: DbState) => R): ((s: DbState) => R) & { salt: string } {
+  const salt = newSalt();
+  const run = (s: DbState) => {
+    const outer = idRun;
+    idRun = { salt, counts: new Map() };
+    try {
+      return fn(s);
+    } finally {
+      idRun = outer; // also when the action is refused
+    }
+  };
+  return Object.assign(run, { salt });
 }
 
 function iso(d: Date): string {
@@ -538,6 +559,23 @@ export interface SubmitReceiptInput {
   receiptData: string | null;
 }
 
+/**
+ * One transfer, one claim: only the letters and digits count, whatever their case or width.
+ * Invisible characters go first: some (Hangul fillers) count as letters but show nothing.
+ */
+const referenceChars = (reference: string) =>
+  reference
+    .normalize("NFKC")
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .replace(/[^\p{L}\p{N}]/gu, "");
+const referenceKey = (reference: string) => referenceChars(reference).toUpperCase();
+
+/**
+ * GCash and bank references use A-Z and 0-9 only: anything else (Cyrillic look-alikes, other digits) is refused.
+ * Checked before upper-casing, which would turn some other letters (dotless ı, ß) into A-Z.
+ */
+const isPlainReference = (reference: string) => /^[A-Za-z0-9]*$/.test(referenceChars(reference));
+
 /** The next amount this traveler can pay on this booking right now. Throws when they can't. */
 function payable(s: DbState, b: Booking, travelerId: string) {
   if (b.travelerId !== travelerId) throw new RuleError("This is not your booking.");
@@ -645,7 +683,12 @@ export function submitReceipt(state: DbState, input: SubmitReceiptInput, now = n
   const pkg = packageOf(s, b.packageId);
   const next = payable(s, b, input.travelerId);
   const referenceNumber = input.referenceNumber?.trim();
-  if (!referenceNumber) throw new RuleError("Enter the reference number on your receipt.");
+  const key = referenceKey(referenceNumber ?? "");
+  if (!key) throw new RuleError("Enter the reference number on your receipt.");
+  if (!isPlainReference(referenceNumber ?? ""))
+    throw new RuleError("Type the reference number using only the letters A to Z and the digits 0 to 9, as shown on your receipt.");
+  if (s.payments.some((p) => p.status !== "rejected" && referenceKey(p.referenceNumber ?? "") === key))
+    throw new RuleError("This reference number is already on another payment. Check the number on your receipt. If it is correct, report a problem from your booking page so Lakbay can check it.");
   if (!input.receiptName) throw new RuleError("Attach your receipt.");
 
   const p: Payment = {

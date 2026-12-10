@@ -1,10 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { reconcile, withIds, type IdTape } from "./actions";
+import { reconcile, stableIds } from "./actions";
 import { migrate, parseSaved } from "./migrate";
 import { createSeed } from "./seed";
-import { createSync, shared, supabaseConfig, type Op, type SyncStatus } from "./sync";
+import { createSync, markApplied, once, shared, supabaseConfig, type Op, type SyncStatus } from "./sync";
 import { RuleError, type DbState } from "./types";
 
 const KEY = "tripmate.db.v1";
@@ -16,9 +16,15 @@ let loaded = false;
 let lastRaw: string | null = null; // the last saved text this tab wrote or read
 const listeners = new Set<() => void>();
 
+/** A change of this tab that newer shared data refused. Kept in memory only: per tab, never saved or shared. */
+export type SyncNotice = { id: number; reason: string };
+const NO_NOTICES: SyncNotice[] = [];
+let notices: SyncNotice[] = NO_NOTICES;
+let noticeSeq = 0;
+
 const POLL_MS = 3000;
 
-export type SaveProblem = "dropped" | "offline" | "full";
+export type SaveProblem = "offline" | "full";
 let problem: SaveProblem | null = null;
 const problemListeners = new Set<() => void>();
 
@@ -28,10 +34,10 @@ function report(next: SaveProblem | null) {
   problemListeners.forEach((l) => l());
 }
 
-/** A refused change stays on screen until dismissed; "offline" clears itself once saved. */
+/** A refused change is reported with its reason through `dropped`; "offline" clears itself once saved. */
 function onSync(status: SyncStatus) {
-  if (status !== "ok") report(status);
-  else if (problem === "offline") report(null);
+  if (status === "offline") report(status);
+  else if (status === "ok" && problem === "offline") report(null);
 }
 
 export const dismissSaveProblem = () => report(null);
@@ -63,6 +69,7 @@ const remote = config
           persist(next);
           emit();
         },
+        dropped: (reason) => reportDropped(reason),
       },
       undefined,
       // The server picks out which of these are worth an email.
@@ -72,9 +79,14 @@ const remote = config
   : null;
 let poll: ReturnType<typeof setInterval> | null = null;
 
-/** Send a saved change to the other devices. Signing in or out alone is not sent. */
-function share(before: DbState, after: DbState, op: Op) {
-  if (!remote || JSON.stringify(shared(before)) === JSON.stringify(shared(after))) return;
+/** Whether a change touches what other devices see. Signing in or out alone does not. */
+function changesShared(before: DbState, after: DbState): boolean {
+  return JSON.stringify(shared(before)) !== JSON.stringify(shared(after));
+}
+
+/** Send a saved change to the other devices. */
+function share(op: Op) {
+  if (!remote) return;
   remote.queue(op);
   void remote.run();
 }
@@ -172,12 +184,17 @@ export function commit<T>(fn: (s: DbState) => { state: DbState; result: T }): T 
     throw new RuleError("Saved data could not be used and was reset to the sample data. Try again.");
   }
   const before = ensure();
-  const ids: IdTape = {};
-  const { state: next, result } = withIds(ids, () => fn(before));
+  // One salt for this commit: a replay on newer shared data creates the same ids the UI already shows.
+  const run = stableIds(fn);
+  const { state: made, result } = run(before);
+  // The salt also names the change. Recorded in the data from this first run, so it travels with
+  // any push (this tab's or another tab's), and a replay on data that already holds it does nothing.
+  const sent = !!remote && changesShared(before, made);
+  const next = sent ? markApplied(made, run.salt) : made;
   state = next;
   persist(next);
   emit();
-  share(before, next, (s) => withIds(ids, () => fn(s).state));
+  if (sent) share(once(run.salt, (s) => run(s).state));
   return result;
 }
 
@@ -186,6 +203,7 @@ export function resetDb() {
   state = fresh;
   loaded = true;
   persist(fresh);
+  notices = NO_NOTICES; // they were about the data just replaced
   emit();
   if (remote) {
     remote.queue(() => structuredClone(fresh));
@@ -200,8 +218,22 @@ export function tick() {
     state = next;
     persist(next);
     emit();
-    share(cur, next, reconcile);
+    if (changesShared(cur, next)) share(reconcile);
   }
+}
+
+/** Add a notice for a change that was not saved. Each drop gets its own notice. */
+export function reportDropped(reason: string) {
+  noticeSeq += 1;
+  notices = [...notices, { id: noticeSeq, reason }];
+  emit();
+}
+
+export function dismissNotice(id: number) {
+  const next = notices.filter((n) => n.id !== id);
+  if (next.length === notices.length) return;
+  notices = next.length ? next : NO_NOTICES;
+  emit();
 }
 
 /** One window listener for all subscribers: attached with the first, removed with the last. */
@@ -244,5 +276,14 @@ export function useDb(): DbState | null {
     subscribe,
     () => ensure(),
     () => null,
+  );
+}
+
+/** Changes this tab made that were dropped during sync, oldest first. Empty on the server. */
+export function useSyncNotices(): SyncNotice[] {
+  return useSyncExternalStore(
+    subscribe,
+    () => notices,
+    () => NO_NOTICES,
   );
 }

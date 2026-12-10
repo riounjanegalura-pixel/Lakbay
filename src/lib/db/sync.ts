@@ -5,12 +5,51 @@
  */
 import { reconcile } from "./actions";
 import { migrate } from "./migrate";
-import type { DbState } from "./types";
+import { RuleError, type DbState } from "./types";
 
 export type SupabaseConfig = { url: string; key: string };
 /** A change made on this device, replayable on newer data. Throws when the newer data refuses it. */
 export type Op = (s: DbState) => DbState;
-export type Host = { get: () => DbState; set: (s: DbState) => void };
+export type Host = {
+  get: () => DbState;
+  set: (s: DbState) => void;
+  /** A change made here was refused by newer shared data and will not be saved. `reason` is fit to show. */
+  dropped?: (reason: string) => void;
+};
+
+/** Shown for a refusal that is not a RuleError: never the raw error text. */
+const DROPPED_FALLBACK = "It no longer fits what changed on another device.";
+
+function dropReason(e: unknown): string {
+  return e instanceof RuleError ? e.message : DROPPED_FALLBACK;
+}
+
+/**
+ * How many change ids the data keeps. An id must survive from the change's first run here until
+ * its replay, which happens on this device's next successful sync. Only changes saved in between
+ * can push it out, and a person makes one change per tap: more than 1000 changes saved while one
+ * device waits (offline, or a few seconds for a lost reply) is far beyond real use of this demo,
+ * while 1000 ten-letter ids keep the shared row small (about 13 KB).
+ */
+export const APPLIED_OPS_CAP = 1000;
+
+export function hasApplied(s: DbState, opId: string): boolean {
+  return Array.isArray(s.appliedOps) && s.appliedOps.includes(opId);
+}
+
+/** Record that the change `opId` is in this data, keeping only the latest APPLIED_OPS_CAP ids. */
+export function markApplied(s: DbState, opId: string): DbState {
+  const ids = Array.isArray(s.appliedOps) ? s.appliedOps.filter((x) => x !== opId) : [];
+  return { ...s, appliedOps: [...ids, opId].slice(-APPLIED_OPS_CAP) };
+}
+
+/**
+ * A change that runs at most once on any copy of the data: skipped, silently, when the data
+ * already holds it (its save went through but the reply was lost, or another tab sent it).
+ */
+export function once(opId: string, apply: Op): Op {
+  return (s) => (hasApplied(s, opId) ? s : markApplied(apply(s), opId));
+}
 /** What the person should know: a change was refused, changes are still waiting, or all is saved. */
 export type SyncStatus = "dropped" | "offline" | "ok";
 
@@ -57,18 +96,20 @@ export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof f
     let next = reconcile(base);
     // Time moved something on (an expiry, a reminder): save it too, so it does not wait for someone to act.
     if (next !== base && !pending.includes(reconcile)) pending.push(reconcile);
-    let dropped = false;
+    const reasons: string[] = [];
     for (let i = 0; i < pending.length; ) {
       try {
         next = pending[i](next);
         i += 1;
-      } catch {
+      } catch (e) {
         pending.splice(i, 1); // no longer allowed, for example the last seat is gone
-        dropped = true;
+        reasons.push(dropReason(e));
       }
     }
     host.set(next);
-    if (dropped) onStatus("dropped");
+    // After the newer data is shown, so the notice sits next to what the user now sees.
+    for (const r of reasons) host.dropped?.(r);
+    if (reasons.length) onStatus("dropped");
   }
 
   async function step() {

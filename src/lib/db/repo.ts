@@ -7,10 +7,11 @@
 import * as actions from "./actions";
 import { createSeed } from "./seed";
 import { publishedTrips, type TripView } from "./selectors";
-import { commit, resetDb, tick, useDb } from "./store";
+import { commit, dismissNotice, resetDb, tick, useDb, useSyncNotices } from "./store";
 import type { DbState, EmergencyContact, PackageContent, PaymentMethod, PaymentPlan } from "./types";
 
-export { useDb };
+export { useDb, useSyncNotices };
+export type { SyncNotice } from "./store";
 export * from "./selectors";
 export * from "./organizer-selectors";
 export * from "./phase5-selectors";
@@ -212,6 +213,8 @@ export const repo = {
     return { ...s, travelFunds: [...(s.travelFunds ?? []), fund] };
   }),
   reset: () => resetDb(),
+  /** Hide one "your change was not saved" notice (from useSyncNotices). Only this tab, nothing is saved. */
+  dismissNotice: (id: number) => dismissNotice(id),
   /** Apply time-driven changes (expiry, completion, overdue). Called by the demo bar and on an interval. */
   tick,
 };

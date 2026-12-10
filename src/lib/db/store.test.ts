@@ -149,6 +149,208 @@ describe("store storage listener", () => {
   });
 });
 
+describe("store ids", () => {
+  const say = (actions: typeof import("./actions"), text: string) => (s: DbState) =>
+    actions.sendMessage(s, { channel: "dm:pk_siargao:u_ana", authorId: "u_ana", text });
+  const last = (s: DbState) => s.messages[s.messages.length - 1].id;
+
+  it("a committed action gets ids no other commit can make; calls outside commit use the count and a random tail", async () => {
+    const store = await loadStore();
+    const actions = await import("./actions");
+    const first = store.commit((s) => {
+      const next = say(actions, "one")(s);
+      return { state: next, result: last(next) };
+    });
+    const second = store.commit((s) => {
+      const next = say(actions, "two")(s);
+      return { state: next, result: last(next) };
+    });
+    expect(first).not.toBe(second);
+    expect(first).not.toMatch(/^m_\d+$/);
+
+    const seed = createSeed();
+    expect(last(say(actions, "three")(seed))).toMatch(new RegExp(`^m_${seed.seq + 1}_[a-z0-9]+$`));
+  });
+
+  it("a refused action leaves no salt behind", async () => {
+    const store = await loadStore();
+    const actions = await import("./actions");
+    const RuleError = await ruleError();
+    expect(() =>
+      store.commit((s) => {
+        say(actions, "made, then refused")(s);
+        throw new RuleError("No.");
+      }),
+    ).toThrow(RuleError);
+    const seed = createSeed();
+    expect(last(say(actions, "after")(seed))).toMatch(new RegExp(`^m_${seed.seq + 1}_[a-z0-9]+$`));
+  });
+});
+
+describe("store sync notices", () => {
+  type Notice = { id: number; reason: string };
+
+  it("keeps every dropped change, tells subscribers, and dismisses one at a time", async () => {
+    const store = await loadStore();
+    store.useSyncNotices();
+    const read = capturedSnapshot as unknown as () => Notice[];
+    expect(read()).toEqual([]);
+    const listener = vi.fn();
+    const un = capturedSubscribe!(listener);
+
+    store.reportDropped("The last seat was just taken.");
+    store.reportDropped("This trip is no longer open.");
+    expect(read().map((n) => n.reason)).toEqual(["The last seat was just taken.", "This trip is no longer open."]);
+    expect(listener).toHaveBeenCalledTimes(2);
+    const same = read();
+    expect(read()).toBe(same); // a stable snapshot between changes
+
+    store.dismissNotice(read()[0].id);
+    expect(read().map((n) => n.reason)).toEqual(["This trip is no longer open."]);
+    expect(listener).toHaveBeenCalledTimes(3);
+    un();
+  });
+
+  it("gives two notices with the same reason their own ids", async () => {
+    const store = await loadStore();
+    store.useSyncNotices();
+    const read = capturedSnapshot as unknown as () => Notice[];
+    store.reportDropped("Same.");
+    store.reportDropped("Same.");
+    const [a, b] = read();
+    expect(a.id).not.toBe(b.id);
+    store.dismissNotice(a.id);
+    expect(read()).toEqual([b]);
+  });
+
+  it("never saves the notices", async () => {
+    const store = await loadStore();
+    store.tick();
+    store.reportDropped("Not saved anywhere.");
+    expect([...items.values()].some((v) => v.includes("Not saved anywhere."))).toBe(false);
+  });
+});
+
+describe("store sharing through Supabase", () => {
+  type Row = { data: DbState; version: number };
+
+  /** One shared row behind the REST calls the sync makes. */
+  function fakeServer() {
+    const server = {
+      row: null as Row | null,
+      losePatchReply: false,
+      fetch: async (input: string, init: RequestInit = {}) => {
+        const url = new URL(input);
+        const method = init.method ?? "GET";
+        const body = init.body ? JSON.parse(String(init.body)) : null;
+        const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+        if (method === "POST") {
+          if (server.row) return json({}, 409);
+          server.row = { data: body.data, version: body.version };
+          return json([{ version: body.version }], 201);
+        }
+        if (method === "PATCH") {
+          const expected = Number(url.searchParams.get("version")?.replace("eq.", ""));
+          if (!server.row || server.row.version !== expected) return json([]);
+          server.row = { data: body.data, version: body.version };
+          if (server.losePatchReply) {
+            server.losePatchReply = false;
+            throw new Error("connection lost after the save");
+          }
+          return json([{ version: body.version }]);
+        }
+        return json(server.row ? [structuredClone(server.row)] : []);
+      },
+    };
+    return server;
+  }
+
+  /** Let the sync the store started in the background finish. */
+  const settle = async () => {
+    for (let i = 0; i < 50; i += 1) await new Promise((r) => setTimeout(r, 0));
+  };
+
+  async function sharedStore() {
+    const server = fakeServer();
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_x");
+    vi.stubGlobal("fetch", server.fetch);
+    const store = await loadStore();
+    const actions = await import("./actions");
+    const { slotsLeft } = await import("./rules");
+    const say = (text: string) =>
+      store.commit((s) => {
+        const next = actions.sendMessage(s, { channel: "dm:pk_siargao:u_ana", authorId: "u_ana", text });
+        return { state: next, result: next.messages.at(-1)!.id };
+      });
+    const book = () =>
+      store.commit((s) => {
+        const pkg = s.packages.find((p) => p.status === "published" && p.content.startDate > s.seededAt.slice(0, 10) && slotsLeft(p, s.bookings) > 2)!;
+        const r = actions.requestBooking(s, {
+          packageId: pkg.id,
+          travelerId: "u_ben",
+          travelerNames: ["Ben Lim"],
+          travelerBirthdates: ["1995-04-12"],
+          plan: "full",
+          acknowledgedCloseTrips: true,
+        });
+        return { state: r.state, result: r.bookingId };
+      });
+    say("first"); // creates the shared row
+    await settle();
+    expect(server.row?.version).toBe(1);
+    return { store, server, say, book };
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("the change commit sends is redone on newer data with the same ids", async () => {
+    const { store, server, book } = await sharedStore();
+    // Another device saves first, so this device's booking must be redone on its data.
+    const other = structuredClone(server.row!.data);
+    other.messages.push({ id: "m_other", channel: "c", authorId: "u", text: "other device", createdAt: other.seededAt });
+    server.row = { data: other, version: 2 };
+    const id = book();
+    await settle();
+    const saved = server.row!.data;
+    expect(saved.messages.some((m) => m.id === "m_other")).toBe(true);
+    expect(saved.bookings.filter((b) => b.id === id)).toHaveLength(1);
+    store.useDb();
+    expect(capturedSnapshot!().bookings.filter((b) => b.id === id)).toHaveLength(1);
+  });
+
+  it("the change commit sends does nothing when the data already holds it", async () => {
+    const { store, server, say, book } = await sharedStore();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    server.losePatchReply = true;
+    const id = book();
+    await settle(); // saved, but the reply was lost: the booking is still waiting to be sent
+    say("next"); // the next sync takes the newer data and redoes the booking on it
+    await settle();
+    warn.mockRestore();
+    expect(server.row!.data.bookings.filter((b) => b.id === id)).toHaveLength(1);
+    expect(server.row!.data.messages.map((m) => m.text)).toContain("next");
+    store.useSyncNotices();
+    expect((capturedSnapshot as unknown as () => unknown[])()).toEqual([]);
+  });
+
+  it("a reset still replaces the shared data, and clears the not-saved notices", async () => {
+    const { store, server, book } = await sharedStore();
+    book();
+    await settle();
+    store.reportDropped("Old notice.");
+    store.resetDb();
+    await settle();
+    const fresh = createSeed();
+    expect(server.row!.data.bookings.map((b) => b.id)).toEqual(fresh.bookings.map((b) => b.id));
+    expect(server.row!.data.messages).toHaveLength(fresh.messages.length);
+    store.useSyncNotices();
+    expect((capturedSnapshot as unknown as () => unknown[])()).toEqual([]);
+  });
+});
+
 describe("store recovery", () => {
   it("commit falls back to a fresh seed when another tab saved data that reconcile cannot handle", async () => {
     const store = await loadStore();

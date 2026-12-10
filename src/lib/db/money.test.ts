@@ -27,7 +27,7 @@ function setup(over: { refundable?: boolean; refundDaysBefore?: number; plan?: "
 type X = ReturnType<typeof setup>;
 const booking = (x: X, s: DbState) => s.bookings.find((b) => b.id === x.id)!;
 const send = (x: X, s: DbState) =>
-  submitReceipt(s, { bookingId: x.id, travelerId: x.ben.id, method: "gcash", referenceNumber: "REF123", receiptName: "r.png", receiptData: null }, NOW);
+  submitReceipt(s, { bookingId: x.id, travelerId: x.ben.id, method: "gcash", referenceNumber: `REF123-${s.payments.length}`, receiptName: "r.png", receiptData: null }, NOW);
 const verify = (x: X, s: DbState, amountReceived: number, adminId = x.admin.id) => verifyReceipt(s, { paymentId: s.payments.at(-1)!.id, adminId, amountReceived }, NOW);
 /** Sends and verifies each amount in turn. */
 const pay = (x: X, ...amounts: number[]) => amounts.reduce((s, a) => verify(x, send(x, s), a), x.s);

@@ -104,6 +104,7 @@ PRODUCT.md, DESIGN.md product facts and the design system (tokens, rules, contra
 - A booking's money is released to the organizer once, after the later of the full-payment date and the end of the
   refund window, when it is fully paid (or, after a cancellation, for money that is kept).
 - Full payment is due at least 30 days before departure. Booking later than that means paying in full.
+- A payment reference number works once: one already waiting for review or verified is refused on any booking.
 
 **Refunds**
 

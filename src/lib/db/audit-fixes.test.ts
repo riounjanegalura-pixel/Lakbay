@@ -26,7 +26,7 @@ function approved(x: Base, extra: Partial<A.RequestBookingInput> = {}, from = x.
   return { id: r.bookingId, s: A.approveBooking(r.state, { bookingId: r.bookingId, organizerId: x.org }, NOW) };
 }
 const receipt = (x: Base, s: DbState, id: string, now = NOW) =>
-  A.submitReceipt(s, { bookingId: id, travelerId: x.ben, method: "gcash", referenceNumber: "R1", receiptName: "r.jpg", receiptData: null }, now);
+  A.submitReceipt(s, { bookingId: id, travelerId: x.ben, method: "gcash", referenceNumber: `R1-${s.payments.length}`, receiptName: "r.jpg", receiptData: null }, now);
 const waiting = (s: DbState, id: string) => s.payments.find((p) => p.bookingId === id && p.status === "submitted")!;
 function verify(x: Base, s: DbState, id: string, now = NOW, amount?: number) {
   const p = waiting(s, id);
@@ -64,9 +64,9 @@ describe("C2: ids are not shared between devices", () => {
   });
   it("redoing a change keeps the id the screen already has", () => {
     const x = base();
-    const tape: A.IdTape = {};
-    const first = A.withIds(tape, () => ask(x, x.s));
-    const redo = A.withIds(tape, () => ask(x, x.s));
+    const run = A.stableIds(() => ask(x, x.s));
+    const first = run(x.s);
+    const redo = run(x.s);
     expect(redo.bookingId).toBe(first.bookingId);
   });
 });

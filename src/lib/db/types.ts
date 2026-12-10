@@ -434,6 +434,11 @@ export interface DbState {
   travelFunds?: TravelFund[];
   /** What admins and organizers did outside a single booking. Booking events live on each booking's timeline. */
   audit?: AuditEntry[];
+  /**
+   * Ids of the latest changes already in this data, oldest first, capped (see sync.ts).
+   * A change redone during sharing is skipped when its id is here, so it is never applied twice.
+   */
+  appliedOps?: string[];
 }
 
 export interface AuditEntry {
