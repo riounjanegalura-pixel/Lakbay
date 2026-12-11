@@ -330,9 +330,9 @@ export interface LateReview {
   cause: "lakbay_late" | "traveler_late";
   reviewedAt?: string;
   reviewedBy?: string;
-  decision?: "refund_per_policy" | "no_refund";
+  decision?: "refund_per_policy" | "refund_full" | "no_refund";
   note?: string;
-  /** The refund opened by "refund_per_policy". */
+  /** The refund opened by "refund_per_policy" or "refund_full". */
   refundId?: string;
 }
 

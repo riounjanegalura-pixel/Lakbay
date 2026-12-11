@@ -295,6 +295,30 @@ describe("createSync", () => {
   });
 });
 
+describe("many devices going for the last seat at once", () => {
+  it("gives it to exactly one, and tells the others", async () => {
+    const seed = createSeed();
+    const pkg = seed.packages.find((p) => p.status === "published" && p.content.startDate > seed.seededAt.slice(0, 10) && slotsLeft(p, seed.bookings) > 0)!;
+    // Leave one seat, then let 20 devices ask for it from the same copy of the data.
+    pkg.content.totalSlots -= slotsLeft(pkg, seed.bookings) - 1;
+    const server = fakeServer();
+    server.row = { data: seed, version: 1 };
+    const devices = Array.from({ length: 20 }, () => device(server));
+    await Promise.all(devices.map((d) => d.sync.run()));
+    const ask = (s: DbState) => {
+      const r = requestBooking(s, { packageId: pkg.id, travelerId: "u_ben", travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan: "full", acknowledgedCloseTrips: true });
+      return { state: r.state, result: r.bookingId };
+    };
+    // Every device accepts its own request, because none has seen the others yet.
+    devices.forEach((d) => d.commit(ask));
+    for (let round = 0; round < 8; round += 1) await Promise.all(devices.map((d) => d.sync.run()));
+    const saved = server.row!.data;
+    expect(slotsLeft(saved.packages.find((p) => p.id === pkg.id)!, saved.bookings)).toBe(0);
+    expect(saved.bookings.length).toBe(seed.bookings.length + 1);
+    expect(devices.filter((d) => d.dropped.length)).toHaveLength(19);
+  });
+});
+
 describe("change ids in the data", () => {
   it("works on older data without the list, keeps the newest ids up to the cap, and survives migrate", () => {
     const old = createSeed();

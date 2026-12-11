@@ -24,6 +24,8 @@ export function lateReviewWords(payments: Payment[], closesOnDecision = false): 
     };
   const done = [...reviewed].sort((a, b) => (b.lateReview!.reviewedAt ?? "").localeCompare(a.lateReview!.reviewedAt ?? ""))[0].lateReview!;
   const note = done.note ?? "";
+  if (done.decision === "refund_full")
+    return { state: "decided", title: "Review decided: full refund", text: `Lakbay's reason: ${note} The refund is listed under Refunds below.`, note };
   return done.decision === "refund_per_policy"
     ? { state: "decided", title: "Review decided: refund per the agency's policy", text: `Lakbay's reason: ${note} The refund is listed under Refunds below.`, note }
     : { state: "decided", title: "Review decided: no refund", text: `Lakbay's reason: ${note}`, note };
@@ -55,6 +57,7 @@ export function lateClosedWords(payments: Payment[], refunds: Refund[], paid: nu
     const r = refunds.find((x) => x.origin === "admin" && x.status !== "rejected");
     return `Lakbay reviewed a payment checked after the trip started and decided a refund per the agency's policy${r ? ` of ${peso(r.amount)}` : ""}.${reason}`;
   }
+  if (lr.decision === "refund_full") return `Lakbay reviewed a payment checked after the trip started and decided a full refund.${reason}`;
   return `Lakbay reviewed a payment checked after the trip started and decided no refund${paid > 0 ? `, so the ${peso(paid)} you paid stays with the agency` : ""}.${reason}`;
 }
 

@@ -167,7 +167,7 @@ function LateReviews({ db, v }: { db: DbState; v: BookingView }) {
         return (
           <li key={r.payment.id} className="px-4 py-3">
             <p className="font-semibold">
-              {lr.reviewedAt ? (lr.decision === "refund_per_policy" ? "Decided: refund per policy" : "Decided: no refund") : "Waiting for Lakbay's decision"}
+              {lr.reviewedAt ? { refund_per_policy: "Decided: refund per policy", refund_full: "Decided: full refund", no_refund: "Decided: no refund" }[lr.decision!] : "Waiting for Lakbay's decision"}
             </p>
             <ul className="mt-1 space-y-1">
               {r.review.items.map((it) => {

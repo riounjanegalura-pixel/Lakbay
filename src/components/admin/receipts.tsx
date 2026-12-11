@@ -2,7 +2,7 @@
 
 import { METHOD } from "@/components/bookings/booking-labels";
 import { useState, type FormEvent } from "react";
-import { adminReceipts, repo, type PaymentKind, type ReceiptRow } from "@/lib/db/repo";
+import { adminReceipts, closedRejectedReceipts, repo, type PaymentKind, type ReceiptRow } from "@/lib/db/repo";
 import { formatDateTime, formatPeso } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
@@ -25,6 +25,8 @@ export function AdminReceipts() {
 
 function Receipts({ ctx }: { ctx: AdminCtx }) {
   const rows = adminReceipts(ctx.db);
+  const closed = closedRejectedReceipts(ctx.db);
+  const [returning, setReturning] = useState<ReceiptRow | null>(null);
   const flash = useFlash();
   const [rejecting, setRejecting] = useState<ReceiptRow | null>(null);
   const [zoom, setZoom] = useState<ReceiptRow | null>(null);
@@ -89,6 +91,55 @@ function Receipts({ ctx }: { ctx: AdminCtx }) {
         )}
       />
 
+      {closed.length ? (
+        <section aria-labelledby="closed-rejected" className="mt-8">
+          <h2 id="closed-rejected" className="text-xl font-bold">
+            Rejected, and the booking closed
+          </h2>
+          <p className="mt-1 text-ink-2">Check the account. If the money arrived, send all of it back and record the reference here.</p>
+          <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-card">
+            {closed.map((r) => (
+              <li key={r.payment.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0 [overflow-wrap:anywhere]">
+                  <p className="font-semibold">
+                    {lead(r)} · <Money amount={r.payment.amount} />
+                  </p>
+                  <p className="text-sm text-ink-2">
+                    {r.view.trip.c.name} · {METHOD[r.payment.method]}, reference <span className="font-mono">{r.payment.referenceNumber ?? "not given"}</span>
+                  </p>
+                  <p className="text-sm text-ink-3">Rejected: {r.payment.rejectReason}</p>
+                </div>
+                <Button variant="secondary" onClick={() => setReturning(r)} aria-haspopup="dialog">
+                  <Icon name="refund" size={18} />
+                  Money arrived, refund it<span className="sr-only"> for {lead(r)}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <ReasonDialog
+        open={returning !== null}
+        onClose={() => setReturning(null)}
+        title="Refund the money received"
+        description={returning ? `${formatPeso(returning.payment.amount)} to ${lead(returning)}` : undefined}
+        label="Reference number"
+        hint="From the GCash or bank transfer you made."
+        missingMessage="Enter the reference number of the money you sent."
+        confirmLabel="Record refund sent"
+        confirmIcon="refund"
+        confirmVariant="primary"
+        onConfirm={(reference) => {
+          if (!returning) return;
+          repo.refundRejectedPayment({ paymentId: returning.payment.id, adminId: ctx.user.id, reference });
+          flash.show(<>Recorded the refund to {lead(returning)}.</>);
+          setReturning(null);
+        }}
+      >
+        <p>Do this only when the money is in Lakbay&apos;s account. All of it goes back, with no fee.</p>
+      </ReasonDialog>
+
       <Sheet open={zoom !== null} onClose={() => setZoom(null)} title="Receipt" description={zoom ? `${zoom.payment.receiptName} · ${zoom.view.booking.travelerNames[0]}` : undefined}>
         {zoom?.payment.receiptData ? (
           <ReceiptFile data={zoom.payment.receiptData} name={zoom.payment.receiptName} alt={`Receipt from ${zoom.view.booking.travelerNames[0]}, ${KIND[zoom.payment.kind]}`} />
@@ -113,7 +164,7 @@ function Receipts({ ctx }: { ctx: AdminCtx }) {
           flash.show(<>Rejected. {r.view.booking.travelerNames[0]} can see your reason and upload a new receipt.</>);
         }}
       >
-        <p>Reject only when nothing arrived or the receipt is wrong. If less arrived than asked, verify the amount you received.</p>
+        <p>Check the GCash or bank account first. If the money arrived, verify it even when the picture is not clear. Reject only when nothing arrived.</p>
       </ReasonDialog>
     </>
   );

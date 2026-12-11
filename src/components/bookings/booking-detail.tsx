@@ -771,6 +771,9 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
               )}
               {b.status === "declined" ? <p className="mt-2 text-ink-2">Nothing was charged, and the held slots were released.</p> : null}
               {b.status === "cancelled" ? <RefundOutcome v={v} /> : null}
+              {v.payments.some((p) => p.status === "rejected" && (p.method === "gcash" || p.method === "bank")) ? (
+                <p className="mt-2 text-ink-2">Did you send the money? Report a problem with this booking. If Lakbay received it, all of it goes back to you.</p>
+              ) : null}
             </>
           ) : detail ? (
             <p className="mt-1 text-ink-2">{detail}</p>
@@ -778,7 +781,7 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
 
           {a.kind === "reupload" && rejected?.rejectReason ? (
             <blockquote className="mt-3 rounded-md border border-danger/25 bg-danger-wash px-3.5 py-2.5 text-danger">
-              <p className="text-sm font-semibold">Organizer&apos;s reason</p>
+              <p className="text-sm font-semibold">Lakbay&apos;s reason</p>
               <p className="text-ink">{rejected.rejectReason}</p>
             </blockquote>
           ) : null}

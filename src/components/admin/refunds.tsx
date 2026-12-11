@@ -24,7 +24,7 @@ export function AdminRefunds() {
 function Refunds({ ctx }: { ctx: AdminCtx }) {
   const { open, closed } = adminRefunds(ctx.db);
   const late = latePaymentsForAdmin(ctx.db);
-  const [deciding, setDeciding] = useState<{ row: LatePaymentRow; decision: "refund_per_policy" | "no_refund" } | null>(null);
+  const [deciding, setDeciding] = useState<{ row: LatePaymentRow; decision: LateDecision } | null>(null);
   const flash = useFlash();
   const [rejecting, setRejecting] = useState<RefundRow | null>(null);
   const [sending, setSending] = useState<RefundRow | null>(null);
@@ -87,7 +87,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
       date: r.payment.submittedAt,
       status: "Closed",
       myTurn: false,
-      note: `Late payment, ${r.payment.lateReview!.decision === "refund_per_policy" ? "refund per policy" : "no refund"}: ${r.payment.lateReview!.note}`,
+      note: `Late payment, ${LATE_WORDS[r.payment.lateReview!.decision!].toLowerCase()}: ${r.payment.lateReview!.note}`,
     })),
     ...closed.map(({ refund: rf, view: v }): Row => ({
       ...base(v),
@@ -241,25 +241,31 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
       <ReasonDialog
         open={deciding !== null}
         onClose={() => setDeciding(null)}
-        title={deciding?.decision === "refund_per_policy" ? "Refund per the agency's policy" : "No refund for this late payment"}
+        title={deciding ? { refund_per_policy: "Refund per the agency's policy", refund_full: "Refund everything paid", no_refund: "No refund for this late payment" }[deciding.decision] : ""}
         description={deciding ? `${deciding.row.view.booking.travelerNames[0]} · ${deciding.row.view.trip.c.name}` : undefined}
         label="Your note"
         hint="Required. The traveler sees it."
         missingMessage="Write a note for the traveler about this decision."
-        confirmLabel={deciding?.decision === "refund_per_policy" ? "Refund per policy" : "No refund"}
-        confirmIcon={deciding?.decision === "refund_per_policy" ? "refund" : "x"}
-        confirmVariant={deciding?.decision === "refund_per_policy" ? "primary" : "danger"}
+        confirmLabel={deciding ? LATE_WORDS[deciding.decision] : "No refund"}
+        confirmIcon={deciding?.decision === "no_refund" ? "x" : "refund"}
+        confirmVariant={deciding?.decision === "no_refund" ? "danger" : "primary"}
         onConfirm={(note) => {
           if (!deciding) return;
           const { row, decision } = deciding;
           repo.decideLatePayment({ paymentId: row.payment.id, adminId: ctx.user.id, decision, note });
-          flash.show(<>{decision === "refund_per_policy" ? "Refund approved per policy" : "No refund"} for {row.view.booking.travelerNames[0]}. They can see your note.</>);
+          flash.show(<>{{ refund_per_policy: "Refund approved per policy", refund_full: "Full refund approved", no_refund: "No refund" }[decision]} for {row.view.booking.travelerNames[0]}. They can see your note.</>);
           setDeciding(null);
         }}
       >
         {deciding ? (
           <>
-            <p>{deciding.decision === "refund_per_policy" ? deciding.row.review.policyText : "Nothing is refunded in cash. The money paid goes to the agency at payout, as usual."}</p>
+            <p>
+              {deciding.decision === "refund_per_policy"
+                ? deciding.row.review.policyText
+                : deciding.decision === "refund_full"
+                  ? "Everything paid goes back with no fee. Choose this only when the traveler could not join because Lakbay checked the payment late."
+                  : "Nothing is refunded in cash. The money paid goes to the agency at payout, as usual."}
+            </p>
             {closingWords(deciding.row) ? <p>{closingWords(deciding.row)}</p> : null}
           </>
         ) : null}
@@ -324,8 +330,11 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
   );
 }
 
+type LateDecision = "refund_per_policy" | "refund_full" | "no_refund";
+const LATE_WORDS: Record<LateDecision, string> = { refund_per_policy: "Refund per policy", refund_full: "Refund in full", no_refund: "No refund" };
+
 /** One payment (or the payments reviewed together on one booking) waiting for Lakbay's decision. */
-function LateCard({ row, first, onDecide }: { row: LatePaymentRow; first: boolean; onDecide: (d: "refund_per_policy" | "no_refund") => void }) {
+function LateCard({ row, first, onDecide }: { row: LatePaymentRow; first: boolean; onDecide: (d: LateDecision) => void }) {
   const { view: v, review } = row;
   const b = v.booking;
   const lead = b.travelerNames[0];
@@ -389,6 +398,12 @@ function LateCard({ row, first, onDecide }: { row: LatePaymentRow; first: boolea
             Refund per policy<span className="sr-only"> for {lead}</span>
           </BlockedButton>
         )}
+        {review.items.some((it) => it.cause === "lakbay_late") ? (
+          <Button variant={first && !eligible ? "primary" : "secondary"} onClick={() => onDecide("refund_full")} aria-haspopup="dialog">
+            <Icon name="refund" size={18} />
+            Refund in full<span className="sr-only"> for {lead}</span>
+          </Button>
+        ) : null}
         <Button variant="secondary" onClick={() => onDecide("no_refund")} aria-haspopup="dialog">
           No refund<span className="sr-only"> for {lead}</span>
         </Button>

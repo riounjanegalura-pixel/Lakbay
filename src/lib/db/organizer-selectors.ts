@@ -1,3 +1,4 @@
+import { transferCounted } from "./actions";
 import { isOpenRefund, heldAmount, releaseRefusal, isOverdue, nowOf, slotsTaken, organizerLate } from "./rules";
 import { bookingView, latePaymentsForAdmin, otherBookingsSameTrip, tripView, type BookingView, type TripView } from "./selectors";
 import type { DbState, Organizer, Package, Payment, Refund, User } from "./types";
@@ -51,6 +52,16 @@ export function adminReceipts(s: DbState): ReceiptRow[] {
     .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))
     .map((payment) => ({ payment, view: bookingView(s, payment.bookingId) }))
     .filter((r): r is { payment: Payment; view: BookingView } => r.view !== null)
+    .map((r) => ({ ...r, traveler: userOf(s, r.view.booking.travelerId) }));
+}
+
+/** Rejected receipts whose booking has closed: if the money did arrive, Lakbay still owes it back. Newest first. */
+export function closedRejectedReceipts(s: DbState): ReceiptRow[] {
+  return s.payments
+    .filter((p) => p.status === "rejected" && (p.method === "gcash" || p.method === "bank") && !transferCounted(s.payments, p))
+    .sort((a, b) => (b.decidedAt ?? "").localeCompare(a.decidedAt ?? ""))
+    .map((payment) => ({ payment, view: bookingView(s, payment.bookingId) }))
+    .filter((r): r is { payment: Payment; view: BookingView } => r.view !== null && ["expired", "cancelled", "declined"].includes(r.view.booking.status))
     .map((r) => ({ ...r, traveler: userOf(s, r.view.booking.travelerId) }));
 }
 

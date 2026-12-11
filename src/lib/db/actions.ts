@@ -578,6 +578,12 @@ const referenceChars = (reference: string) =>
     .replace(/[^\p{L}\p{N}]/gu, "");
 const referenceKey = (reference: string) => referenceChars(reference).toUpperCase();
 
+/** The transfer behind this receipt already counts as another payment (the same reference number). */
+export const transferCounted = (payments: Payment[], p: Payment) => {
+  const key = referenceKey(p.referenceNumber ?? "");
+  return !!key && payments.some((x) => x.id !== p.id && x.status !== "rejected" && referenceKey(x.referenceNumber ?? "") === key);
+};
+
 /**
  * GCash and bank references use A-Z and 0-9 only: anything else (Cyrillic look-alikes, other digits) is refused.
  * Checked before upper-casing, which would turn some other letters (dotless ı, ß) into A-Z.
@@ -809,11 +815,12 @@ function settle(s: DbState, b: Booking, pkg: Package, p: Payment, got: number, n
 /**
  * Lakbay decides a payment that was verified after departure. "Refund per policy" opens an admin refund for what the
  * booking's own terms give (paid minus the processing fee) that Lakbay then records like any other; "No refund" only
- * records the decision. The note is required and the traveler is told it. One decision per payment.
+ * records the decision. "Refund in full" is for a traveler who could not join because Lakbay checked late: everything
+ * paid goes back with no fee, whatever the policy says. The note is required and the traveler is told it. One decision per payment.
  */
 export function decideLatePayment(
   state: DbState,
-  input: { paymentId: string; adminId: string; decision: "refund_per_policy" | "no_refund"; note: string },
+  input: { paymentId: string; adminId: string; decision: "refund_per_policy" | "refund_full" | "no_refund"; note: string },
   now = nowOf(state),
 ): DbState {
   const s = clone(state);
@@ -851,12 +858,26 @@ export function decideLatePayment(
     if (refundSender(b) === "organizer")
       notify(s, pkg.organizerId, "Send an approved refund", `${name}: you were already paid out, so you send this one.`, "/organizer/refunds", now);
   }
+  if (input.decision === "refund_full") {
+    if (!view.items.some((i) => i.cause === "lakbay_late")) throw new RuleError("A full refund is for a payment Lakbay checked late. This one was sent after the trip started.");
+    if (s.refunds.some((x) => x.bookingId === b.id && isOpenRefund(x))) throw new RuleError("A refund is already open on this booking. Finish or reject it first.");
+    // Travel-fund credit still on the booking goes back to the fund, never out as cash.
+    const fundCredit = closes ? 0 : s.payments.filter((x) => x.bookingId === b.id && x.method === "fund" && x.status === "verified").reduce((n, x) => n + x.amount, 0);
+    const amount = Math.max(0, unrefunded(s, b.id) - fundCredit);
+    if (amount + fundCredit <= 0) throw new RuleError("Nothing is left to refund on this booking.");
+    refundId = nextId(s, "rf");
+    s.refunds.push({ id: refundId, bookingId: b.id, amount, ...(fundCredit ? { fundCredit } : {}), reason: "Lakbay checked the payment late", origin: "admin", status: "approved", mandatory: true, requestedAt: iso(now), decidedAt: iso(now), decisionNote: note });
+    log(b, "refund_approved", "admin", now, `Late payment: full refund. ${note}`);
+    if (refundSender(b) === "organizer")
+      notify(s, pkg.organizerId, "Send an approved refund", `${name}: you were already paid out, so you send this one.`, "/organizer/refunds", now);
+  }
   for (const q of group.all) {
     q.lateReview = { ...q.lateReview!, decision: input.decision, note, reviewedAt: iso(now), reviewedBy: input.adminId, ...(refundId ? { refundId } : {}) };
   }
   const given = refundId ? s.refunds.find((x) => x.id === refundId)!.amount : 0;
-  log(b, "payment_reviewed", "admin", now, `${input.decision === "no_refund" ? "No refund" : "Refund per policy"}. ${note}`);
-  audit(s, input.adminId, input.decision === "no_refund" ? "Decided a late payment: no refund" : "Decided a late payment: refund per policy", name, now, p.id);
+  const outcome = { no_refund: "no refund", refund_per_policy: "refund per policy", refund_full: "full refund" }[input.decision];
+  log(b, "payment_reviewed", "admin", now, `${outcome[0].toUpperCase()}${outcome.slice(1)}. ${note}`);
+  audit(s, input.adminId, `Decided a late payment: ${outcome}`, name, now, p.id);
   if (closes) {
     // Closed by this decision, not cancelled for a reason that refunds everything (see verifyReceipt).
     b.status = "cancelled";
@@ -879,6 +900,33 @@ export function decideLatePayment(
     `/bookings/${b.id}`,
     now,
   );
+  refreshPayment(s, b);
+  return s;
+}
+
+/**
+ * A receipt Lakbay rejected (wrong or unreadable picture) whose booking then closed, but the money did arrive:
+ * the admin confirms it, sends it back outside the app and records the reference. All of it goes back, with no fee.
+ */
+export function refundRejectedPayment(state: DbState, input: { paymentId: string; adminId: string; reference: string }, now = nowOf(state)): DbState {
+  const s = clone(state);
+  assertAdmin(s, input.adminId);
+  const p = must(s.payments.find((x) => x.id === input.paymentId), "Payment not found.");
+  const b = bookingOf(s, p.bookingId);
+  const pkg = packageOf(s, b.packageId);
+  if (p.status !== "rejected" || (p.method !== "gcash" && p.method !== "bank")) throw new RuleError("Only a rejected receipt can be refunded this way.");
+  if (b.status !== "expired" && b.status !== "cancelled" && b.status !== "declined")
+    throw new RuleError("This booking is still open. The traveler can upload the receipt again.");
+  if (transferCounted(s.payments, p)) throw new RuleError("A transfer with this reference number is already counted, so it is not owed again.");
+  const reference = input.reference.trim();
+  if (!reference) throw new RuleError("Enter the reference number of the money you sent.");
+  p.status = "verified";
+  p.decidedAt = iso(now);
+  delete p.rejectReason;
+  s.refunds.push({ id: nextId(s, "rf"), bookingId: b.id, amount: p.amount, reason: "Money received on a rejected receipt", origin: "admin", status: "recorded", mandatory: true, keepsBooking: true, requestedAt: iso(now), decidedAt: iso(now), recordedAt: iso(now), reference });
+  log(b, "refund_recorded", "admin", now, reference);
+  audit(s, input.adminId, "Refunded money received on a rejected receipt", pkg.content.name, now, p.id);
+  notify(s, b.travelerId, "Refund sent", `${pkg.content.name}: Lakbay found your ₱${p.amount.toLocaleString("en-PH")} and sent it back. Reference ${reference}.`, `/bookings/${b.id}`, now);
   refreshPayment(s, b);
   return s;
 }
