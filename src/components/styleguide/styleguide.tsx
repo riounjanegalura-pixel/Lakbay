@@ -755,7 +755,7 @@ export function Styleguide() {
               </SignInGate>
               <h3 className="pt-2 font-semibold">Auth card</h3>
               <AuthCard title="Sign in" lead="See your bookings, payments and messages.">
-                <Notice tone="info" icon="info" title="Demo: no password is checked" />
+                <Notice tone="info" icon="info" title="Demo: sample accounts use the password lakbay-demo" />
               </AuthCard>
             </div>
           </div>

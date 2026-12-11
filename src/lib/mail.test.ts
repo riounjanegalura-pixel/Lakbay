@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { checkCode, isSampleEmail, mailReady, makeCode } from "./mail";
+import { checkCode, isSampleEmail, mailReady, makeCode, sendMail } from "./mail";
 
 beforeEach(() => {
   vi.stubEnv("BREVO_API_KEY", "xkeysib-test");
@@ -35,5 +35,16 @@ describe("email code", () => {
     expect(isSampleEmail("ana@gmail.com")).toBe(false);
     vi.stubEnv("BREVO_API_KEY", " ");
     expect(mailReady()).toBe(false);
+  });
+});
+
+describe("sendMail", () => {
+  it("sends text and html together to Brevo", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await sendMail({ to: "ana@gmail.com", subject: "s", text: "plain", html: "<p>rich</p>" });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({ to: [{ email: "ana@gmail.com" }], subject: "s", textContent: "plain", htmlContent: "<p>rich</p>" });
+    vi.unstubAllGlobals();
   });
 });

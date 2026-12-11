@@ -1,6 +1,7 @@
 import { bad, tooMany } from "@/lib/api";
 import { supabaseConfig } from "@/lib/db/sync";
 import type { DbState } from "@/lib/db/types";
+import { isLocalPath, noticeMail } from "@/lib/mail-html";
 import { EMAILED, isSampleEmail, mailReady, sendMail } from "@/lib/mail";
 
 const done = new Set<string>();
@@ -24,13 +25,13 @@ export async function POST(request: Request) {
 
   const origin = new URL(request.url).origin;
   let sent = 0;
-  for (const n of data.notifications.filter((x) => wanted.includes(x.id) && !x.announcement && EMAILED.has(x.title))) {
+  for (const n of data.notifications.filter((x) => wanted.includes(x.id) && !x.announcement && EMAILED.has(x.title) && isLocalPath(x.href))) {
     const user = data.users.find((u) => u.id === n.userId);
     const once = `${n.id}|${n.userId}|${n.createdAt}`;
     if (!user || isSampleEmail(user.email) || done.has(once)) continue;
     done.add(once);
     try {
-      await sendMail(user.email, `Lakbay: ${n.title}`, `Hi ${user.name},\n\n${n.body}\n\n${origin}${n.href}`);
+      await sendMail({ to: user.email, ...noticeMail({ name: user.name, title: n.title, body: n.body, url: `${origin}${n.href}` }) });
       sent += 1;
     } catch (e) {
       done.delete(once);

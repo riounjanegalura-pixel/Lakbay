@@ -11,6 +11,7 @@ import {
   reviewOrganizer,
   savePackage,
   sendMessage,
+  setPassword,
   signIn,
   signOut,
   signUp,
@@ -20,6 +21,7 @@ import {
   dmChannel,
   groupChannel,
 } from "./actions";
+import { SEED_HASH } from "@/lib/password";
 import { bookingBalance, endOfDay } from "./rules";
 import { createSeed } from "./seed";
 import { bookingView, publishedTrips } from "./selectors";
@@ -49,23 +51,51 @@ function validContent(base: PackageContent): PackageContent {
 describe("accounts", () => {
   it("signs up a traveler and an organizer, refuses duplicates and bad input", () => {
     const s = fresh();
-    const t = signUp(s, { name: "Dina Cruz", email: "Dina@Example.test", phone: "0917", role: "traveler" });
+    const t = signUp(s, { name: "Dina Cruz", email: "Dina@Example.test", phone: "0917", role: "traveler", salt: "s", passwordHash: "h" });
     expect(t.state.sessionUserId).toBe(t.userId);
     expect(t.state.users.find((u) => u.id === t.userId)!.email).toBe("dina@example.test");
-    expect(() => signUp(t.state, { name: "Dina Two", email: "dina@example.test", phone: "", role: "traveler" })).toThrow(/already exists/i);
-    expect(() => signUp(s, { name: "X", email: "x@y.z", phone: "", role: "traveler" })).toThrow(/full name/i);
-    expect(() => signUp(s, { name: "Eli Ong", email: "nope", phone: "", role: "traveler" })).toThrow(/valid email/i);
-    expect(() => signUp(s, { name: "Eli Ong", email: "eli@example.test", phone: "", role: "organizer" })).toThrow(/brand/i);
-    const o = signUp(s, { name: "Eli Ong", email: "eli@example.test", phone: "", role: "organizer", brand: "Eli Trails" });
+    expect(() => signUp(t.state, { name: "Dina Two", email: "dina@example.test", phone: "", role: "traveler", salt: "s", passwordHash: "h" })).toThrow(/already exists/i);
+    expect(() => signUp(s, { name: "X", email: "x@y.z", phone: "", role: "traveler", salt: "s", passwordHash: "h" })).toThrow(/full name/i);
+    expect(() => signUp(s, { name: "Eli Ong", email: "nope", phone: "", role: "traveler", salt: "s", passwordHash: "h" })).toThrow(/valid email/i);
+    expect(() => signUp(s, { name: "Eli Ong", email: "eli@example.test", phone: "", role: "organizer", salt: "s", passwordHash: "h" })).toThrow(/brand/i);
+    const o = signUp(s, { name: "Eli Ong", email: "eli@example.test", phone: "", role: "organizer", brand: "Eli Trails", salt: "s", passwordHash: "h" });
     const org = o.state.organizers.find((x) => x.userId === o.userId)!;
     expect(org.verification).toBe("unverified");
-    expect(() => signUp(s, { name: "Root", email: "r@example.test", phone: "", role: "admin" as never })).toThrow(RuleError);
+    expect(() => signUp(s, { name: "Root", email: "r@example.test", phone: "", role: "admin" as never, salt: "s", passwordHash: "h" })).toThrow(RuleError);
+  });
+
+  it("stores salt and hash on sign up and setPassword replaces them", () => {
+    const s = fresh();
+    const t = signUp(s, { name: "Dina Cruz", email: "dina@example.com", phone: "", role: "traveler", salt: "s1", passwordHash: "h1" });
+    const u = t.state.users.find((x) => x.id === t.userId)!;
+    expect([u.salt, u.passwordHash]).toEqual(["s1", "h1"]);
+    const r = setPassword(t.state, { email: "DINA@example.com", salt: "s2", passwordHash: "h2" });
+    const v = r.users.find((x) => x.id === t.userId)!;
+    expect([v.salt, v.passwordHash]).toEqual(["s2", "h2"]);
+    expect(() => setPassword(s, { email: "nobody@example.test", salt: "a", passwordHash: "b" })).toThrow(RuleError);
+  });
+
+  it("refuses to change the password of a sample (.test) account", () => {
+    const s = fresh();
+    expect(() => setPassword(s, { email: "ANA@example.test", salt: "a", passwordHash: "b" })).toThrow(
+      "Sample accounts keep the demo password lakbay-demo. Sign up with a real email to choose your own.",
+    );
+  });
+
+  it("changes the password of a real-email account", () => {
+    const s = fresh();
+    const t = signUp(s, { name: "Real Person", email: "real@gmail.com", phone: "", role: "traveler", salt: "s1", passwordHash: "h1" });
+    const r = setPassword(t.state, { email: "real@gmail.com", salt: "s2", passwordHash: "h2" });
+    expect(r.users.find((x) => x.id === t.userId)!.passwordHash).toBe("h2");
   });
 
   it("signs in by email and signs out", () => {
     const s = fresh();
-    expect(signIn(s, { email: "ANA@example.test" }).state.sessionUserId).toBe("u_ana");
-    expect(() => signIn(s, { email: "nobody@example.test" })).toThrow(/no account/i);
+    expect(signIn(s, { email: "ANA@example.test", passwordHash: SEED_HASH }).state.sessionUserId).toBe("u_ana");
+    expect(() => signIn(s, { email: "ana@example.test", passwordHash: "wrong" })).toThrow(/email or password is wrong/i);
+    expect(() => signIn(s, { email: "nobody@example.test", passwordHash: SEED_HASH })).toThrow(/email or password is wrong/i);
+    const bare = { ...s, users: s.users.map((u) => (u.id === "u_ana" ? { ...u, salt: undefined, passwordHash: undefined } : u)) };
+    expect(() => signIn(bare, { email: "ana@example.test", passwordHash: SEED_HASH })).toThrow(/no password yet/i);
     expect(signOut(s).sessionUserId).toBeNull();
   });
 });
@@ -73,7 +103,7 @@ describe("accounts", () => {
 describe("new organizer → admin verifies → submit → admin approves → traveler sees it", () => {
   it("runs end to end", () => {
     let s = fresh();
-    const su = signUp(s, { name: "Eli Ong", email: "eli@example.test", phone: "0917", role: "organizer", brand: "Eli Trails" });
+    const su = signUp(s, { name: "Eli Ong", email: "eli@example.test", phone: "0917", role: "organizer", brand: "Eli Trails", salt: "s", passwordHash: "h" });
     s = su.state;
     const org = su.userId;
     const d = createPackageDraft(s, { organizerId: org }, NOW);

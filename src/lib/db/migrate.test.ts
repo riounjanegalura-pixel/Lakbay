@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { migrate, parseSaved } from "./migrate";
+import { SEED_HASH, SEED_SALT } from "@/lib/password";
 import { DB_VERSION, createSeed } from "./seed";
 import type { DbState, Package } from "./types";
 
@@ -77,7 +78,7 @@ describe("migrate", () => {
 
   it("returns current-version data as it is", () => {
     const s = createSeed(NOW);
-    expect(DB_VERSION).toBe(5);
+    expect(DB_VERSION).toBe(6);
     expect(migrate(s)).toBe(s);
   });
 
@@ -302,5 +303,20 @@ describe("version 4 to 5", () => {
     expect(next.version).toBe(DB_VERSION);
     expect(next.packages.find((p) => p.id === "pk_siargao")!.content.photos).toHaveLength(1);
     expect(next.packages.find((p) => p.id === "pk_made_by_organizer")!.content.photos).toHaveLength(0);
+  });
+});
+
+describe("version 5 to 6", () => {
+  it("gives .test accounts without a password the demo pair and leaves others alone", () => {
+    const raw = structuredClone(createSeed(NOW)) as unknown as Record<string, unknown> & { version: number; users: Record<string, unknown>[] };
+    raw.version = 5;
+    for (const u of raw.users) { delete u.salt; delete u.passwordHash; }
+    raw.users.push({ id: "u_real", name: "Real Person", email: "real@gmail.com", phone: "", role: "traveler" });
+    raw.users.push({ id: "u_keep", name: "Keep Pw", email: "keep@example.test", phone: "", role: "traveler", salt: "x", passwordHash: "y" });
+    const next = migrate(raw)!;
+    expect(next.version).toBe(DB_VERSION);
+    expect(next.users.find((u) => u.id === "u_ana")).toMatchObject({ salt: SEED_SALT, passwordHash: SEED_HASH });
+    expect(next.users.find((u) => u.id === "u_real")!.passwordHash).toBeUndefined();
+    expect(next.users.find((u) => u.id === "u_keep")).toMatchObject({ salt: "x", passwordHash: "y" });
   });
 });

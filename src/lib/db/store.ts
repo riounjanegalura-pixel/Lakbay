@@ -10,6 +10,8 @@ import { RuleError, type DbState } from "./types";
 const KEY = "tripmate.db.v1";
 /** Side key holding the last saved text that was replaced by a fresh seed, so it is not lost. */
 const BACKUP_KEY = "lakbay.db.backup";
+/** The data as it was before the first demo clock jump, so Revert can bring it back. This browser only. */
+const SNAP_KEY = "lakbay.demo.snapshot";
 
 let state: DbState | null = null;
 let loaded = false;
@@ -67,6 +69,7 @@ const remote = config
           state = next;
           loaded = true;
           persist(next);
+          dropStaleSnapshot(next);
           emit();
         },
         dropped: (reason) => reportDropped(reason),
@@ -168,8 +171,11 @@ function emit() {
   listeners.forEach((l) => l());
 }
 
-/** Run a pure action against the current state and save the result. */
-export function commit<T>(fn: (s: DbState) => { state: DbState; result: T }): T {
+/**
+ * Run a pure action against the current state and save the result.
+ * `counted` false keeps it out of the demo snapshot's change count (the demo clock's own jumps).
+ */
+export function commit<T>(fn: (s: DbState) => { state: DbState; result: T }, counted = true): T {
   // Another tab may have saved since our last event: take its data, and show it, even if this action is refused.
   if (refreshFromStorage()) emit();
   try {
@@ -193,6 +199,7 @@ export function commit<T>(fn: (s: DbState) => { state: DbState; result: T }): T 
   const next = sent ? markApplied(made, run.salt) : made;
   state = next;
   persist(next);
+  if (counted) countDemoChange(before, made);
   emit();
   if (sent) share(once(run.salt, (s) => run(s).state));
   return result;
@@ -204,6 +211,7 @@ export function resetDb() {
   loaded = true;
   persist(fresh);
   notices = NO_NOTICES; // they were about the data just replaced
+  dropDemoSnapshot(); // it was of the data just replaced
   emit();
   if (remote) {
     remote.queue(() => structuredClone(fresh));
@@ -222,6 +230,152 @@ export function tick() {
   }
 }
 
+// DEMO SNAPSHOT: the data before the first demo clock jump, kept beside the data in this browser.
+// `changes` counts the commits saved since, so Revert can say how many it drops.
+
+type DemoSnapshot = { at: string; state: DbState; changes: number };
+export type DemoSnapshotInfo = { at: string; changes: number };
+
+let snapInfo: DemoSnapshotInfo | null = null;
+let snapLoaded = false;
+
+/** The saved snapshot, or null when there is none or it cannot be used (bad text, data this version cannot read). */
+function readSnapshot(raw: string | null): DemoSnapshot | null {
+  if (!raw) return null;
+  try {
+    const saved: unknown = JSON.parse(raw);
+    if (!saved || typeof saved !== "object") return null;
+    const { at, state: data, changes } = saved as Record<string, unknown>;
+    if (typeof at !== "string" || typeof changes !== "number") return null;
+    const parsed = migrate(data); // the same upgrade path as the saved data
+    return parsed ? { at, state: parsed, changes } : null;
+  } catch {
+    return null;
+  }
+}
+
+function storedSnapshot(): DemoSnapshot | null {
+  try {
+    return readSnapshot(localStorage.getItem(SNAP_KEY));
+  } catch {
+    return null; // storage blocked
+  }
+}
+
+/** Remember what the hook shows; a new object only when it changed, so React does not loop. */
+function setSnapInfo(next: DemoSnapshotInfo | null): boolean {
+  snapLoaded = true;
+  if (snapInfo === next || (snapInfo && next && snapInfo.at === next.at && snapInfo.changes === next.changes)) return false;
+  snapInfo = next;
+  return true;
+}
+
+function infoOf(s: DemoSnapshot | null): DemoSnapshotInfo | null {
+  return s ? { at: s.at, changes: s.changes } : null;
+}
+
+function writeSnapshot(s: DemoSnapshot) {
+  try {
+    localStorage.setItem(SNAP_KEY, JSON.stringify(s));
+  } catch {
+    // Storage full or blocked: show what is still stored. A failed count update leaves the
+    // stored snapshot usable (only its count is stale); a failed first save leaves none.
+    setSnapInfo(infoOf(storedSnapshot()));
+    return;
+  }
+  setSnapInfo(infoOf(s));
+}
+
+/** Remove the snapshot without telling subscribers; callers emit. */
+function dropDemoSnapshot() {
+  try {
+    localStorage.removeItem(SNAP_KEY);
+  } catch {
+    // Storage blocked: nothing was saved there either.
+  }
+  setSnapInfo(null);
+}
+
+/** One more change since the snapshot, if there is one and the change touched shared data. */
+function countDemoChange(before: DbState, after: DbState) {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(SNAP_KEY);
+  } catch {
+    return;
+  }
+  if (!raw || !changesShared(before, after)) return;
+  // Read from storage, not memory: another tab may have counted since.
+  const snap = readSnapshot(raw);
+  if (snap) writeSnapshot({ ...snap, changes: snap.changes + 1 });
+}
+
+/**
+ * Save the data as it is now, before a clock jump. A jump from real time (offset 0) always takes a
+ * fresh snapshot; a jump while already shifted keeps the one that exists.
+ */
+export function takeDemoSnapshot() {
+  refreshFromStorage(); // another tab's latest data, not a stale copy
+  if (ensure().demoOffsetMs > 0 && storedSnapshot()) return;
+  writeSnapshot({ at: new Date().toISOString(), state: shared(ensure()), changes: 0 });
+  emit();
+}
+
+export function clearDemoSnapshot() {
+  dropDemoSnapshot();
+  emit();
+}
+
+/**
+ * Put back the data saved before the first clock jump, with the clock at the real time.
+ * The signed-in user stays signed in when the restored data has them. Like a reset, the
+ * restored data replaces the shared data, for every device.
+ */
+export function revertDemo(): boolean {
+  const snap = storedSnapshot();
+  if (!snap) {
+    // No saved copy here (synced offset, older offset, failed save): only the clock goes back, data stays.
+    setSnapInfo(null);
+    commit((s) => ({ state: { ...s, demoOffsetMs: 0 }, result: undefined }), false);
+    return false;
+  }
+  const me = ensure().sessionUserId;
+  const keep = (s: DbState): DbState => ({ ...s, sessionUserId: s.users.some((u) => u.id === me) ? me : null });
+  const restored: DbState = { ...snap.state, demoOffsetMs: 0 };
+  // Named like a commit's change, so a resend after a lost reply does not replace newer data twice.
+  const id = remote ? stableIds((s: DbState) => s).salt : null;
+  const next = keep(id ? markApplied(restored, id) : restored);
+  state = next;
+  loaded = true;
+  persist(next);
+  notices = NO_NOTICES; // they were about the data just replaced
+  dropDemoSnapshot();
+  emit();
+  if (remote && id) {
+    const base = shared(next);
+    // Keep whoever is signed in on this device when the sync replays it on newer shared data.
+    share(once(id, (s) => ({ ...structuredClone(base), sessionUserId: base.users.some((u) => u.id === s.sessionUserId) ? s.sessionUserId : null })));
+  }
+  return true;
+}
+
+/** Data arrived at real time: a snapshot cannot outlive the shifted period. */
+function dropStaleSnapshot(data: DbState) {
+  if (data.demoOffsetMs === 0 && storedSnapshot()) dropDemoSnapshot();
+}
+
+/** The demo snapshot's time and change count, or null when there is none. Null on the server. */
+export function useDemoSnapshot(): DemoSnapshotInfo | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      if (!snapLoaded) setSnapInfo(infoOf(storedSnapshot()));
+      return snapInfo;
+    },
+    () => null,
+  );
+}
+
 /** Add a notice for a change that was not saved. Each drop gets its own notice. */
 export function reportDropped(reason: string) {
   noticeSeq += 1;
@@ -238,11 +392,16 @@ export function dismissNotice(id: number) {
 
 /** One window listener for all subscribers: attached with the first, removed with the last. */
 function onStorage(e: StorageEvent) {
+  if (e.key === SNAP_KEY) {
+    if (setSnapInfo(infoOf(readSnapshot(e.newValue)))) emit();
+    return;
+  }
   if (e.key !== KEY) return;
   const parsed = parseSaved(e.newValue);
   if (!parsed) return; // cleared or unusable: keep the in-memory copy
   state = parsed;
   lastRaw = e.newValue;
+  dropStaleSnapshot(parsed);
   emit();
 }
 
@@ -263,6 +422,7 @@ function subscribe(l: () => void) {
       window.removeEventListener("storage", onStorage);
       if (poll) clearInterval(poll);
       poll = null;
+      snapLoaded = false; // unwatched now: read it again from storage next time
     }
   };
 }

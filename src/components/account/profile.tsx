@@ -10,6 +10,10 @@ import { Field, Input } from "@/components/ui/field";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Card, Loading, Notice, Skeleton } from "@/components/ui/surface";
 import { ROLE_LABEL } from "@/components/shell/nav";
+import { Sheet } from "@/components/ui/sheet";
+import { isSampleEmail, SAMPLE_PASSWORD_MESSAGE } from "@/lib/db/actions";
+import { hashPassword, newSalt, passwordError } from "@/lib/password";
+import { PasswordField } from "./password-field";
 import { SignInGate, initials } from "./session";
 
 export function Profile() {
@@ -72,6 +76,8 @@ function ProfileBody({ db, user }: { db: DbState; user: User }) {
   const dirty = name.trim() !== user.name || phone.trim() !== user.phone;
   const phoneBad = phone.trim() !== "" && phone.trim() !== user.phone && !gcashNumber(phone);
   const phoneRef = useRef<HTMLInputElement>(null);
+  const [pwOpen, setPwOpen] = useState(false);
+  const [pwDone, setPwDone] = useState(false);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -149,7 +155,7 @@ function ProfileBody({ db, user }: { db: DbState; user: User }) {
               <dd className="rounded-md border border-line bg-paper px-3.5 py-3 font-mono text-[0.9375rem] tabular [overflow-wrap:anywhere]">
                 {user.email}
               </dd>
-              <dd className="mt-1.5 text-sm text-ink-3">It can&apos;t be changed here. You sign in with this email and a code, no password.</dd>
+              <dd className="mt-1.5 text-sm text-ink-3">It can&apos;t be changed here. You sign in with this email and your password.</dd>
             </dl>
             {error ? (
               <div role="alert">
@@ -168,6 +174,40 @@ function ProfileBody({ db, user }: { db: DbState; user: User }) {
         </Card>
 
         <div className="space-y-6">
+          <section aria-labelledby="pf-security">
+            <h2 id="pf-security" className="text-xl font-bold">
+              Security
+            </h2>
+            {isSampleEmail(user.email) ? (
+              <p className="mt-3 text-sm text-ink-3">{SAMPLE_PASSWORD_MESSAGE}</p>
+            ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setPwDone(false);
+                setPwOpen(true);
+              }}
+              className="mt-3 flex min-h-14 w-full items-center gap-3 rounded-lg border border-line bg-card px-4 py-3 text-left hover:bg-paper"
+            >
+              <Icon name="shield" size={20} className="text-harbor" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">Change password</span>
+                <span className="block text-sm text-ink-3">Use your current password to set a new one</span>
+              </span>
+              <Icon name="chevron-right" size={18} className="text-ink-3" />
+            </button>
+            )}
+            <div role="status">{pwDone ? <Notice tone="ok" icon="check" title="Password changed" /> : null}</div>
+            <ChangePassword
+              open={pwOpen}
+              user={user}
+              onClose={() => setPwOpen(false)}
+              onDone={() => {
+                setPwOpen(false);
+                setPwDone(true);
+              }}
+            />
+          </section>
           <nav aria-labelledby="pf-links">
             <h2 id="pf-links" className="text-xl font-bold">
               Go to
@@ -207,5 +247,62 @@ function ProfileBody({ db, user }: { db: DbState; user: User }) {
         </div>
       </div>
     </>
+  );
+}
+
+function ChangePassword({ open, user, onClose, onDone }: { open: boolean; user: User; onClose: () => void; onDone: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [curErr, setCurErr] = useState<string | null>(null);
+  const [newErr, setNewErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const close = () => {
+    setCurrent("");
+    setNext("");
+    setCurErr(null);
+    setNewErr(null);
+    onClose();
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setCurErr(null);
+    setNewErr(null);
+    setBusy(true);
+    try {
+      // A user with no password yet (a real address from an older version) has nothing to check.
+      if (user.passwordHash && (await hashPassword(current, user.salt ?? "")) !== user.passwordHash) {
+        setCurErr("Your current password is wrong.");
+        return;
+      }
+      const bad = passwordError(next);
+      if (bad) {
+        setNewErr(bad);
+        return;
+      }
+      const salt = newSalt();
+      repo.setPassword({ email: user.email, salt, passwordHash: await hashPassword(next, salt) });
+      setCurrent("");
+      setNext("");
+      onDone();
+    } catch (err) {
+      setNewErr(err instanceof RuleError ? err.message : "Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet open={open} onClose={close} title="Change password" dismiss="closerequest">
+      <form noValidate onSubmit={submit} className="space-y-4">
+        <input type="email" name="email" autoComplete="username" value={user.email} readOnly hidden />
+        <PasswordField label="Current password" id="cp-current" name="current-password" value={current} onChange={setCurrent} error={curErr ?? undefined} autoComplete="current-password" />
+        <PasswordField label="New password" id="cp-new" name="new-password" value={next} onChange={setNext} error={newErr ?? undefined} showMeter hint="This is a demo. Don't reuse a password you use anywhere else." autoComplete="new-password" enterKeyHint="done" />
+        <Button type="submit" variant="primary" block loading={busy}>
+          Save password
+        </Button>
+      </form>
+    </Sheet>
   );
 }

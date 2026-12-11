@@ -1,3 +1,4 @@
+import { SEED_HASH, SEED_SALT } from "@/lib/password";
 import { kindFor, sampleCover } from "@/lib/photos";
 import { derivePaymentStatus, refundTermsOf } from "./rules";
 import type {
@@ -13,7 +14,7 @@ import type {
 } from "./types";
 
 /** Bump with a step in migrate.ts so saved data is upgraded, not replaced. */
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -75,13 +76,13 @@ export function createSeed(now: Date = new Date()): DbState {
   const iso = (offsetMs: number) => new Date(now.getTime() + offsetMs).toISOString();
 
   const users: User[] = [
-    { id: "u_ana", name: "Ana Reyes", email: "ana@example.test", phone: "0917 000 0001", role: "traveler" },
-    { id: "u_ben", name: "Ben Lim", email: "ben@example.test", phone: "0917 000 0002", role: "traveler" },
-    { id: "u_cara", name: "Cara Dizon", email: "cara@example.test", phone: "0917 000 0003", role: "traveler" },
-    { id: "u_org1", name: "Marco Villanueva", email: "marco@example.test", phone: "0917 000 0011", role: "organizer" },
-    { id: "u_org2", name: "Liza Mendoza", email: "liza@example.test", phone: "0917 000 0012", role: "organizer" },
-    { id: "u_org3", name: "Rico Aquino", email: "rico@example.test", phone: "0917 000 0013", role: "organizer" },
-    { id: "u_admin", name: "Lakbay Admin", email: "admin@example.test", phone: "0917 000 0099", role: "admin" },
+    { id: "u_ana", name: "Ana Reyes", email: "ana@example.test", phone: "0917 000 0001", role: "traveler", salt: SEED_SALT, passwordHash: SEED_HASH },
+    { id: "u_ben", name: "Ben Lim", email: "ben@example.test", phone: "0917 000 0002", role: "traveler", salt: SEED_SALT, passwordHash: SEED_HASH },
+    { id: "u_cara", name: "Cara Dizon", email: "cara@example.test", phone: "0917 000 0003", role: "traveler", salt: SEED_SALT, passwordHash: SEED_HASH },
+    { id: "u_org1", name: "Marco Villanueva", email: "marco@example.test", phone: "0917 000 0011", role: "organizer", salt: SEED_SALT, passwordHash: SEED_HASH },
+    { id: "u_org2", name: "Liza Mendoza", email: "liza@example.test", phone: "0917 000 0012", role: "organizer", salt: SEED_SALT, passwordHash: SEED_HASH },
+    { id: "u_org3", name: "Rico Aquino", email: "rico@example.test", phone: "0917 000 0013", role: "organizer", salt: SEED_SALT, passwordHash: SEED_HASH },
+    { id: "u_admin", name: "Lakbay Admin", email: "admin@example.test", phone: "0917 000 0099", role: "admin", salt: SEED_SALT, passwordHash: SEED_HASH },
   ];
 
   const organizers: Organizer[] = [

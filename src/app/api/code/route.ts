@@ -1,4 +1,5 @@
 import { bad, ids, tooMany } from "@/lib/api";
+import { codeMail } from "@/lib/mail-html";
 import { isSampleEmail, mailReady, makeCode, sendMail } from "@/lib/mail";
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
   if (Date.now() - (lastSent.get(address) ?? 0) < 30_000) return Response.json({ error: "A code was just sent. Wait half a minute, then ask again." }, { status: 429 });
   const { code, token } = makeCode(address);
   try {
-    await sendMail(address, `${code} is your Lakbay code`, `Your Lakbay code is ${code}.\n\nIt works for 10 minutes. If you did not ask for it, ignore this email.`);
+    await sendMail({ to: address, ...codeMail(null, code) });
   } catch (e) {
     console.error(e);
     return Response.json({ error: "We could not send the email. Try again in a moment." }, { status: 502 });

@@ -1,12 +1,15 @@
 "use client";
 
 /**
- * Sign in, sign up and can't-sign-in. FRONT-END DEMO: there are no passwords. Each path ends in
- * a 6-digit code step (code-step.tsx), emailed through Brevo.
+ * Sign in, sign up and can't-sign-in. FRONT-END DEMO: a salted SHA-256 password (password.ts, not
+ * production grade). Sign in is email + password. Sign up and Can't sign in add a 6-digit code step
+ * (code-step.tsx), emailed through Brevo; Can't sign in then asks for a new password.
  * Autofill per the Chrome sign-in / sign-up guides: one form each, stable
  * ids and names, type=email + autocomplete=username, spellcheck off on
  * identifiers, a single full-name field, enterkeyhint on the last field.
  */
+import { isSampleEmail, SAMPLE_PASSWORD_MESSAGE } from "@/lib/db/actions";
+import { DEMO_PASSWORD, hashPassword, newSalt, passwordError } from "@/lib/password";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -19,6 +22,7 @@ import { Chip } from "@/components/ui/chip";
 import { Loading, Notice, Skeleton } from "@/components/ui/surface";
 import { ROLE_LABEL } from "@/components/shell/nav";
 import { AuthCard } from "./auth-card";
+import { PasswordField } from "./password-field";
 import { CodeStep } from "./code-step";
 import { HOME_FOR, safeNext, signupHref, loginHref } from "./session";
 
@@ -76,59 +80,55 @@ function SignedIn({ user, next }: { user: User; next: string | null }) {
 
 /* ── Sign in ───────────────────────────────────────────────────────────── */
 
+/** Used when the email has no account or no salt, so the check (and the message) look the same. */
+const DUMMY_SALT = "lakbay-no-such-account";
+
 export function LoginForm() {
   const db = useDb();
   const params = useSearchParams();
   const router = useRouter();
   const next = safeNext(params.get("next"));
   const [email, setEmail] = useState(params.get("email") ?? "");
+  const [password, setPassword] = useState("");
   const [touched, setTouched] = useState(false);
   const [tried, setTried] = useState(false);
   const [ruleError, setRuleError] = useState<string | null>(null);
   const [going, setGoing] = useState(false);
-  const [step, setStep] = useState<"email" | "code">("email");
   const ref = useRef<HTMLInputElement>(null);
+  const pwRef = useRef<HTMLInputElement | null>(null);
 
   if (!db) return <AuthSkeleton />;
   const user = currentUser(db);
   if (user && !going) return <SignedIn user={user} next={next} />;
 
   const fieldError = (touched || tried) && emailError(email);
-  const shown = ruleError ?? (fieldError || null);
+  const pwError = tried && !password ? "Enter your password." : null;
 
-  const go = (address: string) => {
-    try {
-      const id = repo.signIn({ email: address });
-      setGoing(true);
-      const role = db.users.find((u) => u.id === id)?.role ?? "traveler";
-      router.replace(next ?? HOME_FOR[role]);
-    } catch (err) {
-      setGoing(false);
-      setStep("email");
-      setRuleError(err instanceof RuleError ? err.message : "Something went wrong. Try again.");
-      requestAnimationFrame(() => ref.current?.focus());
-    }
-  };
-
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
     setRuleError(null);
     if (emailError(email)) return ref.current?.focus();
-    if (!hasAccount(db.users, email)) {
-      setRuleError(NO_ACCOUNT);
-      return ref.current?.focus();
+    if (!password) return pwRef.current?.focus();
+    setGoing(true);
+    try {
+      const known = db.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+      const passwordHash = await hashPassword(password, known?.salt ?? DUMMY_SALT);
+      const id = repo.signIn({ email, passwordHash });
+      const role = db.users.find((u) => u.id === id)?.role ?? "traveler";
+      router.replace(next ?? HOME_FOR[role]);
+    } catch (err) {
+      setGoing(false);
+      setRuleError(err instanceof RuleError ? err.message : "Something went wrong. Try again.");
+      requestAnimationFrame(() => pwRef.current?.focus());
     }
-    setStep("code");
   };
-
-  if (step === "code") return <CodeStep email={email.trim()} busy={going} onVerified={() => go(email)} onBack={() => setStep("email")} />;
 
   return (
     <div className="space-y-6">
       <AuthCard title="Sign in" lead="See your bookings, payments and messages.">
         <form id="sign-in" name="sign-in" noValidate onSubmit={submit} className="space-y-4">
-          <Field label="Email" error={shown || undefined} id="email" hint="We'll email you a 6-digit code.">
+          <Field label="Email" error={fieldError || undefined} id="email">
             {(ids) => (
               <Input
                 {...ids}
@@ -139,7 +139,7 @@ export function LoginForm() {
                 spellCheck={false}
                 autoCapitalize="none"
                 autoCorrect="off"
-                enterKeyHint="go"
+                enterKeyHint="next"
                 required
                 value={email}
                 onChange={(e) => {
@@ -152,8 +152,23 @@ export function LoginForm() {
               />
             )}
           </Field>
+          <PasswordField
+            label="Password"
+            id="password"
+            value={password}
+            onChange={(v) => {
+              setPassword(v);
+              setRuleError(null);
+            }}
+            error={ruleError ?? pwError ?? undefined}
+            autoComplete="current-password"
+            enterKeyHint="go"
+            inputRef={(el) => {
+              pwRef.current = el;
+            }}
+          />
           <Button type="submit" variant="primary" block loading={going}>
-            Continue
+            Sign in
           </Button>
         </form>
         <p className="mt-5 flex flex-wrap justify-between gap-x-4 gap-y-1 text-[0.9375rem]">
@@ -165,7 +180,15 @@ export function LoginForm() {
           </Link>
         </p>
       </AuthCard>
-
+      <section aria-labelledby="sample-accounts" className="rounded-lg border border-dashed border-line-2 px-4 py-4">
+        <h2 id="sample-accounts" className="text-base font-semibold">
+          Sample accounts
+        </h2>
+        <p className="mt-1 text-sm text-ink-3">
+          Every sample account, such as ana@example.test, uses the password{" "}
+          <span className="font-mono tabular">{DEMO_PASSWORD}</span>.
+        </p>
+      </section>
     </div>
   );
 }
@@ -194,7 +217,10 @@ export function SignupForm() {
   const [tried, setTried] = useState(false);
   const [ruleError, setRuleError] = useState<{ key: Key | null; text: string } | null>(null);
   const [going, setGoing] = useState(false);
+  const [password, setPassword] = useState("");
+  const [pwError, setPwError] = useState<string | null>(null);
   const [step, setStep] = useState<"form" | "code">("form");
+  const pwRef = useRef<HTMLInputElement | null>(null);
   const refs = useRef<Partial<Record<Key, HTMLInputElement | null>>>({});
 
   if (!db) return <AuthSkeleton />;
@@ -229,13 +255,20 @@ export function SignupForm() {
     const bad = keys.find((k) => check(k, vals[k]));
     if (bad) return refs.current[bad]?.focus();
     if (hasAccount(db.users, vals.email)) return fail("An account with that email already exists. Sign in instead.");
+    const bad2 = passwordError(password);
+    if (bad2) {
+      setPwError(bad2);
+      return pwRef.current?.focus();
+    }
     setStep("code");
   };
 
   /** After the code step: the account is created only now. */
-  const create = () => {
+  const create = async () => {
     try {
-      repo.signUp({ name: vals.name, email: vals.email, phone: vals.phone, role, brand: role === "organizer" ? vals.brand : undefined });
+      const salt = newSalt();
+      const passwordHash = await hashPassword(password, salt);
+      repo.signUp({ name: vals.name, email: vals.email, phone: vals.phone, role, brand: role === "organizer" ? vals.brand : undefined, salt, passwordHash });
       setGoing(true);
       router.replace(role === "organizer" ? "/organizer/settings" : (next ?? "/trips"));
     } catch (e2) {
@@ -284,6 +317,23 @@ export function SignupForm() {
         <Field label="Mobile number" error={err("phone") ?? undefined} id="su-phone" hint="For the organizer to reach you about a trip.">
           {input("phone", { type: "tel", inputMode: "tel", autoComplete: "tel", className: "font-mono tabular" })}
         </Field>
+        <PasswordField
+          label="Password"
+          id="su-password"
+          value={password}
+          onChange={(v) => {
+            setPassword(v);
+            setPwError(null);
+          }}
+          error={pwError ?? undefined}
+          showMeter
+          hint="This is a demo. Don't reuse a password you use anywhere else."
+          autoComplete="new-password"
+          enterKeyHint="done"
+          inputRef={(el) => {
+            pwRef.current = el;
+          }}
+        />
         {role === "organizer" ? (
           <Field label="Business or brand name" error={err("brand") ?? undefined} id="su-brand" hint="Shown to joiners on your trips.">
             {input("brand", { autoComplete: "organization", maxLength: 60 })}
@@ -305,9 +355,9 @@ export function SignupForm() {
           Create account
         </Button>
       </form>
-      <p className="mt-4 text-[0.9375rem] text-ink-2">
-        Already have an account?{" "}
-        <Link href={loginHref(next)} className="font-semibold text-harbor underline">
+      <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[0.9375rem] text-ink-2">
+        Already have an account?
+        <Link href={loginHref(next)} className="inline-flex min-h-11 items-center font-semibold text-harbor underline">
           Sign in
         </Link>
       </p>
@@ -353,9 +403,12 @@ export function ForgotForm() {
   const [email, setEmail] = useState("");
   const [tried, setTried] = useState(false);
   const [ruleError, setRuleError] = useState<string | null>(null);
-  const [step, setStep] = useState<"email" | "code">("email");
+  const [step, setStep] = useState<"email" | "code" | "password">("email");
+  const [password, setPassword] = useState("");
+  const [pwError, setPwError] = useState<string | null>(null);
   const [going, setGoing] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
+  const pwRef = useRef<HTMLInputElement | null>(null);
 
   if (!db) return <AuthSkeleton />;
   const error = ruleError ?? (tried ? emailError(email) : null);
@@ -369,26 +422,70 @@ export function ForgotForm() {
       setRuleError(NO_ACCOUNT);
       return ref.current?.focus();
     }
+    if (isSampleEmail(email)) {
+      setRuleError(SAMPLE_PASSWORD_MESSAGE);
+      return ref.current?.focus();
+    }
     setStep("code");
   };
 
-  /** The code proves the email, so this signs in. */
-  const verified = () => {
+  /** The code proves the email; the new password then signs in. */
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    const bad = passwordError(password);
+    if (bad) {
+      setPwError(bad);
+      return pwRef.current?.focus();
+    }
+    setGoing(true);
     try {
-      const id = repo.signIn({ email });
-      setGoing(true);
+      const salt = newSalt();
+      const passwordHash = await hashPassword(password, salt);
+      repo.setPassword({ email, salt, passwordHash });
+      const id = repo.signIn({ email, passwordHash });
       router.replace(HOME_FOR[db.users.find((u) => u.id === id)?.role ?? "traveler"]);
     } catch (err) {
       setGoing(false);
-      setStep("email");
-      setRuleError(err instanceof RuleError ? err.message : "Something went wrong. Try again.");
+      setPwError(err instanceof RuleError ? err.message : "Something went wrong. Try again.");
     }
   };
 
-  if (step === "code") return <CodeStep email={email.trim()} busy={going} onVerified={verified} onBack={() => setStep("email")} />;
+  if (step === "code") return <CodeStep email={email.trim()} busy={false} onVerified={() => setStep("password")} onBack={() => setStep("email")} />;
+
+  if (step === "password")
+    return (
+      <AuthCard title="Choose a new password" lead="You will use it the next time you sign in.">
+        <form id="new-password" name="new-password" noValidate onSubmit={save} className="space-y-4">
+          <input type="email" name="email" autoComplete="username" value={email.trim()} readOnly hidden />
+          <PasswordField
+            label="New password"
+            id="np-password"
+            value={password}
+            onChange={(v) => {
+              setPassword(v);
+              setPwError(null);
+            }}
+            error={pwError ?? undefined}
+            showMeter
+            autoComplete="new-password"
+            enterKeyHint="done"
+            inputRef={(el) => {
+              pwRef.current = el;
+              if (el && !el.dataset.f) {
+                el.dataset.f = "1";
+                el.focus();
+              }
+            }}
+          />
+          <Button type="submit" variant="primary" block loading={going}>
+            Save password
+          </Button>
+        </form>
+      </AuthCard>
+    );
 
   return (
-    <AuthCard title="Can't sign in?" lead="Enter the email you signed up with. We'll send you a new code.">
+    <AuthCard title="Can't sign in?" lead="Enter the email you signed up with. We'll send you a code, then you choose a new password.">
       <form id="forgot" name="forgot" noValidate onSubmit={submit} className="space-y-4">
         <Field label="Email" error={error ?? undefined} id="forgot-email">
           {(ids) => (

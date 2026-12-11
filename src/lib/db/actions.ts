@@ -1727,13 +1727,13 @@ export function submitVerificationDocs(state: DbState, input: VerificationDocsIn
   return s;
 }
 
-// ── accounts (no passwords yet; the sign-in screens check an emailed code) ──
+// ── accounts (email + password, a salted SHA-256 hash at demo level; the emailed 6-digit code is only for sign-up and forgot password) ──
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function signUp(
   state: DbState,
-  input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string },
+  input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string; salt: string; passwordHash: string },
 ): { state: DbState; userId: string } {
   const s = clone(state);
   const name = input.name.trim();
@@ -1744,7 +1744,7 @@ export function signUp(
   if (input.role !== "traveler" && input.role !== "organizer") throw new RuleError("Choose traveler or organizer.");
   const brand = (input.brand ?? "").trim();
   if (input.role === "organizer" && brand.length < 2) throw new RuleError("Enter your business or brand name.");
-  const user: User = { id: nextId(s, "u"), name, email, phone: input.phone.trim(), role: input.role };
+  const user: User = { id: nextId(s, "u"), name, email, phone: input.phone.trim(), role: input.role, salt: input.salt, passwordHash: input.passwordHash };
   s.users.push(user);
   if (input.role === "organizer") {
     s.organizers.push({
@@ -1762,11 +1762,28 @@ export function signUp(
   return { state: s, userId: user.id };
 }
 
-export function signIn(state: DbState, input: { email: string }): { state: DbState; userId: string } {
+/** Callers hash the typed password with the account's salt; this only compares strings. */
+export function signIn(state: DbState, input: { email: string; passwordHash: string }): { state: DbState; userId: string } {
   const email = input.email.trim().toLowerCase();
   const user = state.users.find((u) => u.email.toLowerCase() === email);
-  if (!user) throw new RuleError("No account uses that email. Check the address or sign up.");
+  if (!user) throw new RuleError("Email or password is wrong.");
+  if (!user.passwordHash) throw new RuleError("This account has no password yet. Choose Can't sign in? to set one.");
+  if (user.passwordHash !== input.passwordHash) throw new RuleError("Email or password is wrong.");
   return { state: { ...state, sessionUserId: user.id }, userId: user.id };
+}
+
+export const SAMPLE_PASSWORD_MESSAGE = "Sample accounts keep the demo password lakbay-demo. Sign up with a real email to choose your own.";
+export const isSampleEmail = (email: string) => email.trim().toLowerCase().endsWith(".test");
+
+export function setPassword(state: DbState, input: { email: string; salt: string; passwordHash: string }): DbState {
+  const s = clone(state);
+  const email = input.email.trim().toLowerCase();
+  const user = s.users.find((u) => u.email.toLowerCase() === email);
+  if (!user) throw new RuleError("No account uses that email. Check the address or sign up.");
+  if (isSampleEmail(user.email)) throw new RuleError(SAMPLE_PASSWORD_MESSAGE);
+  user.salt = input.salt;
+  user.passwordHash = input.passwordHash;
+  return s;
 }
 
 export function signOut(state: DbState): DbState {

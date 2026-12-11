@@ -7,7 +7,7 @@ import { AuthCard } from "./auth-card";
 import { checkCode, cleanCode, codeError, sendCode, type SentCode } from "./code";
 
 /**
- * The "Check your email" step shared by Sign in, Sign up and Can't sign in. One code field
+ * The "Check your email" step shared by Sign up and Can't sign in. One code field
  * (autofill and paste work, a screen reader sees one control). A code is emailed through Brevo.
  * Sample accounts, and a site with no email settings, get the dashed DEMO box instead.
  */
@@ -115,7 +115,7 @@ export function CodeStep({
           )}
         </Field>
         <Button type="submit" variant="primary" block loading={busy || checking}>
-          {busy ? "Signing in…" : "Verify"}
+          {busy ? "Working…" : "Verify"}
         </Button>
       </form>
       <p role="status" className="mt-3 min-h-5 text-sm text-ink-2">

@@ -7,11 +7,11 @@
 import * as actions from "./actions";
 import { createSeed } from "./seed";
 import { publishedTrips, type TripView } from "./selectors";
-import { commit, dismissNotice, resetDb, tick, useDb, useSyncNotices } from "./store";
+import { commit, dismissNotice, resetDb, revertDemo, takeDemoSnapshot, tick, useDb, useDemoSnapshot, useSyncNotices } from "./store";
 import type { DbState, EmergencyContact, PackageContent, PaymentMethod, PaymentPlan } from "./types";
 
-export { useDb, useSyncNotices };
-export type { SyncNotice } from "./store";
+export { useDb, useDemoSnapshot, useSyncNotices };
+export type { SyncNotice, DemoSnapshotInfo } from "./store";
 export * from "./selectors";
 export * from "./organizer-selectors";
 export * from "./phase5-selectors";
@@ -139,19 +139,20 @@ export const repo = {
   updateOrganizerProfile: wrap((s, input: { organizerId: string; brand: string; bio: string; gcashNumber: string; bankDetails: string }) => actions.updateOrganizerProfile(s, input)),
   submitVerificationDocs: wrap((s, input: actions.VerificationDocsInput) => actions.submitVerificationDocs(s, input)),
 
-  // Accounts (no passwords yet; the sign-in screens check an emailed code)
-  signUp(input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string }): string {
+  // Accounts (demo-level salted password hashes)
+  signUp(input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string; salt: string; passwordHash: string }): string {
     return commit((s) => {
       const r = actions.signUp(s, input);
       return { state: r.state, result: r.userId };
     });
   },
-  signIn(input: { email: string }): string {
+  signIn(input: { email: string; passwordHash: string }): string {
     return commit((s) => {
       const r = actions.signIn(s, input);
       return { state: r.state, result: r.userId };
     });
   },
+  setPassword: wrap((s, input: { email: string; salt: string; passwordHash: string }) => actions.setPassword(s, input)),
   signOut: wrap((s) => actions.signOut(s)),
   updateProfile: wrap((s, input: { userId: string; name: string; phone: string }) => actions.updateProfile(s, input)),
 
@@ -190,9 +191,19 @@ export const repo = {
     notifications: s.notifications.map((n) => (n.userId === userId ? { ...n, read: true } : n)),
   })),
 
-  // DEMO CONTROLS: delete these three with src/components/demo to remove the demo clock.
-  advanceDemoClock: wrap((s, ms: number) => actions.reconcile({ ...s, demoOffsetMs: s.demoOffsetMs + ms })),
-  resetDemoClock: wrap((s) => ({ ...s, demoOffsetMs: 0 })),
+  // DEMO CONTROLS: delete these with src/components/demo to remove the demo clock.
+  /** Moves the demo clock on. The first jump saves the data as it was, for `revertDemo`. */
+  advanceDemoClock(ms: number): void {
+    takeDemoSnapshot();
+    // Not counted as a change: Revert undoes the clock jumps anyway.
+    commit((s) => ({ state: actions.reconcile({ ...s, demoOffsetMs: s.demoOffsetMs + ms }), result: undefined }), false);
+  },
+  /** Only sets the clock back; what time already changed stays. Kept for the old button until it moves to `revertDemo`. */
+  resetDemoClock(): void {
+    commit((s) => ({ state: { ...s, demoOffsetMs: 0 }, result: undefined }), false);
+  },
+  /** Puts back the data from before the first clock jump, with the clock at the real time, for every device. */
+  revertDemo: (): boolean => revertDemo(),
   /** Demo: a test notification for the signed-in user, to see the bell, the list and its sheet. */
   demoNotify: wrap((s) =>
     s.sessionUserId

@@ -47,6 +47,9 @@ export interface User {
   savedTripIds?: string[];
   /** Per chat channel, the time of the newest message this person has read. */
   chatReadAt?: Record<string, string>;
+  /** Demo-level salted hash of the password (see lib/password.ts). Never the password itself. */
+  salt?: string;
+  passwordHash?: string;
 }
 
 export interface Organizer {

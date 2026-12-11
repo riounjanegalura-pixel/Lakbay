@@ -13,12 +13,12 @@ export const mailReady = () => !!key() && !!from();
 /** Sample accounts use .test addresses, which can never receive mail. */
 export const isSampleEmail = (email: string) => /\.test$/i.test(email.trim());
 
-export async function sendMail(to: string, subject: string, text: string): Promise<void> {
+export async function sendMail({ to, subject, text, html }: { to: string; subject: string; text: string; html: string }): Promise<void> {
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     cache: "no-store",
     headers: { "api-key": key(), "Content-Type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ sender: { email: from(), name: process.env.MAIL_FROM_NAME?.trim() || "Lakbay" }, to: [{ email: to }], subject, textContent: text }),
+    body: JSON.stringify({ sender: { email: from(), name: process.env.MAIL_FROM_NAME?.trim() || "Lakbay" }, to: [{ email: to }], subject, textContent: text, htmlContent: html }),
   });
   if (!res.ok) throw new Error(`Brevo answered ${res.status}: ${await res.text()}`);
 }

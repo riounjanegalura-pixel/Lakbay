@@ -17,6 +17,7 @@ import { Icon } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
 import { Tabs } from "@/components/ui/tabs";
 import { useNow } from "@/components/ui/use-now";
+import { offsetLabel, openRevert } from "./demo-clock";
 import { FLOWS, type Run } from "./flows";
 import { SECRET, setPanel, unlockPanel, usePanel } from "./panel-store";
 import { TOUR } from "./tour";
@@ -26,12 +27,6 @@ const HOME: Record<Role, string> = { traveler: "/trips", organizer: "/organizer"
 const ROLE: Record<Role, string> = { traveler: "Traveler", organizer: "Organizer", admin: "Admin" };
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-
-function offsetLabel(ms: number): string {
-  const d = Math.floor(ms / DAY);
-  const h = Math.floor((ms % DAY) / HOUR);
-  return `+${d > 0 ? `${d}d ` : ""}${h}h`;
-}
 
 export function DemoControls() {
   const db = useDb();
@@ -59,7 +54,8 @@ export function DemoControls() {
     }
     let typed = "";
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || (e.target as Element).closest?.(TYPING)) return;
+      // Browser autofill and password managers send keydown events with no `key`: ignore them.
+      if (typeof e.key !== "string" || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || (e.target as Element).closest?.(TYPING)) return;
       typed = (typed + e.key.toLowerCase()).slice(-SECRET.length);
       if (typed === SECRET) unlock();
     };
@@ -205,7 +201,7 @@ export function DemoControls() {
                 <Button size="sm" onClick={() => repo.advanceDemoClock(30 * DAY)}>
                   Clock +30 days
                 </Button>
-                <Button size="sm" variant="quiet" onClick={() => repo.resetDemoClock()} disabled={!shifted}>
+                <Button size="sm" variant="quiet" onClick={() => { close(); openRevert(); }} disabled={!shifted}>
                   Back to real time
                 </Button>
               </div>
@@ -303,7 +299,7 @@ export function DemoControls() {
                 <Button size="sm" onClick={() => repo.advanceDemoClock(3 * DAY)}>
                   +3 days
                 </Button>
-                <Button size="sm" variant="quiet" onClick={() => repo.resetDemoClock()} disabled={!shifted}>
+                <Button size="sm" variant="quiet" onClick={() => { close(); openRevert(); }} disabled={!shifted}>
                   Back to real time
                 </Button>
               </div>

@@ -80,7 +80,7 @@ export function Sheet({
         <button
           type="button"
           onClick={onClose}
-          className="btn btn-quiet btn-sm -mr-2 -mt-1 px-2 pointer-coarse:min-w-11"
+          className="btn btn-quiet btn-sm -mr-2 -mt-1 px-2 min-h-11 min-w-11"
           aria-label="Close"
         >
           <Icon name="x" size={20} />

@@ -1,3 +1,4 @@
+import { SEED_HASH, SEED_SALT } from "@/lib/password";
 import { kindFor, sampleCover } from "@/lib/photos";
 import { refundTermsOf } from "./rules";
 import { DB_VERSION, createSeed } from "./seed";
@@ -11,6 +12,7 @@ import type { Booking, DbState, Package, PackageContent } from "./types";
  *   terms get the seed's terms and text; a refund window that is not a whole number of days, 0 or
  *   more, is dropped; bookings without terms get a snapshot of their package.
  * - v3: bookings the organizer typed in (a removed feature) are dropped with their payments and refunds.
+ * - v4: sample trips get a cover. v5: sample (.test) accounts get the demo password.
  * - anything else, or data missing its lists: null, and the caller starts from a fresh seed.
  *
  * Never changes the object it is given.
@@ -128,7 +130,7 @@ function fromV3(s: DbState): DbState {
   const gone = new Set(s.bookings.filter((b) => "walkIn" in b).map((b) => b.id));
   return {
     ...s,
-    version: DB_VERSION,
+    version: 4,
     bookings: s.bookings.filter((b) => !gone.has(b.id)),
     payments: s.payments.filter((p) => !gone.has(p.bookingId)),
     // Before version 4 the organizer's approval was the last one. Now Lakbay approves next, so an approved refund that was not sent yet waits for Lakbay.
@@ -142,17 +144,27 @@ function fromV4(s: DbState): DbState {
   const cover = <T extends { photos: string[]; destination: string }>(c: T): T => (c.photos.length === 0 ? { ...c, photos: [sampleCover(kindFor(c.destination))] } : c);
   return {
     ...s,
-    version: DB_VERSION,
+    version: 5,
     packages: s.packages.map((p) => (SAMPLE_TRIPS.has(p.id) ? { ...p, content: cover(p.content), pendingEdit: p.pendingEdit ? cover(p.pendingEdit) : p.pendingEdit } : p)),
+  };
+}
+
+/** Version 5 accounts had no passwords. The sample (.test) accounts get the demo password; real ones set one via Can't sign in. */
+function fromV5(s: DbState): DbState {
+  return {
+    ...s,
+    version: DB_VERSION,
+    users: s.users.map((u) => (u.email.toLowerCase().endsWith(".test") && !u.passwordHash ? { ...u, salt: SEED_SALT, passwordHash: SEED_HASH } : u)),
   };
 }
 
 export function migrate(raw: unknown): DbState | null {
   if (!isObject(raw) || !wellFormed(raw)) return null;
   if (raw.version === DB_VERSION) return raw as unknown as DbState;
-  if (raw.version === 2) return fromV4(fromV3(fromV2(raw as unknown as DbState)));
-  if (raw.version === 3) return fromV4(fromV3(raw as unknown as DbState));
-  if (raw.version === 4) return fromV4(raw as unknown as DbState);
+  if (raw.version === 2) return fromV5(fromV4(fromV3(fromV2(raw as unknown as DbState))));
+  if (raw.version === 3) return fromV5(fromV4(fromV3(raw as unknown as DbState)));
+  if (raw.version === 4) return fromV5(fromV4(raw as unknown as DbState));
+  if (raw.version === 5) return fromV5(raw as unknown as DbState);
   return null;
 }
 

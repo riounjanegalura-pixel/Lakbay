@@ -214,8 +214,9 @@ export default function HelpPage() {
 
         <Section id="accounts" title="Your account">
           <p>
-            There are no passwords. You sign in with your email and the 6-digit code we send to it. Sample accounts have no inbox, so they get a
-            Skip the code button instead. Lakbay also emails you about approvals, payments, cancellations and refunds.
+            You sign in with your email and a password. When you sign up, or if you cannot sign in, we also email you a 6-digit code to confirm the
+            address. Sample accounts have no inbox, so they get a Skip the code button instead, and they all use the password lakbay-demo.
+            Lakbay also emails you about approvals, payments, cancellations and refunds.
           </p>
           <p className="flex flex-wrap gap-x-4">
             <Link href="/login" className="inline-flex min-h-11 items-center font-semibold text-harbor">
