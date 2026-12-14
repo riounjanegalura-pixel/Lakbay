@@ -7,11 +7,11 @@
 import * as actions from "./actions";
 import { createSeed } from "./seed";
 import { publishedTrips, type TripView } from "./selectors";
-import { commit, dismissNotice, resetDb, revertDemo, takeDemoSnapshot, tick, useDb, useDemoSnapshot, useSyncNotices } from "./store";
+import { commit, dismissNotice, tick, useDb, useSyncNotices } from "./store";
 import type { DbState, EmergencyContact, PackageContent, PaymentMethod, PaymentPlan } from "./types";
 
-export { useDb, useDemoSnapshot, useSyncNotices };
-export type { SyncNotice, DemoSnapshotInfo } from "./store";
+export { useDb, useSyncNotices };
+export type { SyncNotice } from "./store";
 export * from "./selectors";
 export * from "./organizer-selectors";
 export * from "./phase5-selectors";
@@ -187,50 +187,13 @@ export const repo = {
   decideSwap: wrap((s, input: { bookingId: string; organizerId: string; approve: boolean }) => actions.decideSwap(s, input)),
   setCheckIn: wrap((s, input: { bookingId: string; organizerId: string; index: number; present: boolean }) => actions.setCheckIn(s, input)),
 
-  // Session (demo role switcher)
-  switchUser: wrap((s, userId: string) => ({ ...s, sessionUserId: userId })),
   markNotificationsRead: wrap((s, userId: string) => ({
     ...s,
     notifications: s.notifications.map((n) => (n.userId === userId ? { ...n, read: true } : n)),
   })),
 
-  // DEMO CONTROLS: delete these with src/components/demo to remove the demo clock.
-  /** Moves the demo clock on. The first jump saves the data as it was, for `revertDemo`. */
-  advanceDemoClock(ms: number): void {
-    takeDemoSnapshot();
-    // Not counted as a change: Revert undoes the clock jumps anyway.
-    commit((s) => ({ state: actions.reconcile({ ...s, demoOffsetMs: s.demoOffsetMs + ms }), result: undefined }), false);
-  },
-  /** Only sets the clock back; what time already changed stays. Kept for the old button until it moves to `revertDemo`. */
-  resetDemoClock(): void {
-    commit((s) => ({ state: { ...s, demoOffsetMs: 0 }, result: undefined }), false);
-  },
-  /** Puts back the data from before the first clock jump, with the clock at the real time, for every device. */
-  revertDemo: (): boolean => revertDemo(),
-  /** Demo: a test notification for the signed-in user, to see the bell, the list and its sheet. */
-  demoNotify: wrap((s) =>
-    s.sessionUserId
-      ? {
-          ...s,
-          notifications: [
-            { id: `n_demo_${s.notifications.length + 1}`, userId: s.sessionUserId, title: "Test notification", body: "This is a sample message to try the bell and the list.", href: "/notifications", createdAt: new Date(Date.now() + s.demoOffsetMs).toISOString(), read: false },
-            ...s.notifications,
-          ],
-        }
-      : s,
-  ),
-  /** Demo: Lakbay credit for the signed-in traveler, to see the wallet and the booking checkbox. */
-  demoFund: wrap((s) => {
-    if (!s.sessionUserId) return s;
-    const now = new Date(Date.now() + s.demoOffsetMs);
-    const today = new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
-    const exp = new Date(new Date(today).getTime() + 365 * 86_400_000).toISOString().slice(0, 10);
-    const credit = { id: `cr_demo_${(s.credits?.length ?? 0) + 1}`, travelerId: s.sessionUserId, total: 1500, amount: 1500, issuedAt: now.toISOString(), expiresOn: exp, sourceBookingId: s.bookings[0]?.id ?? "" };
-    return { ...s, credits: [...(s.credits ?? []), credit] };
-  }),
-  reset: () => resetDb(),
   /** Hide one "your change was not saved" notice (from useSyncNotices). Only this tab, nothing is saved. */
   dismissNotice: (id: number) => dismissNotice(id),
-  /** Apply time-driven changes (expiry, completion, overdue). Called by the demo bar and on an interval. */
+  /** Apply time-driven changes (expiry, completion, overdue). Called on an interval. */
   tick,
 };

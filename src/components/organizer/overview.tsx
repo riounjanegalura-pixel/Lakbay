@@ -17,6 +17,7 @@ import {
 import { formatDateRange, formatPeso } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { PrintButton, PrintReport } from "@/components/ui/print-report";
 import { cx } from "@/components/ui/cx";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
@@ -157,8 +158,8 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
   ];
 
   return (
-    <>
-      <PageHead title="Overview" action={primary}>
+    <PrintReport title="Organizer overview" audience={org.brand.trim() ? `${org.brand.trim()}, ${user.name}` : user.name} now={now}>
+      <PageHead title="Overview" action={<>{primary}<PrintButton /></>}>
         <TodayLine />
       </PageHead>
 
@@ -199,7 +200,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
           <span>
             {plural(receipts.length, "receipt is", "receipts are")} with Lakbay for checking, the oldest sent{" "}
             <span className="font-mono tabular">{ago(receipts[0].payment.submittedAt, now)}</span> ago.{" "}
-            <Link href="/organizer/receipts" className="whitespace-nowrap font-semibold text-harbor-ink underline">
+            <Link href="/organizer/receipts" className="whitespace-nowrap font-semibold text-harbor-ink underline print:hidden">
               See receipts
             </Link>
           </span>
@@ -218,7 +219,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
             Upcoming departures
           </h2>
           {upcoming.length ? (
-            <Link href="/organizer/departures" className="inline-flex min-h-11 items-center font-semibold text-harbor">
+            <Link href="/organizer/departures" className="inline-flex min-h-11 items-center font-semibold text-harbor print:hidden">
               All departures
             </Link>
           ) : null}
@@ -259,7 +260,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
         )}
 
         {inProgress || !primaryIsNew ? (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 print:hidden">
             {inProgress ? (
               <p className="flex min-w-0 items-start gap-2 text-sm text-ink-2">
                 <Icon name="clock" size={16} className="mt-0.5 flex-none text-ink-3" />
@@ -281,7 +282,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
         ) : null}
       </section>
       </Bento>
-    </>
+    </PrintReport>
   );
 }
 

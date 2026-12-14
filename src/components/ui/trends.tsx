@@ -40,8 +40,8 @@ export function Trends({ db, now, organizerId, className }: { db: DbState; now: 
                 <Bar dataKey="value" fill="var(--color-value)" radius={[4, 4, 0, 0]} maxBarSize={56} isAnimationActive={false} />
               </BarChart>
             </ChartContainer>
-            {/* The same figures in words, for screen readers. */}
-            <ul className="sr-only">
+            {/* The same figures in words: for screen readers, and on paper where there is no tooltip. */}
+            <ul className="sr-only print:not-sr-only print:mt-3 print:grid print:grid-cols-3 print:gap-x-4 print:text-sm">
               {money.map((m) => (
                 <li key={m.label}>{`${m.label}: ${formatPeso(m.value)}`}</li>
               ))}

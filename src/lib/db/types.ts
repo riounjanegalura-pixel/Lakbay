@@ -441,7 +441,7 @@ export interface DbState {
   version: number;
   seq: number;
   seededAt: string;
-  /** DEMO CONTROL: added to the real clock. Remove with src/components/demo. */
+  /** Added to the real clock. Always 0 in saved data (migrate.ts); unit tests set it to move time. */
   demoOffsetMs: number;
   sessionUserId: string | null;
   users: User[];

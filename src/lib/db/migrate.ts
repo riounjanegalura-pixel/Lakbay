@@ -215,7 +215,16 @@ function fromV7(s: DbState): DbState {
   };
 }
 
+/** The removed demo clock could leave saved data ahead of real time: load it at real time. */
+function realTime(s: DbState | null): DbState | null {
+  return s && s.demoOffsetMs !== 0 ? { ...s, demoOffsetMs: 0 } : s;
+}
+
 export function migrate(raw: unknown): DbState | null {
+  return realTime(upgrade(raw));
+}
+
+function upgrade(raw: unknown): DbState | null {
   if (!isObject(raw) || !wellFormed(raw)) return null;
   if (raw.version === DB_VERSION) return raw as unknown as DbState;
   if (raw.version === 2) return fromV7(fromV6(fromV5(fromV4(fromV3(fromV2(raw as unknown as DbState))))));

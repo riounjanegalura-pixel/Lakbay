@@ -82,6 +82,13 @@ describe("migrate", () => {
     expect(migrate(s)).toBe(s);
   });
 
+  it("loads data saved with the old demo clock ahead at real time", () => {
+    const s = createSeed(NOW);
+    expect(migrate({ ...s, demoOffsetMs: 7 * 86_400_000 })).toEqual(s);
+    expect(migrate({ ...v2(), demoOffsetMs: 86_400_000 })!.demoOffsetMs).toBe(0);
+    expect(parseSaved(JSON.stringify({ ...s, demoOffsetMs: 86_400_000 }))!.demoOffsetMs).toBe(0);
+  });
+
   it("upgrades v2 to the current version", () => {
     const out = migrate(v2())!;
     expect(out).not.toBeNull();

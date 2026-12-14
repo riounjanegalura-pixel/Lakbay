@@ -335,20 +335,6 @@ describe("store sharing through Supabase", () => {
     store.useSyncNotices();
     expect((capturedSnapshot as unknown as () => unknown[])()).toEqual([]);
   });
-
-  it("a reset still replaces the shared data, and clears the not-saved notices", async () => {
-    const { store, server, book } = await sharedStore();
-    book();
-    await settle();
-    store.reportDropped("Old notice.");
-    store.resetDb();
-    await settle();
-    const fresh = createSeed();
-    expect(server.row!.data.bookings.map((b) => b.id)).toEqual(fresh.bookings.map((b) => b.id));
-    expect(server.row!.data.messages).toHaveLength(fresh.messages.length);
-    store.useSyncNotices();
-    expect((capturedSnapshot as unknown as () => unknown[])()).toEqual([]);
-  });
 });
 
 describe("store recovery", () => {

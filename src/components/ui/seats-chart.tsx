@@ -37,6 +37,12 @@ export function SeatsChart({ rows }: { rows: SeatRow[] }) {
       <p className="mt-2 flex items-center gap-2 text-xs text-ink-3">
         <span className="inline-block h-3 w-0.5 bg-ink" /> Minimum joiners needed to run
       </p>
+      {/* On paper there is no tooltip, so the counts are written out. */}
+      <ul className="hidden text-sm print:mt-2 print:block">
+        {data.map((r) => (
+          <li key={r.id}>{`${r.name}: ${r.label} seats${r.min !== null ? `, minimum ${r.min}` : ""}`}</li>
+        ))}
+      </ul>
     </div>
   );
 }

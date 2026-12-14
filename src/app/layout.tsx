@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Figtree, IBM_Plex_Mono } from "next/font/google";
 import { QrWatcher } from "@/components/bookings/qr-watcher";
-import { DemoControls } from "@/components/demo";
-import { DemoClock } from "@/components/demo/demo-clock";
 import { SHELL_BOOT_SCRIPT } from "@/components/shell/shell-boot";
 import { SyncNotices } from "@/components/shell/sync-notices";
 import "./globals.css";
@@ -59,8 +57,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <DemoControls />
-        <DemoClock />
         <SyncNotices />
         <QrWatcher />
         {children}

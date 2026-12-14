@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { EMAILS, openPanel, signInAs, signOutViaLogin, signUpReal } from "./helpers";
+import { signOutViaLogin, signUpReal } from "./helpers";
 
 const WIDTHS = [320, 360, 768, 1280];
 const pw = (page: Page, label: string) => page.getByLabel(label, { exact: false }).first();
@@ -105,31 +105,6 @@ for (const width of WIDTHS) {
       await expect(d).toBeVisible();
       await d.getByLabel("Current password").fill("x");
       await sweep(page, d, "profile-change-password", width);
-    });
-
-    test("demo pill quiet and shifted, and the revert sheet", async ({ page }) => {
-      test.setTimeout(120_000);
-      await signInAs(page, EMAILS.ben);
-      await page.goto("/trips");
-      await openPanel(page, "Screens");
-      const dialog = page.getByRole("dialog", { name: "Panel mode" });
-      await dialog.getByRole("button", { name: "Close", exact: true }).click();
-      const pill = page.getByRole("region", { name: "Demo time" });
-      await expect(pill).toContainText("Real time");
-      await sweep(page, pill, "pill-quiet", width);
-
-      await openPanel(page, "Screens");
-      await dialog.getByRole("button", { name: "Clock +7 days" }).click();
-      await dialog.getByRole("button", { name: "Close", exact: true }).click();
-      await expect(pill).toContainText("+7d 0h");
-      await sweep(page, pill, "pill-shifted", width);
-
-      await pill.getByRole("button", { name: "Revert" }).click();
-      const sheet = page.getByRole("dialog", { name: /^Revert to / });
-      await expect(sheet).toBeVisible();
-      await sweep(page, sheet, "revert-sheet", width);
-      await sheet.getByRole("button", { name: "Revert data and clock" }).click();
-      await expect(sheet).toBeHidden();
     });
   });
 }

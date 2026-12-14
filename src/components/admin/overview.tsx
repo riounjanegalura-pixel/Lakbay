@@ -5,6 +5,7 @@ import { adminOverview, adminReceipts, adminRefundWork, payoutRows, pendingListi
 import { lakbayMoney } from "@/lib/db/reporting";
 import { Money } from "@/components/ui/surface";
 import { ButtonLink } from "@/components/ui/button";
+import { PrintButton, PrintReport } from "@/components/ui/print-report";
 import { Icon } from "@/components/ui/icon";
 import { Trends } from "@/components/ui/trends";
 import { PageHead } from "@/components/organizer/kit";
@@ -128,8 +129,8 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
   ];
 
   return (
-    <>
-      <PageHead title="Overview" action={primary}>
+    <PrintReport title="Lakbay admin overview" audience={`Lakbay administrator, ${ctx.user.name}`} now={ctx.now}>
+      <PageHead title="Overview" action={<>{primary}<PrintButton /></>}>
         <TodayLine />
       </PageHead>
 
@@ -164,7 +165,7 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
           <Total label="Seats held or booked" value={ov.seatsHeld} />
         </dl>
       </section>
-    </>
+    </PrintReport>
   );
 }
 
@@ -174,7 +175,7 @@ function Total({ label, value, href, linkLabel }: { label: string; value: number
       <dt className="text-sm font-semibold leading-tight text-ink-2">{label}</dt>
       <dd className="font-mono text-2xl font-semibold leading-none tabular">{value}</dd>
       {href ? (
-        <dd className="mt-auto pt-1">
+        <dd className="mt-auto pt-1 print:hidden">
           <Link href={href} className="-my-2 inline-flex min-h-11 items-center text-sm font-semibold text-harbor">
             {linkLabel}
           </Link>

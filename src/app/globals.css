@@ -1145,8 +1145,7 @@ html:has(.submit-bar) {
   }
 
   /* "Your change was not saved" (SyncNotices): floats above the phone tab bar
-     and, on Book and Pay, above the submit bar; bottom right from 768px. Its top
-     stays below the sticky DEMO strip, so it never covers the strip's controls.
+     and, on Book and Pay, above the submit bar; bottom right from 768px.
      The submit bar's room comes from `--submit-bar-h`, which only a mounted bar
      publishes (a hidden, kept-alive Book page still matches `.submit-bar`):
      with the bar, its height plus a 0.5rem gap; without it, the -0.5rem
@@ -2168,6 +2167,40 @@ html:has(.submit-bar) {
   }
   .manifest tr {
     break-inside: avoid;
+  }
+}
+
+/* The overview printouts (ui/print-report): A4 portrait, on top of the .print-area rule above. */
+@page report {
+  size: A4 portrait;
+  margin: 12mm;
+}
+@media print {
+  body:has(.print-report) {
+    page: report;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .print-report :is(button, .btn, [data-slot="tooltip-wrapper"], .recharts-tooltip-wrapper, header:not(.print-report-head)) {
+    display: none !important;
+  }
+  .print-report :is([data-slot="card"], li, dl > div) {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+  .print-report h2,
+  .print-report h3 {
+    break-after: avoid;
+  }
+  /* Charts keep their screen drawing and scale to the paper through the SVG viewBox,
+     so nothing is clipped even if the browser does not redraw them before printing. */
+  .print-report [data-slot="chart"] :is(.recharts-responsive-container, .recharts-responsive-container > div, .recharts-wrapper) {
+    width: 100% !important;
+    height: 100% !important;
+  }
+  .print-report [data-slot="chart"] .recharts-wrapper > svg {
+    width: 100% !important;
+    height: 100% !important;
   }
 }
 
