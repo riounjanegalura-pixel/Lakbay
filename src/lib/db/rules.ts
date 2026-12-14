@@ -438,6 +438,22 @@ export function heldAmount(bookingId: string, payments: Payment[], refunds: Refu
   return Math.max(0, verifiedPaid(payments, bookingId) - sent - credited);
 }
 
+/** What cancelling a paid booking for credit gives: money still held for it, less the processing fee. */
+export function creditPreview(b: Booking, c: PackageContent, payments: Payment[], refunds: Refund[], credits: Credit[] = []) {
+  const paid = heldAmount(b.id, payments, refunds, credits);
+  const percent = feePercent(b, c);
+  return { paid, percent, credit: refundAfterFee(paid, percent) };
+}
+
+/**
+ * A refund the admin can send with no GCash number: every peso came by test QR, which PayMongo sends back itself.
+ * Live QR refunds are off (see the refund route).
+ */
+export function payMongoNeedsNoNumber(payments: Payment[], refunds: Refund[]): boolean {
+  const money = payments.filter((p) => p.status === "verified" && p.method !== "fund");
+  return money.length > 0 && money.every((p) => p.method === "qr" && p.intentId && p.test) && !refunds.some((r) => r.claimLinks?.length);
+}
+
 /** Days a Lakbay credit can be used, from the day it is issued. */
 export const CREDIT_DAYS = 365;
 

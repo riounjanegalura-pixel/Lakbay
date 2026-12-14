@@ -131,7 +131,7 @@ function Requests({ ctx }: { ctx: OrgCtx }) {
           flash.show(
             <>
               Cancelled {lead(j)}&apos;s booking.
-              {j.view.paid > 0 ? ` The ${formatPeso(j.view.paid)} already paid is owed back in Refunds.` : ""}
+              {j.view.paid > 0 ? ` The ${formatPeso(j.view.paid)} already paid is not refundable under the payment terms, so no refund is opened.` : ""}
             </>,
           );
         }}

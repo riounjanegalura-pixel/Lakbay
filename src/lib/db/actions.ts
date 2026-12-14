@@ -17,8 +17,6 @@ import {
   nowOf,
   bookingRefundEligibility,
   isOpenRefund,
-  refundAfterFee,
-  feePercent,
   refundSender,
   refundTermsOf,
   validRefundDays,
@@ -47,6 +45,8 @@ import {
   SWAP_CLOSE_DAYS,
   LAKBAY_CUT,
   heldAmount,
+  payMongoNeedsNoNumber,
+  creditPreview,
   releaseRefusal,
   QR_HOLD_MS,
   spendableCredits,
@@ -203,7 +203,7 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
         b.holdExpiresAt = null;
         b.holdReason = null;
         log(b, "expired", "system", now, why);
-        returnCredit(s, b);
+        returnCredit(s, b, now);
         const owed = verifiedPaid(s.payments, b.id) > 0 ? approveFullRefund(s, b, { reason: "Booking was not completed", decisionNote: "The rest did not arrive in time." }, now) : 0;
         notify(s, b.travelerId, "Booking expired", `${pkg.content.name}: ${why}${owed > 0 ? " What you paid will be refunded in full." : ""}`, `/bookings/${b.id}`, now);
         changed = true;
@@ -522,13 +522,19 @@ function applyCredit(s: DbState, b: Booking, credits: Credit[], now: Date): numb
   return Math.max(0, needed - used);
 }
 
+/** Puts money back on a credit. One that expired while the money was away gets 7 more days. */
+function giveBack(credit: Credit, amount: number, now: Date) {
+  credit.amount += amount;
+  if (credit.expiresOn < manilaDate(now)) credit.expiresOn = addDays(manilaDate(now), 7);
+}
+
 /** A booking that never got confirmed gives its Lakbay credit back (as credit, not as cash). Returns how much. */
-function returnCredit(s: DbState, b: Booking): number {
+function returnCredit(s: DbState, b: Booking, now: Date): number {
   let back = 0;
   for (const p of s.payments.filter((x) => x.bookingId === b.id && x.method === "fund" && x.status === "verified")) {
     const credit = s.credits?.find((f) => f.id === p.fundId);
     if (!credit) continue;
-    credit.amount += p.amount;
+    giveBack(credit, p.amount, now);
     back += p.amount;
     p.status = "rejected";
     p.rejectReason = "Returned to your Lakbay credit.";
@@ -871,7 +877,7 @@ export function decideLatePayment(
   const fundBack = closes
     ? s.payments.filter((x) => x.bookingId === b.id && x.method === "fund" && x.status === "verified").reduce((n, x) => n + x.amount, 0)
     : 0;
-  if (closes) returnCredit(s, b);
+  if (closes) returnCredit(s, b, now);
   let refundId: string | undefined;
   if (input.decision === "refund_per_policy") {
     if (s.refunds.some((x) => x.bookingId === b.id && isOpenRefund(x))) throw new RuleError("A refund is already open on this booking. Finish or reject it first.");
@@ -1023,7 +1029,7 @@ export function cancelBooking(state: DbState, input: { bookingId: string; travel
   // Lakbay credit spent on it simply goes back; money sent another way is refunded in full when the hold ends.
   if (verifiedPaid(payments.filter((p) => p.method !== "fund"), b.id) > 0)
     throw new RuleError("Part of the payment has arrived. Send the rest, or let the hold end and it is refunded in full.");
-  returnCredit(s, b);
+  returnCredit(s, b, now);
   b.status = "cancelled";
   b.holdExpiresAt = null;
   b.holdReason = null;
@@ -1055,6 +1061,8 @@ export function creditCancelRefusal(state: DbState, input: { bookingId: string; 
   const eligible = bookingRefundEligibility(b, pkg.content, now);
   if (eligible.kind === "non_refundable") return "This package is non-refundable, so cancelling gives nothing back.";
   if (eligible.kind === "closed") return "The refund window for this package has closed.";
+  if (creditPreview(b, pkg.content, state.payments, state.refunds, state.credits).credit <= 0)
+    return "The processing fee would take all of what you paid, so there is no credit to get.";
   return null;
 }
 
@@ -1068,22 +1076,19 @@ export function cancelForCredit(state: DbState, input: { bookingId: string; trav
   const s = clone(state);
   const b = bookingOf(s, input.bookingId);
   const pkg = packageOf(s, b.packageId);
-  const paid = unrefunded(s, b.id);
-  const credit = refundAfterFee(paid, feePercent(b, pkg.content));
+  const { credit } = creditPreview(b, pkg.content, s.payments, s.refunds, s.credits);
   b.status = "cancelled";
   b.holdExpiresAt = null;
   b.holdReason = null;
   b.reason = input.reason?.trim() || undefined;
   b.cancelKind = "traveler";
   log(b, "cancelled", "traveler", now, b.reason);
-  if (credit > 0) issueCredit(s, b, credit, now);
+  issueCredit(s, b, credit, now);
   notify(
     s,
     b.travelerId,
     "Booking cancelled",
-    credit > 0
-      ? `${pkg.content.name}: ₱${credit.toLocaleString("en-PH")} of Lakbay credit is ready to use on any trip until ${formatDate(addDays(manilaDate(now), CREDIT_DAYS), { month: "short", day: "numeric", year: "numeric" })}.`
-      : `${pkg.content.name}: the processing fee took all of what was paid, so no credit was made.`,
+    `${pkg.content.name}: ₱${credit.toLocaleString("en-PH")} of Lakbay credit is ready to use on any trip until ${formatDate(addDays(manilaDate(now), CREDIT_DAYS), { month: "short", day: "numeric", year: "numeric" })}.`,
     "/wallet",
     now,
   );
@@ -1165,7 +1170,8 @@ export function seatReleaseRefusal(state: DbState, input: { bookingId: string; t
   if (state.payments.some((p) => p.bookingId === b.id && p.status === "submitted"))
     return "Your latest receipt is still being checked. Wait for the result first.";
   if (state.refunds.some((r) => r.bookingId === b.id && (isOpenRefund(r)))) return "A refund is open on this booking.";
-  if (bookingRefundEligibility(b, pkg.content, now).kind === "eligible")
+  // With nothing left after the fee there is no credit to cancel for, so giving up the seat is the way out.
+  if (bookingRefundEligibility(b, pkg.content, now).kind === "eligible" && creditPreview(b, pkg.content, state.payments, state.refunds, state.credits).credit > 0)
     return "You can still cancel this booking for Lakbay credit. Do that instead.";
   return null;
 }
@@ -1633,7 +1639,7 @@ function refundActor(s: DbState, pkg: Package, actorId: string): "organizer" | "
 }
 
 /** Whoever holds the money sent it back outside the app and records the reference here. */
-export function recordRefund(state: DbState, input: { refundId: string; actorId: string; reference: string; claimLinks?: string[] }, now = nowOf(state)): DbState {
+export function recordRefund(state: DbState, input: { refundId: string; actorId: string; reference: string; claimLinks?: string[]; payMongo?: boolean }, now = nowOf(state)): DbState {
   const s = clone(state);
   const { r, b, pkg } = refundOf(s, input.refundId);
   const actor = refundActor(s, pkg, input.actorId);
@@ -1641,7 +1647,8 @@ export function recordRefund(state: DbState, input: { refundId: string; actorId:
   if (actor !== refundSender(b)) throw new RuleError(refundSender(b) === "admin" ? "Lakbay still holds this money, so Lakbay sends it." : "The money was released to the organizer, who sends it.");
   const reference = input.reference.trim();
   if (!reference) throw new RuleError("Enter the reference number of the money you sent.");
-  if (!b.refundGcash && !input.claimLinks?.length && r.amount > 0)
+  const byPayMongo = input.payMongo && actor === "admin" && payMongoNeedsNoNumber(s.payments.filter((p) => p.bookingId === b.id), s.refunds.filter((x) => x.bookingId === b.id));
+  if (!b.refundGcash && !input.claimLinks?.length && !byPayMongo && r.amount > 0)
     throw new RuleError("The traveler has not given a GCash number for this refund yet.");
   if (input.claimLinks?.length) r.claimLinks = input.claimLinks;
   finishRefund(s, b, r, reference, actor, now);
@@ -1657,7 +1664,7 @@ function finishRefund(s: DbState, b: Booking, r: Refund, reference: string, acto
   r.recordedAt = iso(now);
   const fundId = s.payments.find((p) => p.bookingId === b.id && p.method === "fund" && p.status === "verified")?.fundId;
   const credit = r.fundCredit ? s.credits?.find((f) => f.id === fundId) : undefined;
-  if (credit) credit.amount += r.fundCredit!;
+  if (credit) giveBack(credit, r.fundCredit!, now);
   log(b, "refund_recorded", actor, now, reference);
   endWithRefund(s, b, r, actor, now);
 }

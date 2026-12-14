@@ -51,8 +51,6 @@ export function checkCode(email: string, code: string, token: string, now = Date
 
 /** The notices worth an email. Everything else stays inside the app. */
 export const EMAILED = new Set([
-  "Request approved",
-  "Request declined",
   "Booking confirmed",
   "Payment verified",
   "Part payment received",
@@ -63,12 +61,10 @@ export const EMAILED = new Set([
   "Your account is suspended",
   "Your organizer is suspended",
   "Refund sent",
-  "Refund approved",
-  "Refund rejected",
   "Receipt rejected",
   "Balance due soon",
   "Balance overdue",
+  "Booking expired",
   "Meeting details changed",
-  "Request expired",
-  "Travel fund expires soon",
+  "Lakbay credit expires soon",
 ]);

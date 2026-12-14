@@ -1,5 +1,5 @@
 import { transferCounted } from "./actions";
-import { isOpenRefund, heldAmount, releaseRefusal, isOverdue, nowOf, slotsTaken } from "./rules";
+import { isOpenRefund, heldAmount, releaseRefusal, isOverdue, nowOf, slotsTaken, payMongoNeedsNoNumber } from "./rules";
 import { bookingView, latePaymentsForAdmin, tripView, type BookingView, type TripView } from "./selectors";
 import type { DbState, Organizer, Package, Payment, Refund, User } from "./types";
 
@@ -117,12 +117,17 @@ export function adminRefunds(s: DbState): { open: RefundRow[]; closed: RefundRow
   return { open, closed: all.flatMap((x) => x.closed) };
 }
 
+/** Nothing to send yet: no GCash number, and PayMongo can't send it without one. */
+function waitsOnNumber({ refund, view }: RefundRow): boolean {
+  return !view.booking.refundGcash && refund.amount > 0 && !payMongoNeedsNoNumber(view.payments, view.refunds);
+}
+
 /**
  * Lakbay's refund work: open refunds it must send, plus late payments waiting for a decision.
  * The overview tile, its orange button and the nav badge all count this.
  */
 export function adminRefundWork(s: DbState): { refunds: number; late: number; count: number; oldest: string | null } {
-  const rows = adminRefunds(s).open.filter((r) => !r.view.booking.release);
+  const rows = adminRefunds(s).open.filter((r) => !r.view.booking.release && !waitsOnNumber(r));
   const late = latePaymentsForAdmin(s).waiting;
   const oldest = [...rows.map((r) => r.refund.requestedAt), ...late.map((r) => r.payment.decidedAt ?? r.payment.submittedAt)].sort()[0] ?? null;
   return { refunds: rows.length, late: late.length, count: rows.length + late.length, oldest };
@@ -133,7 +138,7 @@ export function organizerRefundTurns(rows: RefundRow[]): RefundRow[] {
   return rows.filter((r) => isOpenRefund(r.refund) && !!r.view.booking.release);
 }
 
-/** `open` = needs the organizer (still on its way). `closed` = rejected or recorded. */
+/** `open` = needs the organizer (still on its way). `closed` = rejected, recorded or taken as credit. */
 export function organizerRefunds(s: DbState, organizerId: string): { open: RefundRow[]; closed: RefundRow[] } {
   const mine = ownedBookingIds(s, organizerId);
   const rows = s.refunds
@@ -148,7 +153,7 @@ export function organizerRefunds(s: DbState, organizerId: string): { open: Refun
     }));
   return {
     open: rows.filter((r) => isOpenRefund(r.refund)),
-    closed: rows.filter((r) => r.refund.status === "rejected" || r.refund.status === "recorded"),
+    closed: rows.filter((r) => r.refund.status === "rejected" || r.refund.status === "recorded" || r.refund.status === "credited"),
   };
 }
 

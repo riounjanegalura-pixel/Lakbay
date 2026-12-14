@@ -2,7 +2,7 @@
 
 import { PayMongoRefund, refundableQr } from "./paymongo-refund";
 import { useState } from "react";
-import { adminRefunds, latePaymentsForAdmin, refundSender, repo, type LatePaymentRow, type RefundRow } from "@/lib/db/repo";
+import { adminRefunds, latePaymentsForAdmin, refundSender, payMongoNeedsNoNumber, repo, type LatePaymentRow, type RefundRow } from "@/lib/db/repo";
 import { KIND_LABEL, METHOD } from "@/components/bookings/booking-labels";
 import { Chip, StatusChip } from "@/components/ui/chip";
 import { formatDateTime, formatPeso } from "@/lib/format";
@@ -43,6 +43,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
     open?: RefundRow;
   };
   const base = (v: RefundRow["view"]) => ({ who: v.booking.travelerNames[0], trip: v.trip.c.name, organizer: v.trip.organizer.brand });
+  const canSend = (r: RefundRow) => !!r.view.booking.refundGcash || payMongoNeedsNoNumber(r.view.payments, r.view.refunds);
   // Late payments first, then open refunds, then everything closed.
   const rows: Row[] = [
     ...late.waiting.map((r): Row => ({
@@ -62,8 +63,8 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
         id: r.refund.id,
         amount: r.refund.amount,
         date: r.refund.requestedAt,
-        status: mine ? (r.view.booking.refundGcash ? "To send" : "Waiting for GCash number") : "Organizer sends",
-        myTurn: mine && !!r.view.booking.refundGcash,
+        status: mine ? (canSend(r) ? "To send" : "Waiting for GCash number") : "Organizer sends",
+        myTurn: mine && canSend(r),
         note: r.refund.reason,
         open: r,
       };
@@ -148,7 +149,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                     </div>
                   ) : null}
                   <div className="mt-4 flex flex-wrap gap-2">
-                    {mine && !b.refundGcash ? (
+                    {mine && !canSend(r) ? (
                       <p className="text-sm text-ink-2">Waiting for {lead} to take it as Lakbay credit or add a GCash number for cash.</p>
                     ) : mine ? (
                       <Button variant={"primary"} onClick={() => setSending(r)} aria-haspopup="dialog">
@@ -274,7 +275,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
             intentIds={refundableQr(sending.view.payments, sending.view.refunds)}
             test={sending.view.payments.some((p) => p.method === "qr" && p.test)}
             onDone={(reference, claimLinks) => {
-              repo.recordRefund({ refundId: sending.refund.id, actorId: ctx.user.id, reference, claimLinks });
+              repo.recordRefund({ refundId: sending.refund.id, actorId: ctx.user.id, reference, claimLinks, payMongo: true });
               flash.show(
                 <>
                   {reference.startsWith("TEST-") ? "Refund simulated for" : "PayMongo is refunding"} {sending.view.booking.travelerNames[0]}.
@@ -284,7 +285,9 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
             }}
           />
         ) : null}
-        <p className="font-semibold">Sending it yourself? Record the transfer reference.</p>
+        <p className="font-semibold">
+          {sending && !sending.view.booking.refundGcash ? "No GCash number yet, so send this one through PayMongo." : "Sending it yourself? Record the transfer reference."}
+        </p>
       </ReasonDialog>
     </>
   );
@@ -372,10 +375,10 @@ function LateCard({ row, first, onDecide }: { row: LatePaymentRow; first: boolea
   );
 }
 
-/** What either decision does to a booking that was still awaiting payment: it closes, and travel-fund credit goes back to the fund. */
+/** What either decision does to a booking that was still awaiting payment: it closes, and Lakbay credit goes back to the traveler. */
 function closingWords(row: LatePaymentRow): string | null {
   const v = row.view;
   if (v.booking.status !== "awaiting_payment") return null;
   const fund = v.payments.filter((p) => p.method === "fund" && p.status === "verified").reduce((n, p) => n + p.amount, 0);
-  return `This booking is still awaiting payment, so either decision closes it.${fund > 0 ? ` The ${formatPeso(fund)} of travel-fund credit used on it goes back to the traveler's fund, not as cash.` : ""}`;
+  return `This booking is still awaiting payment, so either decision closes it.${fund > 0 ? ` The ${formatPeso(fund)} of Lakbay credit used on it goes back to the traveler's Lakbay credit, not as cash.` : ""}`;
 }

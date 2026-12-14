@@ -21,7 +21,7 @@ import {
   type TravelerReportRow,
   type BookingView,
   type NextActionKind,
-  type TimelineEvent, isOpenRefund, refundSender
+  type TimelineEvent, isOpenRefund, refundSender, creditPreview
 } from "@/lib/db/repo";
 import { formatDate, formatDateTime, formatDateRange, formatPeso, formatTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -154,7 +154,6 @@ function RefundOutcome({ v }: { v: BookingView }) {
         )}
       </p>
       <ClaimLinks r={r} />
-      {isOpenRefund(r) ? <RefundChoice booking={v.booking} refund={r} /> : null}
       {r.decisionNote && r.origin !== "admin" && !v.booking.reason?.endsWith(r.decisionNote) ? <p className="mt-1 text-sm text-ink-2">{r.rejectedBy === "admin" ? "Lakbay" : "Organizer"}&apos;s note: {r.decisionNote}</p> : null}
     </div>
   );
@@ -224,7 +223,8 @@ export function BookingDetail({ id }: { id: string }) {
   const review = v.reviewed ? reviewOf(db, b.id) : null;
   // No refund is possible (non-refundable, or the window closed): the cancel page offers giving up the seat instead.
   const noRefund = refundable && !openRefund && bookingRefundEligibility(b, v.trip.c, now).kind !== "eligible";
-  const canRelease = noRefund && seatReleaseRefusal(db, { bookingId: b.id, travelerId: user.id }) === null;
+  const noCredit = refundable && !openRefund && !noRefund && creditPreview(b, v.trip.c, v.payments, v.refunds, db.credits).credit <= 0;
+  const canRelease = (noRefund || noCredit) && seatReleaseRefusal(db, { bookingId: b.id, travelerId: user.id }) === null;
 
   return (
     <>
@@ -278,6 +278,12 @@ export function BookingDetail({ id }: { id: string }) {
         ) : (
           <NextActionCard v={v} review={review} />
         )}
+        {/* Every booking with money owed back answers it here, whatever its status. */}
+        {openRefund ? (
+          <section id="refund" aria-label="Get your money back" className="scroll-mt-4">
+            <RefundChoice booking={b} refund={openRefund} />
+          </section>
+        ) : null}
         </div>
         </div>
         {b.status === "awaiting_payment" || b.status === "confirmed" ? <TripChecklist v={v} userId={user.id} showMeet={v.nextAction.kind !== "ready"} /> : null}
@@ -346,8 +352,8 @@ export function BookingDetail({ id }: { id: string }) {
                 {refundable && !v.organizerSuspended && !dateChangeOpen(v, now) ? (
                   <ManageLink
                     href={`/bookings/${b.id}/cancel`}
-                    icon={noRefund ? "ban" : "refund"}
-                    label={openRefund ? "Refund owed back" : canRelease ? "Can't go? Give up your seat" : noRefund ? "Cancelling this booking" : "Cancel for Lakbay credit"}
+                    icon={noRefund || noCredit ? "ban" : "refund"}
+                    label={openRefund ? "Refund owed back" : canRelease ? "Can't go? Give up your seat" : noRefund || noCredit ? "Cancelling this booking" : "Cancel for Lakbay credit"}
                     hint={
                       openRefund
                         ? "See where your request stands"
@@ -355,7 +361,9 @@ export function BookingDetail({ id }: { id: string }) {
                           ? "No refund on this booking. Tell the organizer you won't make it"
                           : noRefund
                             ? "No refund on this booking. See why and what you can do"
-                            : "The organizer decides, following the refund policy"
+                            : noCredit
+                              ? "The processing fee covers all you paid, so there is no credit"
+                              : "Credit is added at once, with no approval"
                     }
                   />
                 ) : null}
@@ -633,7 +641,7 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
           </p>
           {offerFund ? (
             <fieldset className="space-y-2">
-              <legend className="font-semibold">{dc.cause === "calamity" ? "The trip was moved because of weather or a calamity, not the organizer's fault." : "The trip was moved because too few joiners had paid."} What should happen to your money?</legend>
+              <legend className="font-semibold">{dc.cause === "calamity" ? "The trip was moved because of weather or a calamity, not the organizer's fault." : dc.cause === "minimum" ? "The trip was moved because too few joiners had paid." : "The trip dates were moved."} What should happen to your money?</legend>
               {(["refund", "credit"] as const).map((c) => (
                 <label key={c} className="flex min-h-11 cursor-pointer items-start gap-3">
                   <input type="radio" name="decline-choice" className="mt-1 size-[1.125rem] flex-none" checked={choice === c} onChange={() => setChoice(c)} />
@@ -735,7 +743,7 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
   const rejected = [...v.payments].reverse().find((p) => p.status === "rejected");
   const icon: IconName = terminal ? "info" : waiting ? "clock" : yours ? "arrow-right" : "check";
   // A closed booking's refund is shown in the card itself; its cancel page has nothing to do.
-  const href = a.href && !(terminal && a.kind === "refund_pending") ? a.href : undefined;
+  const href = a.kind === "refund_pending" ? (yours ? "#refund" : undefined) : a.href;
   const cta = href ? (CTA[a.kind] ?? a.label) : null;
 
   return (

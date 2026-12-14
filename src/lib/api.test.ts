@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as refund } from "@/app/api/refund/route";
 import { tooMany } from "./api";
@@ -22,8 +23,13 @@ describe("server routes", () => {
     expect(res.status).toBe(403);
   });
 
+  it("emails only titles the app really sends", () => {
+    const actions = readFileSync("src/lib/db/actions.ts", "utf8");
+    for (const t of EMAILED) expect(actions.includes(`"${t}"`), t).toBe(true);
+  });
+
   it("emails the events a traveler must act on", () => {
-    for (const t of ["Receipt rejected", "Balance due soon", "Balance overdue", "Refund approved", "Refund rejected", "Meeting details changed", "Request expired", "Travel fund expires soon"])
+    for (const t of ["Receipt rejected", "Balance due soon", "Balance overdue", "Refund sent", "Meeting details changed", "Lakbay credit expires soon"])
       expect(EMAILED.has(t), t).toBe(true);
   });
 });

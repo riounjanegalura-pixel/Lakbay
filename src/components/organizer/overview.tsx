@@ -146,7 +146,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
   const inProgress = inProgressLine(ov.inReview, ov.drafts);
   const money = moneySummary(db, user.id);
   const totals = [
-    { label: "Collected", amount: money.collected, href: "/organizer/receipts", note: "Payments Lakbay verified, less refunds sent" },
+    { label: "Collected", amount: money.collected, href: "/organizer/receipts", note: "Payments Lakbay verified, less refunds sent and Lakbay credit given" },
     { label: "Released", amount: money.released, href: "/organizer/departures", note: "Net payouts sent after 10% platform fee" },
     { label: "Still to collect", amount: money.toCollect, href: "/organizer/departures", note: "Balances of confirmed joiners" },
     {

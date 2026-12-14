@@ -11,6 +11,7 @@ import {
   daysUntil,
   departureJoiners,
   holdsSeats,
+  heldAmount,
   minimumStatus,
   organizerPackages,
   repo,
@@ -51,7 +52,7 @@ function Departures({ ctx }: { ctx: OrgCtx }) {
         joiners,
         state,
         min,
-        collected: joiners.reduce((n, j) => n + j.view.paid, 0),
+        collected: joiners.reduce((n, j) => n + heldAmount(j.view.booking.id, ctx.db.payments, ctx.db.refunds, ctx.db.credits), 0),
         seats: joiners.reduce((n, j) => n + j.view.booking.seats, 0),
         overdue: joiners.filter((j) => j.view.overdue).length,
         swaps: joiners.filter((j) => j.view.booking.swap && j.view.booking.status === "confirmed").length,
@@ -214,7 +215,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
   const confirmedSeats = joiners.filter((j) => j.view.booking.status === "confirmed" || j.view.booking.status === "completed").reduce((n, j) => n + j.view.booking.seats, 0);
   // Booked but no money in yet: these seats are not taken until they pay.
   const unpaid = joiners.filter((j) => j.view.booking.status === "awaiting_payment" && !holdsSeats(j.view.booking, j.view.payments)).reduce((n, j) => n + j.view.booking.seats, 0);
-  const collected = [...joiners.map((j) => j.view), ...closed].reduce((n, v) => n + v.paid, 0);
+  const collected = [...joiners.map((j) => j.view), ...closed].reduce((n, v) => n + heldAmount(v.booking.id, ctx.db.payments, ctx.db.refunds, ctx.db.credits), 0);
   const ended = ctx.now.getTime() > new Date(`${c.endDate}T23:59:59.999+08:00`).getTime();
   const live = pkg.status === "published";
   const emptyPaid = closed.reduce((n, v) => n + (v.booking.seatsKept ? v.booking.seats : 0), 0);
@@ -520,7 +521,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
           flash.show(
             <>
               Cancelled {j.view.booking.travelerNames[0]}&apos;s booking.
-              {j.view.paid > 0 ? ` The ${formatPeso(j.view.paid)} already paid is owed back in Refunds.` : ""}
+              {j.view.paid > 0 ? ` The ${formatPeso(j.view.paid)} already paid is not refundable under the payment terms, so no refund is opened.` : ""}
             </>,
           );
         }}

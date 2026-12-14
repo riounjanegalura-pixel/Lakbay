@@ -1,6 +1,6 @@
 /** Read-only views for the admin audit log and the two overview pages. */
 import { payoutRows } from "./organizer-selectors";
-import { manilaDate, minimumStatus, verifiedPaid } from "./rules";
+import { heldAmount, manilaDate, minimumStatus, verifiedPaid } from "./rules";
 import type { AuditEntry, Booking, DbState, TimelineKind } from "./types";
 
 export interface AuditRow {
@@ -73,15 +73,29 @@ export interface Bar {
 const mine = (s: DbState, organizerId?: string): Booking[] =>
   organizerId ? s.bookings.filter((b) => s.packages.some((p) => p.id === b.packageId && p.organizerId === organizerId)) : s.bookings;
 
-/** Verified money by the month it was verified, for the last six months. Travel fund payments are not new money. */
+/**
+ * Verified money by the month it was verified, for the last six months. Lakbay credit spent on a booking counts
+ * there; money sent back or turned into credit comes off the booking it came from (its latest payments first).
+ */
 export function paymentsByMonth(s: DbState, now: Date, organizerId?: string): Bar[] {
-  const ids = new Set(mine(s, organizerId).map((b) => b.id));
+  const months = new Map<string, number>();
+  for (const b of mine(s, organizerId)) {
+    let gone = verifiedPaid(s.payments, b.id) - heldAmount(b.id, s.payments, s.refunds, s.credits);
+    const paid = s.payments
+      .filter((p) => p.bookingId === b.id)
+      .map((p) => ({ at: p.decidedAt ?? p.submittedAt, amount: verifiedPaid([p], b.id) }))
+      .sort((x, y) => y.at.localeCompare(x.at));
+    for (const p of paid) {
+      const off = Math.min(gone, p.amount);
+      gone -= off;
+      const key = manilaDate(new Date(p.at)).slice(0, 7);
+      months.set(key, (months.get(key) ?? 0) + p.amount - off);
+    }
+  }
   const [y, m] = manilaDate(now).split("-").map(Number);
   return Array.from({ length: 6 }, (_, i) => {
     const d = new Date(Date.UTC(y, m - 1 - (5 - i), 1));
-    const key = d.toISOString().slice(0, 7);
-    const paid = s.payments.filter((p) => ids.has(p.bookingId) && p.method !== "fund" && manilaDate(new Date(p.decidedAt ?? p.submittedAt)).startsWith(key));
-    const value = [...ids].reduce((sum, id) => sum + verifiedPaid(paid, id), 0);
+    const value = months.get(d.toISOString().slice(0, 7)) ?? 0;
     return { label: new Intl.DateTimeFormat("en-PH", { month: "short", year: "numeric", timeZone: "UTC" }).format(d), value };
   });
 }

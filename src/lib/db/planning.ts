@@ -2,7 +2,7 @@
  * Selectors for the trip tools: the organizer's passenger list and money totals,
  * and the traveler's saved trips and trip checklist. Pure reads over DbState.
  */
-import { ageOn, nowOf, verifiedPaid } from "./rules";
+import { ageOn, heldAmount, nowOf } from "./rules";
 import { bookingView, tripView, type TripView } from "./selectors";
 import type { Booking, DbState, PackageContent, PaymentStatus } from "./types";
 
@@ -77,7 +77,7 @@ export function toCsv(table: (string | number)[][]): string {
 /* ── Money totals ───────────────────────────────────────────────────────── */
 
 export interface MoneySummary {
-  /** Verified payments, less refunds already sent. */
+  /** Verified payments (Lakbay credit spent here included), less refunds sent and money turned into credit. */
   collected: number;
   /** Balances still owed by confirmed joiners. */
   toCollect: number;
@@ -93,12 +93,11 @@ export function moneySummary(s: DbState, organizerId: string): MoneySummary {
   const mine = new Set(s.packages.filter((p) => p.organizerId === organizerId).map((p) => p.id));
   const total: MoneySummary = { collected: 0, toCollect: 0, toRefund: 0, refundsToDecide: 0, released: 0 };
   for (const b of s.bookings.filter((x) => mine.has(x.packageId))) {
-    // Travel fund money was already counted on the booking it came from.
-    total.collected += verifiedPaid(s.payments.filter((p) => p.method !== "fund"), b.id);
+    // Counted once: money that became credit leaves this booking and counts where the credit is spent.
+    total.collected += heldAmount(b.id, s.payments, s.refunds, s.credits);
     if (b.release) total.released += b.release.amount;
     if (b.status === "confirmed") total.toCollect += bookingView(s, b.id)?.remaining ?? 0;
     for (const r of s.refunds.filter((x) => x.bookingId === b.id)) {
-      if (r.status === "recorded") total.collected -= r.amount;
       // The organizer only sends refunds on bookings already released to them.
       if (r.status === "approved" && s.bookings.find((b) => b.id === r.bookingId)?.release) total.toRefund += r.amount;
       if (r.status === "requested") total.refundsToDecide += r.amount;

@@ -44,6 +44,8 @@ describe("organizer Collected", () => {
     const x = setup();
     const st = structuredClone(x.st);
     const base = moneySummary(st, x.org).collected;
+    // Credit made from this organizer's booking and spent with them again: taken off once, counted once.
+    st.credits = [...(st.credits ?? []), { id: "tf_x", travelerId: "u_x", total: 700, amount: 0, issuedAt: NOW.toISOString(), expiresOn: "2027-12-31", sourceBookingId: x.id }];
     st.payments.push({ id: "pay_f", bookingId: x.id, kind: "down", amount: 700, method: "fund", fundId: "tf_x", receiptName: "Travel fund", receiptData: null, status: "verified", submittedAt: NOW.toISOString(), decidedAt: NOW.toISOString() });
     expect(moneySummary(st, x.org).collected).toBe(base);
   });

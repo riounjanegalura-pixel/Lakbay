@@ -16,7 +16,10 @@ import {
 } from "./actions";
 import * as actions from "./actions";
 import { migrate } from "./migrate";
-import { creditBalance, heldAmount, manilaDate, slotsLeft } from "./rules";
+import { adminRefundWork, organizerRefunds } from "./organizer-selectors";
+import { moneySummary } from "./planning";
+import { paymentsByMonth } from "./reporting";
+import { creditBalance, creditPreview, heldAmount, manilaDate, slotsLeft } from "./rules";
 import { DB_VERSION, createSeed } from "./seed";
 import type { DbState } from "./types";
 
@@ -217,5 +220,118 @@ describe("migration to version 8", () => {
       ["approved", 500, 0, true],
       ["recorded", 400, 0, false],
     ]);
+  });
+});
+
+describe("review findings", () => {
+  const price = (s: DbState, id: string, value: number, fee?: number) => {
+    const c = s.packages.find((p) => p.id === id)!.content;
+    c.pricePerSeat = value;
+    c.processingFeePercent = fee;
+    return s;
+  };
+  const collected = (s: DbState, org: string) => moneySummary(s, org).collected;
+
+  it("counts each peso once across two organizers", () => {
+    const s0 = price(price(world(), "pk_a", 5000), "pk_b", 4500);
+    const [baseA, baseB] = [collected(s0, "u_org1"), collected(s0, "u_org2")];
+    const month = (s: DbState, org: string) => paymentsByMonth(s, NOW, org).at(-1)!.value;
+    const [monthA, monthB] = [month(s0, "u_org1"), month(s0, "u_org2")];
+    const r = book(s0, "pk_a");
+    let s = pay(r.state, r.bookingId, 5000);
+    s = cancelForCredit(s, { bookingId: r.bookingId, travelerId: BEN }, NOW);
+    s = book(s, "pk_b").state;
+    expect(collected(s, "u_org1") - baseA).toBe(500);
+    expect(collected(s, "u_org2") - baseB).toBe(4500);
+    expect(month(s, "u_org1") - monthA).toBe(500);
+    expect(month(s, "u_org2") - monthB).toBe(4500);
+  });
+
+  it("lists a refund taken as credit as closed", () => {
+    const r = book(world(), "pk_a");
+    let s = pay(r.state, r.bookingId, 3000);
+    s = cancelDeparture(s, { packageId: "pk_a", organizerId: "u_org1", reason: "Typhoon" }, NOW);
+    const id = s.refunds.find((x) => x.bookingId === r.bookingId)!.id;
+    s = takeAsCredit(s, { refundId: id, travelerId: BEN }, NOW);
+    expect(organizerRefunds(s, "u_org1").closed.map((x) => x.refund.id)).toContain(id);
+  });
+
+  it("previews exactly the credit that is issued", () => {
+    const r = book(world(), "pk_a");
+    const s = pay(r.state, r.bookingId, 3000);
+    const b = s.bookings.find((x) => x.id === r.bookingId)!;
+    const c = s.packages.find((p) => p.id === "pk_a")!.content;
+    expect(creditPreview(b, c, s.payments, s.refunds, s.credits)).toEqual({ paid: 3000, percent: 10, credit: 2700 });
+    // Money already sent back is not counted twice.
+    const sent = { id: "rf_x", bookingId: b.id, amount: 1000, reason: "extra", origin: "admin" as const, status: "recorded" as const, requestedAt: NOW.toISOString() };
+    const withSent = { ...s, refunds: [...s.refunds, sent] };
+    expect(creditPreview(b, c, s.payments, withSent.refunds, s.credits).credit).toBe(1800);
+    expect(cancelForCredit(withSent, { bookingId: b.id, travelerId: BEN }, NOW).credits.at(-1)!.total).toBe(1800);
+  });
+
+  it("refuses to cancel for zero credit", () => {
+    const r = book(price(world(), "pk_a", 3000, 100), "pk_a");
+    const s = pay(r.state, r.bookingId, 3000);
+    expect(() => cancelForCredit(s, { bookingId: r.bookingId, travelerId: BEN }, NOW)).toThrow(/no credit/i);
+  });
+
+  it("gives credit returned after its expiry at least 7 more days", () => {
+    const { s } = cancelled();
+    const r = book(price(s, "pk_b", 4000), "pk_b");
+    const later = { ...r.state, credits: r.state.credits.map((c) => ({ ...c, expiresOn: day(-1) })) };
+    const back = actions.cancelBooking(later, { bookingId: r.bookingId, travelerId: BEN }, NOW);
+    expect(back.credits[0]).toMatchObject({ amount: 2700, expiresOn: day(7) });
+  });
+
+  it("leaves refunds waiting on the traveler's GCash number out of the admin badge", () => {
+    const r = book(world(), "pk_a");
+    let s = pay(r.state, r.bookingId, 3000);
+    const before = adminRefundWork(s).count;
+    s = cancelDeparture(s, { packageId: "pk_a", organizerId: "u_org1", reason: "Typhoon" }, NOW);
+    s.bookings.find((x) => x.id === r.bookingId)!.refundGcash = undefined;
+    expect(adminRefundWork(s).count).toBe(before);
+    s = setRefundGcash(s, { bookingId: r.bookingId, travelerId: BEN, gcash: "09171234567" }, NOW);
+    expect(adminRefundWork(s).count).toBe(before + 1);
+  });
+
+  it("lets a traveler whose credit would be zero give up the seat", () => {
+    const r = book(price(world(), "pk_a", 3000, 100), "pk_a");
+    const s = pay(r.state, r.bookingId, 3000);
+    const input = { bookingId: r.bookingId, travelerId: BEN };
+    expect(actions.seatReleaseRefusal(s, input, NOW)).toBeNull();
+    expect(actions.releaseSeat(s, input, NOW).bookings.find((b) => b.id === r.bookingId)).toMatchObject({ status: "cancelled", seatsKept: true });
+  });
+
+  it("counts a test QR refund without a GCash number, which the admin can send through PayMongo", () => {
+    const r = book(world(), "pk_a");
+    let s = pay(r.state, r.bookingId, 3000);
+    const before = adminRefundWork(s).count;
+    s = cancelDeparture(s, { packageId: "pk_a", organizerId: "u_org1", reason: "Typhoon" }, NOW);
+    s.bookings.find((x) => x.id === r.bookingId)!.refundGcash = undefined;
+    const refundId = s.refunds.find((x) => x.bookingId === r.bookingId)!.id;
+    const input = { refundId, actorId: ADMIN, reference: "TEST-REFUND-1", payMongo: true };
+    expect(() => recordRefund(s, input, NOW)).toThrow(/GCash/);
+    Object.assign(s.payments.find((p) => p.bookingId === r.bookingId)!, { method: "qr", intentId: "pi_1", test: true });
+    expect(adminRefundWork(s).count).toBe(before + 1);
+    expect(recordRefund(s, input, NOW).refunds.find((x) => x.id === refundId)!.status).toBe("recorded");
+    // Live QR refunds are off, so that one waits for a number.
+    s.payments.find((p) => p.bookingId === r.bookingId)!.test = false;
+    expect(adminRefundWork(s).count).toBe(before);
+  });
+
+  it("charts returned and re-spent credit once", () => {
+    const { s: s0 } = cancelled();
+    const month = (s: DbState) => paymentsByMonth(s, NOW).at(-1)!.value;
+    const base = month(s0);
+    const r = book(s0, "pk_b");
+    // A recorded refund that hands its credit part back: the 2,000 can then be spent again.
+    const credit = r.state.credits.at(-1)!;
+    const s: DbState = {
+      ...r.state,
+      credits: r.state.credits.map((c) => (c.id === credit.id ? { ...c, amount: c.amount + 2000 } : c)),
+      refunds: [...r.state.refunds, { id: "rf_back", bookingId: r.bookingId, amount: 0, fundCredit: 2000, reason: "x", origin: "admin", status: "recorded", requestedAt: NOW.toISOString() }],
+    };
+    expect(month(s)).toBe(base);
+    expect(month(book({ ...s, bookings: s.bookings.map((b) => (b.id === r.bookingId ? { ...b, status: "cancelled" as const } : b)) }, "pk_c").state)).toBe(base + 1000);
   });
 });

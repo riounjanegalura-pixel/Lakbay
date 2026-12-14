@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { RuleError, bookingTerms, feePercent, isOpenRefund, refundAfterFee, currentUser, nowOf, bookingRefundEligibility, repo, seatReleaseRefusal, useDb, type BookingView } from "@/lib/db/repo";
+import { RuleError, bookingTerms, creditPreview, isOpenRefund, currentUser, nowOf, bookingRefundEligibility, repo, seatReleaseRefusal, useDb, type BookingView } from "@/lib/db/repo";
 import { formatDate, formatDateTime, formatPeso, formatRefundWindow } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
@@ -100,6 +100,18 @@ export function CancelView({ id }: { id: string }) {
           }
           policy={terms.refundPolicy}
           refusal={refusal}
+        />
+      );
+    }
+    if (creditPreview(b, v.trip.c, v.payments, v.refunds, db.credits).credit <= 0) {
+      const user = currentUser(db);
+      return (
+        <NoRefundView
+          v={v}
+          title="There is no credit to get"
+          why="The processing fee would take all of what you paid, so cancelling won't bring Lakbay credit."
+          policy={terms.refundPolicy}
+          refusal={user ? seatReleaseRefusal(db, { bookingId: b.id, travelerId: user.id }) : "Sign in again to continue."}
         />
       );
     }
@@ -213,8 +225,8 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
   const ref = useRef<HTMLTextAreaElement>(null);
   const { busy, error, run } = useSubmit();
   const invalid = false;
-  const percent = feePercent(b, v.trip.c);
-  const back = refundAfterFee(v.paid, percent);
+  // The same function the action uses, so the figure shown is the credit issued.
+  const { paid, percent, credit: back } = creditPreview(b, v.trip.c, v.payments, v.refunds, db?.credits);
   const showError = (touched || tried) && invalid;
 
   const submit = (e: FormEvent) => {
@@ -235,16 +247,16 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
         <div className="space-y-5">
           <section aria-labelledby="pol-h" className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
             <h2 id="pol-h" className="text-xl font-bold">
-              You get <Money amount={back} /> of Lakbay credit for the <Money amount={v.paid} /> you paid
+              You get <Money amount={back} /> of Lakbay credit for the <Money amount={paid} /> you paid
             </h2>
             <dl className="mt-3 grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
               <dt className="text-ink-3">Paid and verified</dt>
               <dd className="text-right font-semibold">
-                <Money amount={v.paid} />
+                <Money amount={paid} />
               </dd>
               <dt className="text-ink-3">Processing fee ({percent}%)</dt>
               <dd className="text-right font-semibold">
-                <Money amount={v.paid - back} />
+                <Money amount={paid - back} />
               </dd>
               <dt className="border-t border-line pt-1 font-semibold text-ink">Lakbay credit</dt>
               <dd className="border-t border-line pt-1 text-right font-semibold">
