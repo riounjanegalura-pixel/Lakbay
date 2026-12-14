@@ -8,15 +8,15 @@ import { useReveal } from "./scroll-motion";
 
 /**
  * The comments every joiner has typed under a trip post, each answered by something
- * Lakbay does today. Keep every answer true to the rules: slots are held 24 hours while a
- * request is open; down payment + balance only (no installments); Lakbay holds every payment (recorded only)
+ * Lakbay does today. Keep every answer true to the rules: no organizer approval, and a booking takes its slots
+ * only once paid (24 hours to pay); down payment + balance only (no installments); Lakbay holds every payment (recorded only)
  * and an admin checks receipts; refunds go organizer then Lakbay; a trip moved for too few joiners
  * offers a full refund or a one-year travel fund with the same organizer; no walk-ins.
  */
 const ASKS: Ask[] = [
   {
     ask: "Available pa po?",
-    answer: "Every trip shows how many slots are left. When you request, your slots are held for 24 hours while the organizer replies.",
+    answer: "Every trip shows how many slots are left. Book and pay within 24 hours: your slots are yours once your payment is in. There is no approval to wait for.",
   },
   {
     ask: "Pa-PM po ng itinerary.",

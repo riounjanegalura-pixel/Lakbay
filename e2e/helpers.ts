@@ -51,9 +51,9 @@ export function dateIn(days: number): string {
 export async function requestSeat(page: Page, tripName: RegExp, who = "Ben Lim") {
   await page.goto("/trips");
   await page.getByRole("link", { name: tripName }).first().click();
-  // On a phone the bar first says "Choose joiners", then turns into "Request to join".
+  // On a phone the bar first says "Choose joiners", then turns into "Book this trip".
   const choose = page.getByRole("link", { name: /choose joiners/i });
-  const request = page.getByRole("link", { name: /request to join/i }).first();
+  const request = page.getByRole("link", { name: /book this trip/i }).first();
   await choose.or(request).first().waitFor();
   if (await choose.isVisible()) await choose.click();
   await request.click();
@@ -64,7 +64,7 @@ export async function requestSeat(page: Page, tripName: RegExp, who = "Ben Lim")
   await page.getByLabel("Contact name").fill("Lita Lim");
   await page.getByLabel("Contact phone").fill("0917 555 0142");
   await page.getByRole("radio", { name: /pay in full/i }).check();
-  await page.getByRole("button", { name: /send request for 1 joiner/i }).click();
+  await page.getByRole("button", { name: /book for 1 joiner/i }).click();
   await expect(page).toHaveURL(/\/bookings\//);
 }
 

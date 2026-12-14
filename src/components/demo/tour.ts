@@ -69,7 +69,6 @@ export const TOUR: TourGroup[] = [
     stops: [
       traveler("t-saved", "Saved trips", "Open and gone tabs, Compare tray.", "/saved"),
       traveler("t-book", "Book a trip", "Joiners, child and infant prices, refund GCash, emergency contact, close-trip warning, travel fund checkbox.", `/trips/${PK}/book`),
-      booking("t-pending", "Booking: waiting for approval", "Progress steps, cancel a request.", (b) => b.status === "pending", (b) => `/bookings/${b.id}`),
       booking("t-pay", "Pay: awaiting payment", "Receipt upload, reference number, down payment vs full, hold countdown.", (b) => b.status === "awaiting_payment", (b) => `/bookings/${b.id}/pay`),
       booking("t-conf", "Booking: confirmed", "Checklist, swap a joiner (sheet), balance, group chat link.", (b) => b.status === "confirmed", (b) => `/bookings/${b.id}`),
       booking("t-group", "Group chat", "Send a message, the send key on a phone.", (b) => b.status === "confirmed", (b) => `/bookings/${b.id}/group`),

@@ -30,8 +30,8 @@ const TABS: { id: BookingTab; title: string }[] = [
 const EMPTY: Record<BookingTab, { icon: IconName; title: string; body: string }> = {
   pending: {
     icon: "ticket",
-    title: "No requests in progress",
-    body: "A request waits here while the organizer answers and while you pay. Your slots are held for 24 hours at each step.",
+    title: "No bookings to pay",
+    body: "A new booking waits here until your payment is verified. Pay within 24 hours: your seats are taken once your payment is in.",
   },
   upcoming: {
     icon: "calendar",
@@ -42,7 +42,7 @@ const EMPTY: Record<BookingTab, { icon: IconName; title: string; body: string }>
   cancelled: {
     icon: "ban",
     title: "Nothing cancelled",
-    body: "Declined requests, expired holds and cancelled bookings show here, with the reason.",
+    body: "Expired and cancelled bookings show here, with the reason.",
   },
 };
 
@@ -67,7 +67,7 @@ export function BookingList() {
     <>
       <header className="mb-5">
         <h1 className="text-3xl font-bold md:text-4xl">My bookings</h1>
-        <p className="mt-1 text-ink-2">Every request, what you owe, and who each one is waiting on.</p>
+        <p className="mt-1 text-ink-2">Every booking, what you owe, and who each one is waiting on.</p>
       </header>
       {!db ? (
         <Loading label="Loading bookings">
@@ -224,7 +224,7 @@ function BookingRow({ v, now, next = false, chat }: { v: BookingView; now: Date;
         <p className={cx("min-w-0 flex-1 basis-[14rem] text-sm", yours ? "font-semibold text-ink" : "text-ink-2")}>
           {yours ? <Icon name="arrow-right" size={15} className="mr-1 inline align-[-2px] text-sun-ink" /> : null}
           {line}
-          {!next && a.deadline && (a.kind === "pay" || a.kind === "reupload" || a.kind === "wait_organizer") ? (
+          {!next && a.deadline && (a.kind === "pay" || a.kind === "reupload") ? (
             <span className="font-normal text-ink-3">
               {" "}
               · <Countdown to={a.deadline} showAbsolute={false} />

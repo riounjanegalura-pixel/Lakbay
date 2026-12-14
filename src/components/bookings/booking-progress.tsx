@@ -5,23 +5,25 @@ import { Icon } from "@/components/ui/icon";
 import { lateClosedWords } from "./late-review-words";
 
 /**
- * The booking journey, the same five steps everywhere a booking appears:
- * Request → Organizer approves → Pay → Lakbay verifies → Confirmed.
+ * The booking journey, the same four steps everywhere a booking appears:
+ * Book → Pay → Lakbay verifies → Confirmed. There is no organizer approval.
  * Current step = filled node with a ring and the word "Now"; orange only when
  * it is the traveler's turn. Terminal states end the line with an X.
  */
 export const JOURNEY_STEPS = [
-  { long: "Request", short: "Request" },
-  { long: "Organizer approves", short: "Approve" },
+  { long: "Book", short: "Book" },
   { long: "Pay by QR or receipt", short: "Pay" },
   { long: "Lakbay verifies", short: "Verify" },
   { long: "Confirmed", short: "Confirmed" },
 ] as const;
 
+const STEP = { book: 0, pay: 1, verify: 2, confirmed: 3, done: JOURNEY_STEPS.length } as const;
+const LAST = JOURNEY_STEPS.length - 1;
+
 const AUTO_VERIFIED = { long: "Verified automatically", short: "Verify" } as const;
 
 export interface Journey {
-  /** Index of the current step, 0–4. 5 = every step done. */
+  /** Index of the current step, 0–3. 4 (the number of steps) = every step done. */
   current: number;
   ended?: { at: number; label: string; tone: "danger" | "neutral" };
   /** "you" = the person looking at the screen. "joiner" is the organizer's view of a traveler's turn. */
@@ -36,16 +38,16 @@ export interface Journey {
 /** Before a booking exists (the request form). */
 export function requestJourney(organizer: string): Journey {
   return {
-    current: 0,
+    current: STEP.book,
     waitingOn: "you",
     now: "Your turn: say who's going and how you'll pay.",
-    next: `Then ${organizer} has 24 hours to approve. You pay nothing until then.`,
+    next: `Then pay within 24 hours to take your seats with ${organizer}. Nothing is held until you pay.`,
   };
 }
 
 function activeBooking(v: Pick<BookingView, "booking">): boolean {
   const s = v.booking.status;
-  return s === "pending" || s === "awaiting_payment" || s === "confirmed";
+  return s === "awaiting_payment" || s === "confirmed";
 }
 
 /**
@@ -94,7 +96,7 @@ function stepsOf(v: BookingView, now: Date): Journey {
   // Suspended organizer: nothing is owed or "all set" until it is lifted (or the traveler leaves).
   if (v.organizerSuspended && !openRefund)
     return {
-      current: b.status === "pending" ? 1 : b.status === "awaiting_payment" ? (submitted ? 3 : 2) : 5,
+      current: b.status === "awaiting_payment" ? (submitted ? STEP.verify : STEP.pay) : STEP.done,
       waitingOn: "lakbay",
       now: `${org} is suspended. You can wait, or cancel and get back everything you paid.`,
     };
@@ -102,7 +104,7 @@ function stepsOf(v: BookingView, now: Date): Journey {
   // The organizer moved the dates: nothing moves (no payment) until the traveler answers.
   if (dateChangeOpen(v, now))
     return {
-      current: b.status === "pending" ? 1 : b.status === "awaiting_payment" ? (submitted ? 3 : 2) : 5,
+      current: b.status === "awaiting_payment" ? (submitted ? STEP.verify : STEP.pay) : STEP.done,
       waitingOn: "you",
       now: `Your turn: the trip dates changed. Accept the new dates, or cancel${v.paid > 0 && v.dateRefund ? " for a full refund" : ""}.`,
       next: "Payments pause until you answer.",
@@ -111,72 +113,71 @@ function stepsOf(v: BookingView, now: Date): Journey {
   // A payment checked after departure: nothing is asked of the traveler until Lakbay decides.
   if (v.lateReviewWaiting && !openRefund && (b.status === "awaiting_payment" || b.status === "confirmed"))
     return {
-      current: b.status === "awaiting_payment" ? 3 : 5,
+      current: b.status === "awaiting_payment" ? STEP.verify : STEP.done,
       waitingOn: "lakbay",
       now: "Lakbay is reviewing a payment checked after the trip started.",
       next: b.status === "awaiting_payment" ? "The booking was not fully paid, so it closes once Lakbay decides." : "Lakbay posts the decision and the reason here.",
     };
 
   switch (b.status) {
-    case "pending":
-      return {
-        current: 1,
-        waitingOn: "organizer",
-        now: `Waiting on ${org} to approve your request.`,
-        next: "Then you pay Lakbay.",
-      };
     case "awaiting_payment":
       if (submitted)
         return {
-          current: 3,
+          current: STEP.verify,
           waitingOn: "lakbay",
           now: "Waiting on Lakbay to verify your receipt.",
           next: "Once it checks out, your booking is confirmed.",
         };
+      if (v.seatRoom !== null)
+        return {
+          current: STEP.pay,
+          waitingOn: "you",
+          now: v.seatRoom === 0 ? "This trip is full, so this booking can't be paid." : `Only ${v.seatRoom} slot${v.seatRoom === 1 ? "" : "s"} left, fewer than this booking needs, so it can't be paid.`,
+          next: "Don't send any money. If you already did, upload the receipt and Lakbay refunds all of it once it is checked.",
+        };
       return {
-        current: 2,
+        current: STEP.pay,
         waitingOn: "you",
         now:
           b.paymentStatus === "receipt_rejected"
             ? "Your turn: your receipt was rejected. Upload a corrected one."
             : `Your turn: send ${v.nextRequired ? formatPeso(v.nextRequired.amount) : "the payment"} to Lakbay.`,
-        next: "Then Lakbay verifies it and you're confirmed.",
+        next: "Your seats are taken once your payment is in. Then Lakbay verifies it and you're confirmed.",
       };
     case "confirmed":
       if (openRefund)
         return openRefund.status === "requested"
-          ? { current: 5, waitingOn: "organizer", now: `Refund requested. Waiting on ${org} to decide.` }
-          : { current: 5, waitingOn: openRefund.status === "approved" && b.release ? "organizer" : "lakbay", now: openRefund.status === "approved" ? "Refund approved. Waiting for the money to be sent." : "Refund requested. Waiting on Lakbay to approve it." };
-      if (submitted) return { current: 5, waitingOn: "lakbay", now: "Confirmed. Lakbay is checking your balance receipt." };
+          ? { current: STEP.done, waitingOn: "organizer", now: `Refund requested. Waiting on ${org} to decide.` }
+          : { current: STEP.done, waitingOn: openRefund.status === "approved" && b.release ? "organizer" : "lakbay", now: openRefund.status === "approved" ? "Refund approved. Waiting for the money to be sent." : "Refund requested. Waiting on Lakbay to approve it." };
+      if (submitted) return { current: STEP.done, waitingOn: "lakbay", now: "Confirmed. Lakbay is checking your balance receipt." };
       if (v.nextRequired?.kind === "balance")
         return {
-          current: 5,
+          current: STEP.done,
           waitingOn: "you",
           now: v.overdue
             ? `Confirmed, but the balance of ${formatPeso(v.remaining)} is overdue. Pay it now.`
             : `Confirmed. Pay the balance of ${formatPeso(v.remaining)} by ${formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}.`,
         };
-      return { current: 5, waitingOn: "none", now: "Confirmed and fully paid. Nothing to do until the trip." };
+      return { current: STEP.done, waitingOn: "none", now: "Confirmed and fully paid. Nothing to do until the trip." };
     case "completed":
-      return { current: 5, waitingOn: "none", now: "Trip completed." };
+      return { current: STEP.done, waitingOn: "none", now: "Trip completed." };
     case "declined":
+      // Only older bookings: organizers no longer approve or decline.
       return {
-        current: 1,
-        ended: { at: 1, label: "Declined", tone: "danger" },
+        current: STEP.pay,
+        ended: { at: STEP.pay, label: "Declined", tone: "danger" },
         waitingOn: "none",
         now: `${org} declined this request. Nothing was charged.`,
       };
-    case "expired": {
-      const at = had("approved") ? 2 : 1;
+    case "expired":
       return {
-        current: at,
-        ended: { at, label: "Expired", tone: "neutral" },
+        current: STEP.pay,
+        ended: { at: STEP.pay, label: "Expired", tone: "neutral" },
         waitingOn: "none",
-        now: at === 2 ? "No receipt arrived within 24 hours, so the slots were released." : `${org} didn't answer within 24 hours, so the slots were released.`,
+        now: "No payment arrived within 24 hours, so the booking expired.",
       };
-    }
     case "cancelled": {
-      const at = had("receipt_verified") ? 4 : had("approved") ? 2 : 1;
+      const at = had("receipt_verified") ? STEP.confirmed : STEP.pay;
       const recorded = v.refunds.find((r) => r.status === "recorded");
       const approved = v.refunds.find((r) => r.status === "approved");
       const requested = v.refunds.find((r) => r.status === "requested");
@@ -197,6 +198,10 @@ function stepsOf(v: BookingView, now: Date): Journey {
                 ? `This booking was cancelled. Your money is a travel fund with ${org}.`
                 : gaveUpSeat(v)
                 ? `${b.cancelKind === "dates" ? "You cancelled after the date change" : "You gave up your seat"}. The ${formatPeso(v.paid)} you paid is not refunded under this booking's terms.`
+                : b.cancelKind === "full"
+                ? submitted
+                  ? "The trip filled up before your payment, so this booking was closed. Lakbay is checking your receipt and refunds all of it once it is verified."
+                  : `The trip filled up before your payment arrived, so this booking was closed.${v.paid > 0 ? ` All ${formatPeso(v.paid)} is owed back to you.` : ""}`
                 : b.cancelKind === "late_review" && lateClosedWords(v.payments, v.refunds, v.paid, false)
                 ? `This booking was closed. ${lateClosedWords(v.payments, v.refunds, v.paid, false)}`
                 : v.paid > 0
@@ -208,7 +213,7 @@ function stepsOf(v: BookingView, now: Date): Journey {
 }
 
 /**
- * The same five steps from the organizer's side: "you" is the organizer, and
+ * The same four steps from the organizer's side: "you" is the organizer, and
  * the traveler's turn reads "Waiting on joiner". Same words, other chair.
  */
 export function organizerJourneyOf(v: BookingView, now: Date): Journey {
@@ -227,7 +232,7 @@ export function organizerJourneyOf(v: BookingView, now: Date): Journey {
             t.ended.label === "Declined"
               ? "You declined this request."
               : t.ended.label === "Expired"
-                ? "The hold expired and the slots were released."
+                ? "No payment arrived within 24 hours, so the booking expired."
                 : gaveUpSeat(v)
                   ? `${lead} ${b.cancelKind === "dates" ? "cancelled after the date change" : "gave up the seat"}. The ${formatPeso(v.paid)} paid stays with you; no refund is due under the booking's terms.`
                   : "This booking was cancelled.",
@@ -257,15 +262,18 @@ export function organizerJourneyOf(v: BookingView, now: Date): Journey {
       next: b.status === "awaiting_payment" ? "The booking was not fully paid, so it closes once Lakbay decides." : undefined,
     };
   switch (b.status) {
-    case "pending":
-      return { ...t, waitingOn: "you", now: `Your turn: approve or decline ${lead}'s request.`, next: "Approving starts their 24-hour clock to pay." };
     case "awaiting_payment":
       return submitted
         ? { ...t, waitingOn: "lakbay", now: "Waiting on Lakbay to check the receipt.", next: "Verifying it confirms the booking." }
         : {
             ...t,
             waitingOn: "joiner",
-            now: b.paymentStatus === "receipt_rejected" ? `Waiting on ${lead} to upload a corrected receipt.` : `Waiting on ${lead} to pay.`,
+            now:
+              v.seatRoom !== null
+                ? `The trip filled before ${lead} paid, so this booking can't be paid. It expires by itself.`
+                : b.paymentStatus === "receipt_rejected"
+                  ? `Waiting on ${lead} to upload a corrected receipt.`
+                  : `Waiting on ${lead} to pay.`,
             next: undefined,
           };
     case "confirmed":
@@ -318,13 +326,13 @@ export function BookingProgress({
   const allDone = !j.ended && j.current >= JOURNEY_STEPS.length;
   return (
     <section aria-labelledby={headingId ?? "journey-h"} className={cx("rounded-lg border border-line bg-card px-1.5 pb-4 pt-3.5 shadow-paper max-[24rem]:px-1 sm:px-5", className)}>
-      {/* px-1.5 on phones so five labels fit at 360px without breaking words */}
+      {/* px-1.5 on phones so the labels fit at 360px without breaking words */}
       <h2 id={headingId ?? "journey-h"} className="sr-only">
         Booking progress
       </h2>
-      <ol className="grid grid-cols-5">
+      <ol className="grid grid-cols-4">
         {JOURNEY_STEPS.map((step, i) => {
-          const s = i === 3 && j.autoVerified ? AUTO_VERIFIED : step;
+          const s = i === STEP.verify && j.autoVerified ? AUTO_VERIFIED : step;
           const st = stateOf(i, j);
           const yours = st === "current" && j.waitingOn === "you";
           const label = st === "ended" && j.ended ? j.ended.label : null;
@@ -338,7 +346,7 @@ export function BookingProgress({
               aria-current={st === "current" ? "step" : undefined}
             >
               <span className="journey-node relative z-[1]" aria-hidden="true">
-                {st === "done" || (allDone && i === 4) ? (
+                {st === "done" || (allDone && i === LAST) ? (
                   <Icon name="check" size={15} />
                 ) : st === "ended" ? (
                   <Icon name="x" size={15} />
@@ -356,7 +364,7 @@ export function BookingProgress({
                 <span className="sm:hidden">{label ?? s.short}</span>
                 <span className="hidden sm:inline">{label ?? s.long}</span>
                 <span className="sr-only">
-                  {label ? ` (${s.long})` : ""}, step {i + 1} of 5, {SR[st]}
+                  {label ? ` (${s.long})` : ""}, step {i + 1} of {JOURNEY_STEPS.length}, {SR[st]}
                 </span>
               </span>
               {st === "current" ? (
@@ -424,9 +432,9 @@ export function WaitingChip({ journey: j }: { journey: Journey }) {
   );
 }
 
-/** Bookings list: a five-segment meter with the step in words beside it. */
+/** Bookings list: a segment per step, with the step in words beside it. */
 export function JourneyMeter({ journey: j }: { journey: Journey }) {
-  const step = j.ended ? j.ended.at : Math.min(j.current, 4);
+  const step = j.ended ? j.ended.at : Math.min(j.current, LAST);
   return (
     <span className="inline-flex items-center gap-2">
       <span aria-hidden="true" className="flex gap-0.5">
@@ -437,7 +445,7 @@ export function JourneyMeter({ journey: j }: { journey: Journey }) {
               key={s.long}
               className={cx(
                 "h-1.5 w-3.5 rounded-full",
-                st === "done" || (!j.ended && j.current >= 5)
+                st === "done" || (!j.ended && j.current >= STEP.done)
                   ? "bg-harbor"
                   : st === "current"
                     ? j.waitingOn === "you"
@@ -454,7 +462,7 @@ export function JourneyMeter({ journey: j }: { journey: Journey }) {
         })}
       </span>
       <span className="font-mono text-xs tabular text-ink-3">
-        {j.ended ? `${j.ended.label} at step ${step + 1}` : j.current >= 5 ? "5 of 5" : `Step ${step + 1} of 5`}
+        {j.ended ? `${j.ended.label} at step ${step + 1}` : j.current >= STEP.done ? `${STEP.done} of ${STEP.done}` : `Step ${step + 1} of ${STEP.done}`}
       </span>
     </span>
   );

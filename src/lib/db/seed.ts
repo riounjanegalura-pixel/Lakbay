@@ -14,7 +14,7 @@ import type {
 } from "./types";
 
 /** Bump with a step in migrate.ts so saved data is upgraded, not replaced. */
-export const DB_VERSION = 6;
+export const DB_VERSION = 7;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -498,33 +498,30 @@ export function createSeed(now: Date = new Date()): DbState {
     });
   }
 
-  // Ana: pending on Sagada (2 seats)
+  // Ana: just booked Sagada (2 seats), not paid yet
   booking({
     pkg: "pk_sagada",
     traveler: "u_ana",
     names: ["Ana Reyes", "Joy Reyes"],
     plan: "down_plus_balance",
-    status: "pending",
+    status: "awaiting_payment",
     createdAgoH: 3,
     holdInH: 21,
-    holdReason: "organizer_reply",
+    holdReason: "receipt_upload",
     timeline: [["requested", "traveler", 3]],
   });
 
-  // Ana: approved, awaiting payment on Pulag
+  // Ana: awaiting payment on Pulag
   booking({
     pkg: "pk_pulag",
     traveler: "u_ana",
     names: ["Ana Reyes"],
     plan: "full",
     status: "awaiting_payment",
-    createdAgoH: 30,
+    createdAgoH: 8,
     holdInH: 16,
     holdReason: "receipt_upload",
-    timeline: [
-      ["requested", "traveler", 30],
-      ["approved", "organizer", 8],
-    ],
+    timeline: [["requested", "traveler", 8]],
   });
 
   // Ana: down payment verified → confirmed, balance later, on Siargao (2 seats)
@@ -537,7 +534,6 @@ export function createSeed(now: Date = new Date()): DbState {
     createdAgoH: 120,
     timeline: [
       ["requested", "traveler", 120],
-      ["approved", "organizer", 100],
       ["receipt_submitted", "traveler", 90],
       ["receipt_verified", "organizer", 80],
     ],
@@ -556,7 +552,6 @@ export function createSeed(now: Date = new Date()): DbState {
     holdReason: "receipt_upload",
     timeline: [
       ["requested", "traveler", 40],
-      ["approved", "organizer", 30],
       ["receipt_submitted", "traveler", 6],
       ["receipt_rejected", "organizer", 4, "The amount on the receipt does not match the down payment."],
     ],
@@ -574,7 +569,6 @@ export function createSeed(now: Date = new Date()): DbState {
       createdAgoH: 200,
       timeline: [
         ["requested", "traveler", 200],
-        ["approved", "organizer", 190],
         ["receipt_submitted", "traveler", 180],
         ["receipt_verified", "organizer", 170],
       ],
@@ -623,8 +617,8 @@ export function createSeed(now: Date = new Date()): DbState {
       {
         id: "n_2",
         userId: "u_ana",
-        title: "Request approved",
-        body: "Pay and upload your receipt within 24 hours for Mt. Pulag Akiki trail sunrise climb.",
+        title: "Pay within 24 hours",
+        body: "Mt. Pulag Akiki trail sunrise climb: pay within 24 hours to take your seat.",
         href: `/bookings/${ana[1].id}/pay`,
         createdAt: iso(-8 * HOUR),
         read: false,

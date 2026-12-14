@@ -11,7 +11,7 @@ it("a receipt payment ends in a payout of 90% to the organizer and 10% to Lakbay
   const admin = s0.users.find((u) => u.role === "admin")!.id;
   s0.bookings = s0.bookings.filter((b) => b.travelerId !== ben);
   const r = A.requestBooking(s0, { packageId: pkg.id, travelerId: ben, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan: "full" }, NOW);
-  let s = A.approveBooking(r.state, { bookingId: r.bookingId, organizerId: pkg.organizerId }, NOW);
+  let s = r.state;
   s = A.submitReceipt(s, { bookingId: r.bookingId, travelerId: ben, method: "gcash", referenceNumber: "R1", receiptName: "r.jpg", receiptData: null }, NOW);
   const p = s.payments.at(-1)!;
   s = A.verifyReceipt(s, { paymentId: p.id, adminId: admin, amountReceived: p.amount }, NOW);

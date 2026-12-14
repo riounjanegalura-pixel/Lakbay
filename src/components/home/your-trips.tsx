@@ -153,7 +153,7 @@ function NextUp({ v, now }: { v: BookingView; now: Date }) {
   const org = trip.organizer.brand;
   const holds = a.kind === "pay" || a.kind === "reupload";
   const after =
-    a.kind === "pay" ? "If no receipt arrives in time, the hold expires and the slots go to other joiners." : a.detail;
+    a.kind === "pay" ? "Your seats are taken once your payment is in. If none arrives in time, the booking expires." : a.detail;
 
   return (
     <article aria-labelledby="mine-next" className="ticket flex min-w-0 flex-col border-2 border-sun/60 shadow-lift">

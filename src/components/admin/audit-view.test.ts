@@ -27,7 +27,7 @@ describe("auditTitle", () => {
     expect(auditTitle({ kind: "declined" })).toBe("Declined");
   });
   it("leaves other titles and admin actions as they are", () => {
-    expect(auditTitle({ kind: "requested" })).toBe("Request sent");
+    expect(auditTitle({ kind: "requested" })).toBe("Booked");
     expect(auditTitle("Approved a listing")).toBe("Approved a listing");
   });
 });

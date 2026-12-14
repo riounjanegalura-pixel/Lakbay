@@ -79,9 +79,9 @@ function Packages({ ctx }: { ctx: OrgCtx }) {
       cell: (r) => (
         <span className="flex flex-wrap items-center gap-1.5">
           <PackageChips pkg={r.pkg} />
-          {r.pendingRequests > 0 ? (
-            <Chip tone="accent" icon="inbox">
-              {r.pendingRequests} {r.pendingRequests === 1 ? "request" : "requests"} waiting
+          {r.swaps > 0 ? (
+            <Chip tone="accent" icon="users">
+              {r.swaps} joiner {r.swaps === 1 ? "change" : "changes"} waiting
             </Chip>
           ) : null}
         </span>

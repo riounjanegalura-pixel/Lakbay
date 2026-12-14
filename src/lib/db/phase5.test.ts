@@ -202,7 +202,7 @@ describe("reviews", () => {
   it("only completed bookings, only the owner, exactly once", () => {
     const { s, ana } = completed();
     expect(s.bookings.find((b) => b.id === ana.id)!.status).toBe("completed");
-    const pending = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "pending");
+    const pending = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "awaiting_payment");
     if (pending) expect(() => submitReview(s, { bookingId: pending.id, travelerId: "u_ana", rating: 5, text: "x" }, NOW)).toThrow(/completed/i);
     expect(() => submitReview(s, { bookingId: ana.id, travelerId: "u_ben", rating: 5, text: "x" }, NOW)).toThrow(/not your/i);
     expect(() => submitReview(s, { bookingId: ana.id, travelerId: "u_ana", rating: 0, text: "x" }, NOW)).toThrow(/1 to 5/i);
@@ -254,8 +254,8 @@ describe("messages and notifications, both sides", () => {
     const g = groupFor(s, ana.id)!;
     expect(g.messages.map((m) => m.isOrganizer)).toEqual([false, true]);
     expect(g.joinerCount).toBe(2);
-    // a pending booking has no group page
-    const pending = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "pending")!;
+    // an unpaid booking has no group page
+    const pending = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "awaiting_payment")!;
     expect(groupFor(s, pending.id)).toBeNull();
   });
 });

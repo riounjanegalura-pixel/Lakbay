@@ -27,11 +27,12 @@ export const LAKBAY_GCASH = "0900 000 0000";
 export const LAKBAY_BANK = "Bank 0000 0000 00 · Lakbay";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Paid seats against the minimum: is the trip sure to go? An unpaid request holds a slot but does not count. */
+/** Paid seats against the minimum: is the trip sure to go? A receipt still waiting for review holds a slot but does not count. */
 export function minimumStatus(pkg: Package, bookings: Booking[], payments: Payment[]): { min: number | null; taken: number; reached: boolean; needed: number } {
   const min = pkg.content.minSlots && pkg.content.minSlots > 0 ? pkg.content.minSlots : null;
   const taken = slotsTaken(
     bookings.filter((b) => b.seatsKept || verifiedPaid(payments, b.id) > 0),
+    payments,
     pkg.id,
   );
   return { min, taken, reached: min === null || taken >= min, needed: min === null ? 0 : Math.max(0, min - taken) };
@@ -45,9 +46,6 @@ export function daysUntil(date: string, now: Date): number {
 export function datesChanged(before: PackageContent, after: PackageContent): boolean {
   return before.startDate !== after.startDate || before.endDate !== after.endDate;
 }
-
-/** Seats that count against a trip's capacity. */
-const SLOT_HOLDING = ["pending", "awaiting_payment", "confirmed", "completed"] as const;
 
 export function nowOf(state: Pick<DbState, "demoOffsetMs">): Date {
   return new Date(Date.now() + state.demoOffsetMs);
@@ -114,14 +112,36 @@ export function gcashNumber(input: string): string | null {
   return /^09\d{9}$/.test(n) ? n : null;
 }
 
-export function slotsTaken(bookings: Booking[], packageId: string): number {
+/**
+ * Does this booking take its seats? Only once money is in: a receipt waiting for review or a verified payment
+ * (travel fund credit included). An unpaid booking takes none. Confirmed and completed bookings always do,
+ * and so do seats given up with money kept (`seatsKept`).
+ */
+export function holdsSeats(b: Booking, payments: Payment[]): boolean {
+  if (b.seatsKept) return true;
+  if (b.status === "confirmed" || b.status === "completed") return true;
+  if (b.status !== "awaiting_payment") return false;
+  return payments.some((p) => p.bookingId === b.id && (p.status === "submitted" || p.status === "verified"));
+}
+
+export function slotsTaken(bookings: Booking[], payments: Payment[], packageId: string): number {
   return bookings
-    .filter((b) => b.packageId === packageId && ((SLOT_HOLDING as readonly string[]).includes(b.status) || b.seatsKept))
+    .filter((b) => b.packageId === packageId && holdsSeats(b, payments))
     .reduce((n, b) => n + b.seats, 0);
 }
 
-export function slotsLeft(pkg: Package, bookings: Booking[]): number {
-  return Math.max(0, pkg.content.totalSlots - slotsTaken(bookings, pkg.id));
+export function slotsLeft(pkg: Package, bookings: Booking[], payments: Payment[]): number {
+  return Math.max(0, pkg.content.totalSlots - slotsTaken(bookings, payments, pkg.id));
+}
+
+/**
+ * A booking waiting for its first money that no longer fits: the free seats left (fewer than it needs).
+ * Null when it already holds its seats, still fits, or is not waiting for payment.
+ */
+export function seatShortfall(pkg: Package, b: Booking, bookings: Booking[], payments: Payment[]): number | null {
+  if (b.status !== "awaiting_payment" || holdsSeats(b, payments)) return null;
+  const free = slotsLeft(pkg, bookings, payments);
+  return free >= b.seats ? null : free;
 }
 
 export function verifiedPaid(payments: Payment[], bookingId: string): number {

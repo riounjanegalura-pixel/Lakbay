@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  approveBooking, approveRefund, cancelDeparture, createReport, reconcile, rejectRefund, requestBooking,
+  approveRefund, cancelDeparture, createReport, reconcile, rejectRefund, requestBooking,
   requestRefund, rescheduleDeparture, resolveReport, respondToDateChange, submitReceipt, verifyReceipt,
 } from "./actions";
 import { endOfDay, manilaDate } from "./rules";
@@ -20,7 +20,7 @@ function setup(plan: "full" | "down_plus_balance" = "full", paid = 2000) {
   const admin = s.users.find((u) => u.role === "admin")!.id;
   s.bookings = s.bookings.filter((b) => b.travelerId !== ben);
   const r = requestBooking(s, { packageId: "pk_fix", travelerId: ben, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan }, NOW);
-  let state = approveBooking(r.state, { bookingId: r.bookingId, organizerId: pkg.organizerId }, NOW);
+  let state = r.state;
   const x = { id: r.bookingId, ben, admin, org: pkg.organizerId };
   state = send(x, state);
   state = verify(x, state, paid);

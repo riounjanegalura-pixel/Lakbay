@@ -37,7 +37,7 @@ export interface Flow {
 }
 
 const ANA = "u_ana";
-const LIVE = ["pending", "awaiting_payment", "confirmed"];
+const LIVE = ["awaiting_payment", "confirmed"];
 
 const pkgOf = (db: DbState, id?: string) => db.packages.find((p) => p.id === id);
 const ownerOf = (db: DbState, run: Run) => pkgOf(db, run.pkgId)?.organizerId;
@@ -67,7 +67,7 @@ function freshTrip(db: DbState): Pick<Run, "pkgId"> | string {
       org?.verification === "verified" &&
       !org.suspended &&
       p.content.startDate > soonest &&
-      slotsLeft(p, db.bookings) > 0 &&
+      slotsLeft(p, db.bookings, db.payments) > 0 &&
       !db.bookings.some((b) => b.travelerId === ANA && b.packageId === p.id && LIVE.includes(b.status))
     );
   });

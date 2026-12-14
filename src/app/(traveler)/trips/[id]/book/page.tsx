@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BookRequest, BookSkeleton } from "@/components/bookings/book-request";
 
-export const metadata: Metadata = { title: "Request to join" };
+export const metadata: Metadata = { title: "Book this trip" };
 
 export default function BookPage({ params }: PageProps<"/trips/[id]/book">) {
   return (

@@ -9,6 +9,7 @@ import {
   minimumStatus,
   nowOf,
   slotsLeft,
+  seatShortfall,
   verifiedPaid,
   canOrganizerCancelOverdue,
   isOpenRefund,
@@ -56,7 +57,7 @@ export function tripView(s: DbState, packageId: string): TripView | null {
   const organizerUser = s.users.find((u) => u.id === pkg.organizerId);
   if (!organizer || !organizerUser) return null;
   const c = pkg.content;
-  const left = slotsLeft(pkg, s.bookings);
+  const left = slotsLeft(pkg, s.bookings, s.payments);
   const days = tripDays(c.startDate, c.endDate);
   const { rating, count } = organizerRating(s, pkg.organizerId);
   const min = minimumStatus(pkg, s.bookings, s.payments);
@@ -98,8 +99,8 @@ export function publishedTrips(s: DbState): TripView[] {
 }
 
 export type NextActionKind =
-  | "wait_organizer"
   | "pay"
+  | "trip_full"
   | "reupload"
   | "wait_verify"
   | "pay_balance"
@@ -151,6 +152,8 @@ export interface BookingView {
   graceEndsAt: string | null;
   organizerMayCancelOverdue: boolean;
   nextRequired: { kind: "full" | "down" | "balance"; amount: number } | null;
+  /** Unpaid and no longer fits: the free seats left (fewer than the booking needs), else null. Nothing should be paid then. */
+  seatRoom: number | null;
   /** A payment verified after departure waits for Lakbay's decision: nothing is asked of anyone else meanwhile. */
   lateReviewWaiting: boolean;
   nextAction: NextAction;
@@ -172,14 +175,14 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
   const paid = verifiedPaid(payments, booking.id);
   const organizerSuspended =
     !!trip.organizer.suspended &&
-    (booking.status === "pending" || booking.status === "awaiting_payment" || booking.status === "confirmed") &&
+    (booking.status === "awaiting_payment" || booking.status === "confirmed") &&
     trip.pkg.status === "published" &&
     now.getTime() < startOfDay(trip.c.startDate).getTime();
   // Nobody is chased for a balance while the organizer is suspended.
   const overdue = !organizerSuspended && isOverdue(booking, payments, now);
   const hasOpenRefund = refunds.some((r) => isOpenRefund(r));
   // Answerable only until the new start day, even before reconcile marks the change lapsed.
-  const dateOpen = canAnswerDateChange(booking, now) && (booking.status === "pending" || booking.status === "awaiting_payment" || booking.status === "confirmed");
+  const dateOpen = canAnswerDateChange(booking, now) && (booking.status === "awaiting_payment" || booking.status === "confirmed");
   // Money verified after departure waits for Lakbay's decision: nothing more is asked of the traveler until then.
   const lateReviewWaiting = payments.some((p) => p.lateReview && !p.lateReview.reviewedAt);
   const nextRequired = hasOpenRefund || dateOpen || lateReviewWaiting ? null : nextRequiredPayment(booking, payments);
@@ -196,9 +199,10 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
 
   const hasSubmitted = payments.some((p) => p.status === "submitted");
   const canTravelerCancel =
-    (booking.status === "pending" || booking.status === "awaiting_payment") && !hasSubmitted && paid === 0;
+    (booking.status === "awaiting_payment") && !hasSubmitted && paid === 0;
 
   const base = `/bookings/${booking.id}`;
+  const seatRoom = seatShortfall(trip.pkg, booking, s.bookings, s.payments);
   const openRefund = refunds.some((r) => isOpenRefund(r));
 
   let nextAction: NextAction;
@@ -234,15 +238,6 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
     };
   } else
   switch (booking.status) {
-    case "pending":
-      nextAction = {
-        kind: "wait_organizer",
-        waitingOn: "organizer",
-        label: "Waiting for the organizer",
-        detail: "Your slots are held. The organizer has 24 hours to answer.",
-        deadline: booking.holdExpiresAt ?? undefined,
-      };
-      break;
     case "awaiting_payment":
       if (hasSubmitted) {
         nextAction = {
@@ -250,6 +245,14 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
           waitingOn: "lakbay",
           label: "Receipt is being checked",
           detail: "Lakbay will verify your payment. Your slots stay held.",
+        };
+      } else if (seatRoom !== null) {
+        nextAction = {
+          kind: "trip_full",
+          waitingOn: "traveler",
+          label: seatRoom === 0 ? "This trip is full" : `Only ${seatRoom} slot${seatRoom === 1 ? "" : "s"} left`,
+          detail: `Other joiners paid first, so your booking for ${booking.seats} can't be paid. Don't send any money. If you already did, upload the receipt and Lakbay refunds all of it once it is checked.`,
+          href: `${base}/pay`,
         };
       } else if (booking.paymentStatus === "receipt_rejected") {
         nextAction = {
@@ -265,7 +268,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
           kind: "pay",
           waitingOn: "traveler",
           label: "Pay for your trip",
-          detail: "Scan the QR code, or send the amount another way and upload the receipt.",
+          detail: "Pay within 24 hours to take your seats. Scan the QR code, or send the amount and upload the receipt.",
           href: `${base}/pay`,
           deadline: booking.holdExpiresAt ?? undefined,
         };
@@ -326,6 +329,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
     graceEndsAt: overdue ? graceEndsAt(booking).toISOString() : null,
     organizerMayCancelOverdue: canOrganizerCancelOverdue(booking, payments, now),
     nextRequired,
+    seatRoom,
     lateReviewWaiting,
     nextAction,
     canTravelerCancel,
@@ -336,7 +340,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
 export type BookingTab = "pending" | "upcoming" | "past" | "cancelled";
 
 export function bookingTab(b: Booking): BookingTab {
-  if (b.status === "pending" || b.status === "awaiting_payment") return "pending";
+  if (b.status === "awaiting_payment") return "pending";
   if (b.status === "confirmed") return "upcoming";
   if (b.status === "completed") return "past";
   return "cancelled"; // cancelled, declined, expired
@@ -371,7 +375,7 @@ export function lastRefundGcash(s: DbState, travelerId: string): string | undefi
 /** Days after one trip ends in which another's start still counts as too close. */
 export const CLOSE_TRIP_DAYS = 3;
 
-const isActive = (b: Booking) => b.status === "pending" || b.status === "awaiting_payment" || b.status === "confirmed";
+const isActive = (b: Booking) => b.status === "awaiting_payment" || b.status === "confirmed";
 
 /** The same account's other live bookings on this booking's trip. */
 export function otherBookingsSameTrip(s: DbState, bookingId: string): Booking[] {

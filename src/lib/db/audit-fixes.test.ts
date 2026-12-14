@@ -23,7 +23,7 @@ const ask = (x: Base, s: DbState, extra: Partial<A.RequestBookingInput> = {}) =>
 
 function approved(x: Base, extra: Partial<A.RequestBookingInput> = {}, from = x.s) {
   const r = ask(x, from, extra);
-  return { id: r.bookingId, s: A.approveBooking(r.state, { bookingId: r.bookingId, organizerId: x.org }, NOW) };
+  return { id: r.bookingId, s: r.state };
 }
 const receipt = (x: Base, s: DbState, id: string, now = NOW) =>
   A.submitReceipt(s, { bookingId: id, travelerId: x.ben, method: "gcash", referenceNumber: `R1-${s.payments.length}`, receiptName: "r.jpg", receiptData: null }, now);
@@ -220,13 +220,10 @@ describe("M4: an ended trip with a balance unpaid is closed", () => {
 });
 
 describe("M5: travel funds do not fail quietly", () => {
-  it("says so when the chosen fund is gone at approval", () => {
+  it("says so when the chosen fund is used up at booking", () => {
     const x = base();
-    x.s.travelFunds = [{ id: "tf_t", travelerId: x.ben, organizerId: x.org, total: 500, amount: 500, expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
-    const r = ask(x, x.s, { useFundId: "tf_t" });
-    r.state.travelFunds![0].amount = 0;
-    const s = A.approveBooking(r.state, { bookingId: r.bookingId, organizerId: x.org }, NOW);
-    expect(s.notifications[0].body).toMatch(/travel fund/i);
+    x.s.travelFunds = [{ id: "tf_t", travelerId: x.ben, organizerId: x.org, total: 500, amount: 0, expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
+    expect(() => ask(x, x.s, { useFundId: "tf_t" })).toThrow(/travel fund/i);
   });
   it("reminds once before a fund expires", () => {
     const x = base();

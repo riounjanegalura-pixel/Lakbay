@@ -77,21 +77,21 @@ export function BookRequest({ id }: { id: string }) {
   if (trip.pkg.status === "cancelled" || trip.c.startDate <= today) {
     return (
       <Blocked back={back} backLabel="Back to the trip" icon="ban" title={trip.pkg.status === "cancelled" ? "This departure was cancelled" : "This trip has already left"} action={<ButtonLink href="/trips" variant="primary">Find another trip</ButtonLink>}>
-        Requests are closed for {trip.c.name}.
+        Booking is closed for {trip.c.name}.
       </Blocked>
     );
   }
   if (trip.organizer.suspended) {
     return (
-      <Blocked back={back} backLabel="Back to the trip" icon="ban" title="Requests are closed" action={<ButtonLink href="/trips" variant="primary">Find another trip</ButtonLink>}>
-        This organizer is not taking requests right now.
+      <Blocked back={back} backLabel="Back to the trip" icon="ban" title="Booking is closed" action={<ButtonLink href="/trips" variant="primary">Find another trip</ButtonLink>}>
+        This organizer is not taking bookings right now.
       </Blocked>
     );
   }
   if (trip.isFull) {
     return (
       <Blocked back={back} backLabel="Back to the trip" icon="ban" title="This trip is full" action={<ButtonLink href="/trips" variant="primary">Find another trip</ButtonLink>}>
-        Every slot on {trip.c.name} is taken or held, so it can&apos;t be requested. Slots free up when a hold expires, so check back later.
+        Every slot on {trip.c.name} is paid for, so it can&apos;t be booked. Slots free up when a payment is rejected or a booking is cancelled, so check back later.
       </Blocked>
     );
   }
@@ -99,15 +99,15 @@ export function BookRequest({ id }: { id: string }) {
     return (
       <>
         <BackTo href={back} label="Back to the trip" />
-        <SignInGate title="Sign in to request a seat" icon="ticket" next={`/trips/${trip.pkg.id}/book${params.get("seats") ? `?seats=${params.get("seats")}` : ""}`}>
-          Your request, its 24-hour hold and your payments are kept with your account. You come straight back here.
+        <SignInGate title="Sign in to book a seat" icon="ticket" next={`/trips/${trip.pkg.id}/book${params.get("seats") ? `?seats=${params.get("seats")}` : ""}`}>
+          Your booking and your payments are kept with your account. You come straight back here.
         </SignInGate>
       </>
     );
   }
   if (user.role !== "traveler") {
     return (
-      <Blocked back={back} backLabel="Back to the trip" icon="user" title="Requests are for travelers">
+      <Blocked back={back} backLabel="Back to the trip" icon="user" title="Booking is for travelers">
         You are signed in as {user.name}, an {user.role}. Sign out from your profile and sign in as a traveler.
       </Blocked>
     );
@@ -254,7 +254,7 @@ function RequestForm({
           {place}
           {region ? `, ${region}` : ""} · {formatDateRange(c.startDate, c.endDate)}
         </p>
-        <h1 className="mt-1 text-3xl font-bold leading-tight md:text-4xl">Request to join</h1>
+        <h1 className="mt-1 text-3xl font-bold leading-tight md:text-4xl">Book this trip</h1>
         <p className="mt-1 text-ink-2">
           {c.name} with {trip.organizer.brand}
         </p>
@@ -262,11 +262,11 @@ function RequestForm({
 
       <BookingProgress journey={requestJourney(trip.organizer.brand)} />
 
-      <form noValidate onSubmit={submit} className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10" aria-label="Booking request">
+      <form noValidate onSubmit={submit} className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10" aria-label="Book this trip">
         <div className="space-y-8">
           {ruleError ? (
             <div ref={alertRef} tabIndex={-1} role="alert" className="focus:outline-none">
-              <Notice tone="danger" icon="alert" title="Your request wasn't sent">
+              <Notice tone="danger" icon="alert" title="Your booking wasn't made">
                 {/price changed/i.test(ruleError) ? (
                   <>
                     <p>The price changed while you were booking.</p>
@@ -297,7 +297,7 @@ function RequestForm({
               <h2 id="who" className="text-xl font-bold">
                 Who&apos;s going
               </h2>
-              <p className="mt-0.5 text-sm text-ink-3">Up to {maxSeats} joiners in one request, each named as on a government ID.</p>
+              <p className="mt-0.5 text-sm text-ink-3">Up to {maxSeats} joiners in one booking, each named as on a government ID.</p>
             </div>
             {agePriced ? <AgePrices c={c} /> : null}
             <Stepper label="Joiners" value={n} max={maxSeats} onChange={setSeats} unit={(k) => (k === 1 ? "joiner" : "joiners")} />
@@ -412,7 +412,7 @@ function RequestForm({
 
           <fieldset className="space-y-3">
             <legend className="text-xl font-bold">How you&apos;ll pay</legend>
-            <p className="text-sm text-ink-3">You pay Lakbay by GCash or bank transfer after the organizer approves. Nothing is charged now.</p>
+            <p className="text-sm text-ink-3">You pay Lakbay within 24 hours of booking, by QR code, GCash or bank transfer. Your seats are taken once your payment is in.</p>
             {downOpen ? (
               <PlanOption
                 checked={plan === "down_plus_balance"}
@@ -420,7 +420,7 @@ function RequestForm({
                 title="Down payment now, balance later"
                 body={
                   <>
-                    <Money amount={c.downPaymentPerSeat} /> per joiner after approval
+                    <Money amount={c.downPaymentPerSeat} /> per joiner
                     {n > 1 ? (
                       <>
                         {" "}
@@ -440,7 +440,7 @@ function RequestForm({
               title="Pay in full"
               body={
                 <>
-                  <Money amount={c.pricePerSeat} /> per joiner after approval
+                  <Money amount={c.pricePerSeat} /> per joiner
                   {n > 1 ? (
                     <>
                       {" "}
@@ -461,7 +461,7 @@ function RequestForm({
                     Use my travel fund of <Money amount={fund.amount} />
                   </span>
                   <span className="text-sm text-ink-2">
-                    Applied when the organizer approves, up to the total. The rest stays in the fund until {formatDate(fund.expiresOn)}.
+                    Applied as soon as you book, up to the total. The rest stays in the fund until {formatDate(fund.expiresOn)}.
                   </span>
                 </span>
               </label>
@@ -520,7 +520,7 @@ function RequestForm({
               </label>
               {submitted && closeError ? (
                 <p id="close-error" role="alert" className="text-sm font-semibold text-danger">
-                  Tick the box to send your request.
+                  Tick the box to book.
                 </p>
               ) : null}
             </section>
@@ -553,22 +553,22 @@ function RequestForm({
                   <Money amount={total} />
                 </Row>
               )}
-              <Row term="Due today">
-                <Money amount={0} className="font-semibold" />
+              <Row term="Due within 24 hours">
+                <Money amount={plan === "down_plus_balance" && downOpen ? down : total} className="font-semibold" />
               </Row>
             </dl>
             <p className="flex gap-2 rounded-md bg-harbor-wash px-3 py-2.5 text-sm text-harbor-ink">
               <Icon name="clock" size={18} className="mt-px" />
               <span>
-                <strong>Your slots are held 24 hours</strong> while {trip.organizer.brand} answers. Once approved, you have 24 hours to pay.
+                <strong>Pay within 24 hours.</strong> Your seats are taken once your payment is in. Until then, someone who pays first can take them.
               </span>
             </p>
-            <p className="text-xs text-ink-3">The whole request is approved or declined together.</p>
+            <p className="text-xs text-ink-3">There is no approval to wait for. All joiners are booked together.</p>
           </Card>
         </aside>
-        <SubmitBar className="mt-4 lg:mt-0" figureLabel={`Total for ${n}`} figure={<Money amount={total} />} note="Nothing due today">
+        <SubmitBar className="mt-4 lg:mt-0" figureLabel={`Total for ${n}`} figure={<Money amount={total} />} note="Pay within 24 hours">
           <Button type="submit" variant="primary" loading={busy}>
-            {busy ? "Sending request" : `Send request for ${n} ${n === 1 ? "joiner" : "joiners"}`}
+            {busy ? "Booking" : `Book for ${n} ${n === 1 ? "joiner" : "joiners"}`}
           </Button>
         </SubmitBar>
         </div>
@@ -655,7 +655,7 @@ function Blocked({
 
 export function BookSkeleton() {
   return (
-    <Loading label="Loading request form">
+    <Loading label="Loading booking form">
       <Skeleton className="mb-4 h-6 w-32" />
       <Skeleton className="mb-2 h-5 w-64 max-w-full" />
       <Skeleton className="mb-5 h-10 w-56" />

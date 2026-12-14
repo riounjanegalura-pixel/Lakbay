@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approveBooking, approvePackage, createReport, reconcile, removeTrip, resolveReport, setOrganizerSuspended, requestBooking, requestSwap, savePackage, submitReceipt, swapRefusal, verifyReceipt } from "./actions";
+import { approvePackage, createReport, reconcile, removeTrip, resolveReport, setOrganizerSuspended, requestBooking, requestSwap, savePackage, submitReceipt, swapRefusal, verifyReceipt } from "./actions";
 import { BALANCE_DAYS, balanceDueFor, bookingDown, bookingTotal, seatPrice, endOfDay, manilaDate, minimumStatus, startOfDay } from "./rules";
 import { createSeed } from "./seed";
 import { closeTrips, otherBookingsSameTrip, publishedTrips } from "./selectors";
@@ -20,11 +20,11 @@ function setup(inDays = 60) {
   return { s, pkg, c: pkg.content, ben, admin: s.users.find((u) => u.role === "admin")! };
 }
 
-function request(s: DbState, travelerId: string, over: Partial<Parameters<typeof requestBooking>[1]> = {}) {
+function request(s: DbState, travelerId: string, over: Partial<Parameters<typeof requestBooking>[1]> = {}, at = NOW) {
   return requestBooking(
     s,
     { packageId: PKG, travelerId, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan: "full", ...over },
-    NOW,
+    at,
   );
 }
 
@@ -49,15 +49,11 @@ describe("booking rules", () => {
     expect(() => request(near.s, near.ben.id, { plan: "down_plus_balance" })).toThrow(/Pay in full/);
   });
 
-  it("no approval from departure day", () => {
-    const { s, pkg, c, ben } = setup();
-    const r = request(s, ben.id);
-    const b = r.state.bookings.find((x) => x.id === r.bookingId)!;
-    b.holdExpiresAt = endOfDay(c.endDate).toISOString();
+  it("no booking from departure day", () => {
+    const { s, c, ben } = setup();
     const at = startOfDay(c.startDate);
-    const input = { bookingId: b.id, organizerId: pkg.organizerId };
-    expect(() => approveBooking(r.state, input, at)).toThrow(/departure/i);
-    expect(() => approveBooking(r.state, input, new Date(at.getTime() - 1))).not.toThrow();
+    expect(() => request(s, ben.id, {}, at)).toThrow(/already started/i);
+    expect(() => request(s, ben.id, {}, new Date(at.getTime() - 1))).not.toThrow();
   });
 
   it("swap closes 3 days before", () => {
@@ -74,7 +70,7 @@ describe("booking rules", () => {
     const r = request(s, ben.id);
     const taken = (x: DbState) => minimumStatus(pkg, x.bookings, x.payments).taken;
     expect(taken(r.state)).toBe(0);
-    let next = approveBooking(r.state, { bookingId: r.bookingId, organizerId: pkg.organizerId }, NOW);
+    let next = r.state;
     next = submitReceipt(next, { bookingId: r.bookingId, travelerId: ben.id, method: "gcash", referenceNumber: "REF1", receiptName: "r.png", receiptData: null }, NOW);
     next = verifyReceipt(next, { paymentId: next.payments.at(-1)!.id, adminId: "u_admin", amountReceived: next.payments.find((q) => q.id === next.payments.at(-1)!.id)!.amount }, NOW);
     expect(taken(next)).toBe(1);
@@ -100,9 +96,9 @@ describe("booking rules", () => {
   });
 
   it("an unchecked receipt on departure day reminds each admin once", () => {
-    const { s, pkg, c, ben, admin } = setup();
+    const { s, c, ben, admin } = setup();
     const r = request(s, ben.id);
-    let next = approveBooking(r.state, { bookingId: r.bookingId, organizerId: pkg.organizerId }, NOW);
+    let next = r.state;
     next = submitReceipt(next, { bookingId: r.bookingId, travelerId: ben.id, method: "gcash", referenceNumber: "REF1", receiptName: "r.png", receiptData: null }, NOW);
     next.bookings.find((x) => x.id === r.bookingId)!.holdExpiresAt = null;
     const count = (x: DbState) => x.notifications.filter((n) => n.userId === admin.id && n.title === "Receipt still unchecked").length;
@@ -196,7 +192,7 @@ describe("suspension, trip removal and report outcomes", () => {
     const x = setup(60);
     x.s.bookings = x.s.bookings.filter((b) => b.travelerId !== x.ben.id);
     const r = request(x.s, x.ben.id);
-    let s = approveBooking(r.state, { bookingId: r.bookingId, organizerId: x.pkg.organizerId }, NOW);
+    let s = r.state;
     s = submitReceipt(s, { bookingId: r.bookingId, travelerId: x.ben.id, method: "gcash", referenceNumber: "REF1", receiptName: "r.png", receiptData: null }, NOW);
     s = verifyReceipt(s, { paymentId: s.payments.at(-1)!.id, adminId: "u_admin", amountReceived: s.payments.find((q) => q.id === s.payments.at(-1)!.id)!.amount }, NOW);
     return { ...x, s, id: r.bookingId, org: x.pkg.organizerId };
@@ -204,14 +200,13 @@ describe("suspension, trip removal and report outcomes", () => {
   const suspend = (s: DbState, adminId: string, organizerId: string) => setOrganizerSuspended(s, { adminId, organizerId, suspended: true, reason: "Complaints" }, NOW);
   const booking = (s: DbState, id: string) => s.bookings.find((b) => b.id === id)!;
 
-  it("a suspended organizer loses listings, requests and approvals but keeps confirmed bookings", () => {
+  it("a suspended organizer loses listings and new bookings but keeps confirmed bookings", () => {
     const x = paid();
     const waiting = request(x.s, x.ben.id);
     const s = suspend(waiting.state, x.admin.id, x.org);
     expect(publishedTrips(waiting.state).some((t) => t.pkg.organizerId === x.org)).toBe(true);
     expect(publishedTrips(s).some((t) => t.pkg.organizerId === x.org)).toBe(false);
     expect(() => request(s, x.ben.id)).toThrow(/suspended/);
-    expect(() => approveBooking(s, { bookingId: waiting.bookingId, organizerId: x.org }, NOW)).toThrow(/suspended/);
     expect(booking(s, x.id).status).toBe("confirmed");
     const back = setOrganizerSuspended(s, { adminId: x.admin.id, organizerId: x.org, suspended: false, reason: "Cleared" }, NOW);
     expect(() => request(back, x.ben.id)).not.toThrow();

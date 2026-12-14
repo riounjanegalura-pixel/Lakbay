@@ -7,13 +7,13 @@ export const METHOD: Record<PaymentMethod, string> = { gcash: "GCash", bank: "Ba
 
 /** The words for each booking history event. Shared by the traveler's booking page and the admin's dispute evidence. */
 export const EVENT: Record<TimelineKind, { title: string; icon: IconName; tone: Tone }> = {
-  requested: { title: "Request sent", icon: "ticket", tone: "info" },
+  requested: { title: "Booked", icon: "ticket", tone: "info" },
   approved: { title: "Approved by the organizer", icon: "check", tone: "ok" },
   declined: { title: "Declined by the organizer", icon: "x", tone: "danger" },
   receipt_submitted: { title: "Receipt uploaded", icon: "upload", tone: "info" },
   receipt_verified: { title: "Payment verified", icon: "check", tone: "ok" },
   receipt_rejected: { title: "Receipt rejected", icon: "alert", tone: "danger" },
-  expired: { title: "Hold expired", icon: "hourglass", tone: "neutral" },
+  expired: { title: "Booking expired", icon: "hourglass", tone: "neutral" },
   cancelled: { title: "Booking cancelled", icon: "ban", tone: "neutral" },
   completed: { title: "Trip completed", icon: "flag", tone: "info" },
   overdue: { title: "Balance overdue", icon: "alert", tone: "danger" },

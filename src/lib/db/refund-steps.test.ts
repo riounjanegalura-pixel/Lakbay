@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  approveBooking,
   approveRefund,
   cancelDeparture,
   cancelOverdueBooking,
@@ -38,7 +37,7 @@ function setup(paid: 500 | 2000 = 2000, content: { refundable?: boolean; process
   s.bookings = s.bookings.filter((b) => b.travelerId !== ben.id);
   const plan = paid === 2000 ? "full" : "down_plus_balance";
   const r = requestBooking(s, { packageId: PKG, travelerId: ben.id, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan }, NOW);
-  let state = approveBooking(r.state, { bookingId: r.bookingId, organizerId: pkg.organizerId }, NOW);
+  let state = r.state;
   state = submitReceipt(state, { bookingId: r.bookingId, travelerId: ben.id, method: "gcash", referenceNumber: "REF1", receiptName: "r.png", receiptData: null }, NOW);
   state = verifyReceipt(state, { paymentId: state.payments.at(-1)!.id, adminId: admin.id, amountReceived: paid }, NOW);
   return { s: state, id: r.bookingId, ben: ben.id, admin: admin.id, org: pkg.organizerId };

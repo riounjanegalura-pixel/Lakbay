@@ -10,6 +10,7 @@ import {
   MIN_ALERT_DAYS,
   daysUntil,
   departureJoiners,
+  holdsSeats,
   minimumStatus,
   organizerPackages,
   repo,
@@ -106,11 +107,6 @@ function Departures({ ctx }: { ctx: OrgCtx }) {
         <span className="flex flex-wrap items-center gap-1.5">
           <span>{r.state}</span>
           {r.state === "Upcoming" ? <ViabilityChip status={r.min} /> : null}
-          {r.pendingRequests > 0 ? (
-            <Chip tone="accent" icon="inbox">
-              {r.pendingRequests} pending
-            </Chip>
-          ) : null}
           {r.swaps > 0 ? (
             <Chip tone="accent" icon="users">
               {r.swaps} joiner {r.swaps === 1 ? "change" : "changes"} to review
@@ -216,6 +212,8 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
     .map((b) => bookingView(ctx.db, b.id))
     .filter((v): v is BookingView => v !== null);
   const confirmedSeats = joiners.filter((j) => j.view.booking.status === "confirmed" || j.view.booking.status === "completed").reduce((n, j) => n + j.view.booking.seats, 0);
+  // Booked but no money in yet: these seats are not taken until they pay.
+  const unpaid = joiners.filter((j) => j.view.booking.status === "awaiting_payment" && !holdsSeats(j.view.booking, j.view.payments)).reduce((n, j) => n + j.view.booking.seats, 0);
   const collected = [...joiners.map((j) => j.view), ...closed].reduce((n, v) => n + v.paid, 0);
   const ended = ctx.now.getTime() > new Date(`${c.endDate}T23:59:59.999+08:00`).getTime();
   const live = pkg.status === "published";
@@ -228,7 +226,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
   const short = live && !min.reached && leftDays >= 0 && leftDays <= MIN_ALERT_DAYS;
 
   // What cancelling would do, counted the same way the data layer does it.
-  const affected = joiners.map((j) => j.view).filter((v) => ["pending", "awaiting_payment", "confirmed"].includes(v.booking.status));
+  const affected = joiners.map((j) => j.view).filter((v) => ["awaiting_payment", "confirmed"].includes(v.booking.status));
   const affectedPeople = new Set(affected.map((v) => v.booking.travelerId)).size;
   const affectedSeats = affected.reduce((n, v) => n + v.booking.seats, 0);
   const paidOnes = affected.filter((v) => v.paid > 0);
@@ -240,14 +238,6 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
       <PageHead
         title={c.name}
         eyebrow={<PackageChips pkg={pkg} />}
-        action={
-          row.pendingRequests > 0 && live ? (
-            <ButtonLink href="/organizer/requests" variant="primary">
-              Answer {row.pendingRequests} {row.pendingRequests === 1 ? "request" : "requests"}
-              <Icon name="arrow-right" size={18} />
-            </ButtonLink>
-          ) : undefined
-        }
       >
         <span className="tabular">{formatDateRange(c.startDate, c.endDate)}</span> · {c.destination}
         {live && !ended ? <span className="font-semibold text-ink"> · {leaving(c.startDate, ctx.now)}</span> : null}
@@ -337,7 +327,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
           className={live ? "mt-4 border-t border-line pt-3" : undefined}
           items={[
             ["Confirmed joiners", <span key="c" className="font-mono tabular">{confirmedSeats}</span>],
-            ["Pending requests", <span key="p" className="font-mono tabular">{row.pendingRequests}</span>],
+            ["Waiting for payment", <span key="p" className="font-mono tabular">{unpaid}</span>],
             ["Collected (verified)", <Money key="m" amount={collected} />],
             ["Balance due", c.balanceDueDate ? formatDate(c.balanceDueDate, { month: "short", day: "numeric" }) : "—"],
           ]}
@@ -370,7 +360,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
           Joiners
         </CountHeading>
         {joiners.length === 0 ? (
-          <p className="text-ink-3">{live ? "No bookings yet. Requests appear in Booking requests first." : "No active bookings."}</p>
+          <p className="text-ink-3">{live ? "No bookings yet. Joiners appear here as soon as they book." : "No active bookings."}</p>
         ) : (
           <ul className="grid gap-3 xl:grid-cols-2 xl:items-start">
             {joiners.map((j) => (
@@ -380,7 +370,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
         )}
       </section>
 
-      <DepartureGroupChat ctx={ctx} pkg={pkg} canPost={live} sendVariant={row.pendingRequests > 0 && live ? "secondary" : "primary"} />
+      <DepartureGroupChat ctx={ctx} pkg={pkg} canPost={live} sendVariant="primary" />
 
       {closed.length ? (
         <section aria-labelledby="cl-h" className="mt-8">

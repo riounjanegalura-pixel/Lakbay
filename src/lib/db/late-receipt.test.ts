@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approveBooking, cancelDeparture, rejectReceipt, requestBooking, submitReceipt, verifyReceipt } from "./actions";
+import { cancelDeparture, rejectReceipt, requestBooking, submitReceipt, verifyReceipt } from "./actions";
 import { createSeed } from "./seed";
 
 const NOW = new Date("2026-12-01T02:00:00Z");
@@ -11,7 +11,7 @@ function setup() {
   const admin = s.users.find((u) => u.role === "admin")!.id;
   s.bookings = s.bookings.filter((b) => b.travelerId !== ben);
   const r = requestBooking(s, { packageId: pkg.id, travelerId: ben, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan: "down_plus_balance" }, NOW);
-  let st = approveBooking(r.state, { bookingId: r.bookingId, organizerId: pkg.organizerId }, NOW);
+  let st = r.state;
   st = submitReceipt(st, { bookingId: r.bookingId, travelerId: ben, method: "gcash", receiptName: "r.png", receiptData: null, referenceNumber: "REF1" }, NOW);
   return { st, id: r.bookingId, admin, org: pkg.organizerId, pkg: pkg.id };
 }

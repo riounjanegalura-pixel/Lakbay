@@ -32,14 +32,14 @@ export interface ManifestRow {
   balance: number | null;
 }
 
-/** Confirmed joiners, one row per seat. Requests and unpaid approvals are only counted. */
+/** Confirmed joiners, one row per seat. Bookings still waiting for payment are only counted. */
 export function manifest(s: DbState, packageId: string): { rows: ManifestRow[]; unconfirmedSeats: number; totalBalance: number } {
   const pkg = s.packages.find((p) => p.id === packageId);
   const rows: ManifestRow[] = [];
   let unconfirmedSeats = 0;
   let totalBalance = 0;
   for (const b of s.bookings.filter((x) => x.packageId === packageId)) {
-    if (b.status === "pending" || b.status === "awaiting_payment") unconfirmedSeats += b.seats;
+    if (b.status === "awaiting_payment") unconfirmedSeats += b.seats;
     if (b.status !== "confirmed" && b.status !== "completed") continue;
     const v = bookingView(s, b.id);
     const u = s.users.find((x) => x.id === b.travelerId);

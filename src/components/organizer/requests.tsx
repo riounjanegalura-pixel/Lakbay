@@ -2,76 +2,61 @@
 
 import { useState } from "react";
 import { organizerRequests, repo, type RequestRow } from "@/lib/db/repo";
-import { formatDate, formatDateRange, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateRange, formatDateTime, formatPeso } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Countdown } from "@/components/ui/countdown";
 import { Icon } from "@/components/ui/icon";
-import { EmptyState, Money, Notice } from "@/components/ui/surface";
+import { EmptyState, Money } from "@/components/ui/surface";
 import { Chip } from "@/components/ui/chip";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { RecordDialog } from "@/components/ui/record-dialog";
 import { useRecordView } from "@/lib/list";
-import { BornOn, DateAnswerChip, OrganizerScreen, PageHead, ReasonDialog, errorText, useFlash, type OrgCtx } from "./kit";
-import { dateChangeOpen } from "@/components/bookings/booking-progress";
+import { BlockedButton, BornOn, OrganizerScreen, PageHead, ReasonDialog, useFlash, type OrgCtx } from "./kit";
+import { SwapReview } from "./swap-review";
 
-/** Booking requests, soonest hold expiry first. A row opens the request; Approve and Decline live in it. */
+/**
+ * What joiners' bookings need from the organizer: joiner changes to answer and overdue balances.
+ * Bookings themselves need no approval: a new booking only waits for its payment.
+ */
 export function OrganizerRequests() {
-  return <OrganizerScreen title="Booking requests">{(ctx) => <Requests ctx={ctx} />}</OrganizerScreen>;
+  return <OrganizerScreen title="Joiner requests">{(ctx) => <Requests ctx={ctx} />}</OrganizerScreen>;
 }
 
 const rowId = (r: RequestRow) => r.view.booking.id;
 const lead = (r: RequestRow) => r.view.booking.travelerNames[0];
+const what = (r: RequestRow) => (r.kind === "swap" ? "Joiner change" : "Overdue balance");
 
 function Requests({ ctx }: { ctx: OrgCtx }) {
   const rows = organizerRequests(ctx.db, ctx.user.id);
   const flash = useFlash();
   const view = useRecordView(rows, rowId);
-  const [declining, setDeclining] = useState<RequestRow | null>(null);
-  const [error, setError] = useState<{ id: string; text: string } | null>(null);
-
-  const open = (r: RequestRow) => {
-    setError(null);
-    view.show(r);
-  };
-
-  const approve = (r: RequestRow) => {
-    setError(null);
-    try {
-      repo.approveBooking({ bookingId: r.view.booking.id, organizerId: ctx.user.id });
-      view.close();
-      flash.show(
-        <>
-          Approved {lead(r)}&apos;s request for {r.view.trip.c.name}. Their 24-hour clock to pay has started.
-        </>,
-      );
-    } catch (e) {
-      setError({ id: rowId(r), text: errorText(e) });
-    }
-  };
+  const [cancelling, setCancelling] = useState<RequestRow | null>(null);
 
   const columns: Column<RequestRow>[] = [
     { id: "traveler", header: "Traveler", cell: (r) => lead(r) + (r.view.booking.seats > 1 ? ` + ${r.view.booking.seats - 1}` : ""), sort: true },
     { id: "trip", header: "Trip", cell: (r) => r.view.trip.c.name, sort: true, filter: true },
-    { id: "seats", header: "Seats", cell: (r) => r.view.booking.seats, align: "right" },
-    { id: "total", header: "Total", cell: (r) => <Money amount={r.view.total} />, align: "right", sort: true },
     {
-      id: "deadline",
-      header: "Answer by",
-      cell: (r) => (r.view.holdDeadline ? formatDateTime(r.view.holdDeadline) : <DateAnswerChip />),
-      sort: true,
+      id: "kind",
+      header: "Needs",
+      filter: true,
+      cell: (r) => (
+        <Chip tone={r.kind === "swap" ? "accent" : "danger"} icon={r.kind === "swap" ? "users" : "alert"}>
+          {what(r)}
+        </Chip>
+      ),
     },
+    { id: "remaining", header: "Remaining", cell: (r) => <Money amount={r.view.remaining} />, align: "right", sort: true },
   ];
 
   const r = view.row;
   return (
     <>
-      <PageHead title="Booking requests">
-        Each request holds its slots for 24 hours. Unanswered ones expire.
+      <PageHead title="Joiner requests">
+        Joiner changes to answer and overdue balances. New bookings need no approval: they are confirmed once paid.
       </PageHead>
       {flash.node}
 
       <DataTable
-        label="Booking requests"
+        label="Joiner requests"
         noun="requests"
         rows={rows}
         rowId={rowId}
@@ -79,21 +64,18 @@ function Requests({ ctx }: { ctx: OrgCtx }) {
         columns={columns}
         spec={{
           searchText: (x) => `${x.view.booking.travelerNames.join(" ")} ${x.view.trip.c.name}`,
-          filterValue: { trip: (x) => x.view.trip.c.name },
-          sortValue: { traveler: lead, trip: (x) => x.view.trip.c.name, total: (x) => x.view.total, deadline: (x) => x.view.holdDeadline ?? "~" },
+          filterValue: { trip: (x) => x.view.trip.c.name, kind: what },
+          sortValue: { traveler: lead, trip: (x) => x.view.trip.c.name, remaining: (x) => x.view.remaining },
           dateOf: (x) => x.view.booking.createdAt,
         }}
-        dateLabel="Asked"
+        dateLabel="Booked"
         needsAttention={() => true}
-        actions={[
-          { id: "approve", icon: "check", label: (x) => `Open ${lead(x)}'s request to approve` },
-          { id: "view", icon: "eye", label: (x) => `View ${lead(x)}'s request` },
-        ]}
-        onOpen={open}
+        actions={[{ id: "view", icon: "eye", label: (x) => `Open ${lead(x)}'s ${what(x).toLowerCase()}` }]}
+        onOpen={(x) => view.show(x)}
         empty={
           <EmptyState
             icon="inbox"
-            title="No requests waiting"
+            title="Nothing waiting for you"
             action={
               <ButtonLink href="/organizer/departures" variant="secondary">
                 See your departures
@@ -107,61 +89,56 @@ function Requests({ ctx }: { ctx: OrgCtx }) {
         <RecordDialog
           open={view.open}
           onClose={view.close}
-          title={`${lead(r)}'s request`}
+          title={`${lead(r)}: ${what(r).toLowerCase()}`}
           facts={[
             ["Trip", r.view.trip.c.name],
             ["Dates", formatDateRange(r.view.trip.c.startDate, r.view.trip.c.endDate)],
-            ["Total", <Money key="t" amount={r.view.total} />],
-            ["Plan", planLabel(r.view)],
-            ["Slots left", <span key="l" className="font-mono tabular">{r.slotsLeft}</span>],
+            ["Paid", <Money key="p" amount={r.view.paid} />],
+            ["Remaining", <Money key="r" amount={r.view.remaining} />],
           ]}
           actions={
-            <>
-              <Button
-                variant="quiet"
-                onClick={() => {
-                  view.close();
-                  setDeclining(r);
-                }}
-              >
-                Decline<span className="sr-only"> {lead(r)}</span>
-              </Button>
-              <Button variant="primary" onClick={() => approve(r)} aria-describedby="rq-help">
-                <Icon name="check" size={18} />
-                Approve<span className="sr-only"> {lead(r)}</span>
-              </Button>
-            </>
+            <ButtonLink href={`/organizer/departures/${r.view.trip.pkg.id}`} variant="secondary">
+              Open the departure
+            </ButtonLink>
           }
         >
-          <RequestDetails row={r} now={ctx.now} error={error?.id === rowId(r) ? error.text : null} />
+          <RequestDetails
+            row={r}
+            organizerId={ctx.user.id}
+            onCancelOverdue={() => {
+              view.close();
+              setCancelling(r);
+            }}
+          />
         </RecordDialog>
       ) : null}
 
       <ReasonDialog
-        open={declining !== null}
-        onClose={() => setDeclining(null)}
-        title="Decline this request"
-        description={declining ? `${declining.view.booking.travelerNames[0]} · ${declining.view.trip.c.name}` : undefined}
-        label="Reason for declining"
+        open={cancelling !== null}
+        onClose={() => setCancelling(null)}
+        title="Cancel for overdue balance"
+        description={cancelling ? cancelling.view.booking.travelerNames.join(", ") : undefined}
+        label="Reason"
         hint="Required. The joiner sees it on their booking."
         missingMessage="Give the joiner a reason."
-        confirmLabel="Decline request"
+        confirmLabel="Cancel booking"
+        confirmIcon="ban"
         onConfirm={(reason) => {
-          if (!declining) return;
-          const r = declining;
-          repo.declineBooking({ bookingId: r.view.booking.id, organizerId: ctx.user.id, reason });
-          setDeclining(null);
+          if (!cancelling) return;
+          const j = cancelling;
+          repo.cancelOverdueBooking({ bookingId: j.view.booking.id, organizerId: ctx.user.id, reason });
+          setCancelling(null);
           flash.show(
             <>
-              Declined {r.view.booking.travelerNames[0]}&apos;s request. {r.view.booking.seats} {r.view.booking.seats === 1 ? "slot is" : "slots are"} open again.
+              Cancelled {lead(j)}&apos;s booking.
+              {j.view.paid > 0 ? ` The ${formatPeso(j.view.paid)} already paid is now a refund request in Refunds.` : ""}
             </>,
           );
         }}
       >
-        {declining ? (
+        {cancelling ? (
           <p>
-            The {declining.view.booking.seats === 1 ? "held slot goes" : `${declining.view.booking.seats} held slots go`} back on sale right away. Nothing was paid, so
-            there is nothing to refund.
+            The whole booking ({cancelling.view.booking.seats} {cancelling.view.booking.seats === 1 ? "seat" : "seats"}) is cancelled and the slots are released.
           </p>
         ) : null}
       </ReasonDialog>
@@ -179,7 +156,7 @@ export function planLabel(r: { booking: { plan: string; balanceDueDate: string }
   );
 }
 
-function RequestDetails({ row, now, error }: { row: RequestRow; now: Date; error: string | null }) {
+function RequestDetails({ row, organizerId, onCancelOverdue }: { row: RequestRow; organizerId: string; onCancelOverdue: () => void }) {
   const { view: v } = row;
   const b = v.booking;
   return (
@@ -191,26 +168,9 @@ function RequestDetails({ row, now, error }: { row: RequestRow; now: Date; error
           </Chip>
         </p>
       ) : null}
-      {dateChangeOpen(v, now) ? (
-        <p className="mt-2">
-          <DateAnswerChip />
-        </p>
-      ) : null}
-
-      {v.holdDeadline ? (
-        <div className="mt-3 flex gap-2 rounded-md bg-paper-2 px-3 py-2 text-[0.9375rem]">
-          <Icon name="clock" size={16} className="mt-1 flex-none text-ink-2" />
-          <p>
-            Answer within <Countdown to={v.holdDeadline} suffix="" showAbsolute={false} /> or it expires
-            <span className="block text-sm text-ink-3">Deadline {formatDateTime(v.holdDeadline)}</span>
-          </p>
-        </div>
-      ) : null}
 
       <div className="mt-3">
-        <h3 className="text-sm font-semibold text-ink-3">
-          {b.seats === 1 ? "Joiner" : `Joiners (${b.seats})`}
-        </h3>
+        <h3 className="text-sm font-semibold text-ink-3">{b.seats === 1 ? "Joiner" : `Joiners (${b.seats})`}</h3>
         <ol className="mt-1 space-y-0.5">
           {b.travelerNames.map((n, i) => (
             <li key={`${n}-${i}`} className="flex items-start gap-x-2">
@@ -225,16 +185,32 @@ function RequestDetails({ row, now, error }: { row: RequestRow; now: Date; error
         </ol>
       </div>
 
-      {error ? (
-        <div role="alert" className="mt-4">
-          <Notice tone="danger" icon="alert" title="Not approved">
-            {error}
-          </Notice>
+      {row.kind === "swap" ? <SwapReview v={v} organizerId={organizerId} /> : null}
+
+      {row.kind === "overdue" && v.graceEndsAt ? (
+        <div className="mt-4 rounded-md border border-danger/25 bg-danger-wash/60 p-3">
+          <p className="text-sm text-ink">
+            <strong>Overdue.</strong> The balance was due {formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}. Both of you were notified. Grace period
+            ends <span className="font-mono tabular font-semibold">{formatDateTime(v.graceEndsAt)}</span>.
+          </p>
+          {v.organizerMayCancelOverdue ? (
+            <Button variant="danger" size="sm" className="mt-3 max-sm:w-full" onClick={onCancelOverdue} aria-haspopup="dialog">
+              <Icon name="ban" size={16} />
+              Cancel for overdue balance
+            </Button>
+          ) : (
+            <BlockedButton
+              variant="danger"
+              size="sm"
+              className="mt-3"
+              reason={<>Available after the grace period ends, {formatDateTime(v.graceEndsAt)}. A week before departure Lakbay cancels it by itself.</>}
+            >
+              <Icon name="ban" size={16} />
+              Cancel for overdue balance
+            </BlockedButton>
+          )}
         </div>
       ) : null}
-      <p id="rq-help" className="mt-3 text-sm text-ink-3">
-        Approving starts {b.travelerNames[0]}&apos;s 24-hour clock to pay Lakbay.
-      </p>
     </div>
   );
 }

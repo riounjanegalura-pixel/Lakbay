@@ -61,7 +61,7 @@ function threadsWhere(s: DbState, match: (packageId: string, travelerId: string)
         (b) =>
           b.packageId === packageId &&
           b.travelerId === travelerId &&
-          ["pending", "awaiting_payment", "confirmed", "completed"].includes(b.status),
+          ["awaiting_payment", "confirmed", "completed"].includes(b.status),
       ),
     });
   }
@@ -262,7 +262,7 @@ export function pendingListings(s: DbState): ListingRow[] {
     const organizer = s.organizers.find((o) => o.userId === pkg.organizerId);
     const organizerUser = s.users.find((u) => u.id === pkg.organizerId);
     if (!organizer || !organizerUser) continue;
-    const activeBookings = s.bookings.filter((b) => b.packageId === pkg.id && ["pending", "awaiting_payment", "confirmed"].includes(b.status)).length;
+    const activeBookings = s.bookings.filter((b) => b.packageId === pkg.id && ["awaiting_payment", "confirmed"].includes(b.status)).length;
     if (pkg.status === "pending_review")
       rows.push({ pkg, organizer, organizerUser, kind: "new", changes: [], activeBookings, trip: tripView(s, pkg.id) });
     else if (pkg.status === "published" && pkg.pendingEdit)
@@ -436,7 +436,7 @@ export function userRecordsForAdmin(s: DbState, userId: string): UserRecords | n
     const rows = s.bookings
       .filter((b) => b.travelerId === userId)
       .map((b) => ({ id: b.id, name: nameOf(s.packages.find((p) => p.id === b.packageId)), status: b.status }));
-    return { kind: "bookings", ...split(rows, ["pending", "awaiting_payment", "confirmed"]) };
+    return { kind: "bookings", ...split(rows, ["awaiting_payment", "confirmed"]) };
   }
   if (role === "organizer") {
     const rows = s.packages.filter((p) => p.organizerId === userId).map((p) => ({ id: p.id, name: nameOf(p), status: p.status }));
@@ -452,6 +452,6 @@ export function adminOverview(s: DbState) {
     reportsOpen: s.reports.filter((r) => r.status === "open").length,
     users: s.users.length,
     publishedTrips: s.packages.filter((p) => p.status === "published").length,
-    seatsHeld: s.packages.reduce((n, p) => n + slotsTaken(s.bookings, p.id), 0),
+    seatsHeld: s.packages.reduce((n, p) => n + slotsTaken(s.bookings, s.payments, p.id), 0),
   };
 }

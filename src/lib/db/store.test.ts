@@ -60,9 +60,9 @@ async function ruleError() {
 function brokenState(): DbState {
   const s = createSeed();
   const b = s.bookings[0] as unknown as Record<string, unknown>;
-  b.status = "pending";
+  b.status = "awaiting_payment";
   b.holdExpiresAt = "2000-01-01T00:00:00.000Z";
-  b.holdReason = "organizer_reply";
+  b.holdReason = "receipt_upload";
   delete b.dateChange;
   delete b.timeline;
   return s;
@@ -285,7 +285,7 @@ describe("store sharing through Supabase", () => {
       });
     const book = () =>
       store.commit((s) => {
-        const pkg = s.packages.find((p) => p.status === "published" && p.content.startDate > s.seededAt.slice(0, 10) && slotsLeft(p, s.bookings) > 2)!;
+        const pkg = s.packages.find((p) => p.status === "published" && p.content.startDate > s.seededAt.slice(0, 10) && slotsLeft(p, s.bookings, s.payments) > 2)!;
         const r = actions.requestBooking(s, {
           packageId: pkg.id,
           travelerId: "u_ben",

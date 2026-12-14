@@ -21,7 +21,7 @@ describe("releaseSeat: give up a paid seat that has no refund", () => {
     const s = fresh();
     const b = caraBatanes(s);
     const pkg = pkgOf(s, b.packageId);
-    const before = slotsLeft(pkg, s.bookings);
+    const before = slotsLeft(pkg, s.bookings, s.payments);
     const n = release(s, b.id);
     const after = n.bookings.find((x) => x.id === b.id)!;
     expect(after.status).toBe("cancelled");
@@ -30,7 +30,7 @@ describe("releaseSeat: give up a paid seat that has no refund", () => {
     expect(n.refunds.filter((r) => r.bookingId === b.id)).toHaveLength(0);
     expect(after.timeline[after.timeline.length - 1]).toMatchObject({ kind: "cancelled", actor: "traveler" });
     expect(after.seatsKept).toBe(true);
-    expect(slotsLeft(pkgOf(n, b.packageId), n.bookings)).toBe(before);
+    expect(slotsLeft(pkgOf(n, b.packageId), n.bookings, n.payments)).toBe(before);
     expect(n.notifications.some((x) => x.userId === pkg.organizerId && /gave up/i.test(x.title + x.body))).toBe(true);
     // verified payments stay on record: the money was paid
     expect(n.payments.filter((p) => p.bookingId === b.id && p.status === "verified").length).toBeGreaterThan(0);

@@ -14,7 +14,7 @@ import {
   organizerRefunds,
   organizerRequests,
 } from "@/lib/db/repo";
-import { formatCountdown, formatDateRange, formatPeso } from "@/lib/format";
+import { formatDateRange, formatPeso } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
@@ -62,15 +62,15 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
   const today = manilaToday(now);
   const upcoming = ov.upcoming.filter((p) => p.pkg.content.startDate >= today).sort((a, b) => a.pkg.content.startDate.localeCompare(b.pkg.content.startDate));
   const seats = seatsByDeparture(db, user.id, now).slice(0, 5);
-  const nextHold = requests[0]?.view.holdDeadline;
+  const swaps = requests.filter((r) => r.kind === "swap").length;
   const verified = org.verification === "verified";
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-  const primaryIsNew = !requests.length && !refunds.length && !disputes && !unanswered && (verified || org.verification === "pending");
+  const primaryIsNew = !swaps && !refunds.length && !disputes && !unanswered && (verified || org.verification === "pending");
   const primary =
-    requests.length > 0 ? (
+    swaps > 0 ? (
       <ButtonLink href="/organizer/requests" variant="primary">
-        Answer {plural(requests.length, "request", "requests")}
+        Answer {plural(swaps, "joiner change", "joiner changes")}
         <Icon name="arrow-right" size={18} />
       </ButtonLink>
     ) : refunds.length > 0 ? (
@@ -103,11 +103,10 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
     {
       key: "requests",
       href: "/organizer/requests",
-      icon: "inbox",
-      label: "Booking requests",
-      count: requests.length,
-      baseline: nextHold ? <>next expires in <span className="font-mono tabular">{formatCountdown(nextHold, now)}</span></> : null,
-      urgent: nextHold ? new Date(nextHold).getTime() - now.getTime() < 6 * 3_600_000 : false,
+      icon: "users",
+      label: "Joiner changes",
+      count: swaps,
+      baseline: null,
     },
     {
       key: "refunds",
@@ -135,7 +134,7 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
     },
     {
       key: "overdue",
-      href: "/organizer/departures",
+      href: "/organizer/requests",
       icon: "alert",
       label: "Overdue balances",
       count: overdue.length,
@@ -238,12 +237,12 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
                     <span className="text-sm tabular text-ink-2">{formatDateRange(p.pkg.content.startDate, p.pkg.content.endDate)}</span>
                   </span>
                   <SlotsMeter taken={p.taken} total={p.pkg.content.totalSlots} className="mt-2" />
-                  {p.pendingRequests > 0 || p.pkg.pendingEdit || minimumStatus(p.pkg, db.bookings, db.payments).min !== null ? (
+                  {p.swaps > 0 || p.pkg.pendingEdit || minimumStatus(p.pkg, db.bookings, db.payments).min !== null ? (
                     <span className="mt-2 flex flex-wrap gap-1.5">
                       <ViabilityChip status={minimumStatus(p.pkg, db.bookings, db.payments)} />
-                      {p.pendingRequests > 0 ? (
-                        <Chip tone="accent" icon="inbox">
-                          {p.pendingRequests} waiting for your answer
+                      {p.swaps > 0 ? (
+                        <Chip tone="accent" icon="users">
+                          {p.swaps} joiner {p.swaps === 1 ? "change" : "changes"} waiting
                         </Chip>
                       ) : null}
                       {p.pkg.pendingEdit ? (

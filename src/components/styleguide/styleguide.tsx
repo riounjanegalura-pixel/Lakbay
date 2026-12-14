@@ -80,13 +80,11 @@ const TOKENS: { group: string; items: { name: string; value: string; use: string
 ];
 
 const JOURNEY_SAMPLES: { label: string; j: Journey }[] = [
-  { label: "requesting", j: requestJourney("Tabing Dagat Trips") },
-  { label: "pending", j: { current: 1, waitingOn: "organizer", now: "Waiting on Bundok at Bayan to approve your request.", next: "Then you pay Lakbay and upload the receipt." } },
-  { label: "your turn to pay", j: { current: 2, waitingOn: "you", now: "Your turn: send ₱3,300 and upload the receipt.", next: "Then Lakbay verifies it and you're confirmed." } },
-  { label: "receipt checking", j: { current: 3, waitingOn: "lakbay", now: "Waiting on Lakbay to verify your receipt.", next: "Once it checks out, your booking is confirmed." } },
-  { label: "confirmed", j: { current: 5, waitingOn: "none", now: "Confirmed and fully paid. Nothing to do until the trip." } },
-  { label: "declined", j: { current: 1, ended: { at: 1, label: "Declined", tone: "danger" }, waitingOn: "none", now: "Tabing Dagat Trips declined this request. Nothing was charged." } },
-  { label: "expired", j: { current: 2, ended: { at: 2, label: "Expired", tone: "neutral" }, waitingOn: "none", now: "No receipt arrived within 24 hours, so the slots were released." } },
+  { label: "booking", j: requestJourney("Tabing Dagat Trips") },
+  { label: "your turn to pay", j: { current: 1, waitingOn: "you", now: "Your turn: send ₱3,300 to Lakbay.", next: "Your seats are taken once your payment is in. Then Lakbay verifies it and you're confirmed." } },
+  { label: "receipt checking", j: { current: 2, waitingOn: "lakbay", now: "Waiting on Lakbay to verify your receipt.", next: "Once it checks out, your booking is confirmed." } },
+  { label: "confirmed", j: { current: 4, waitingOn: "none", now: "Confirmed and fully paid. Nothing to do until the trip." } },
+  { label: "expired", j: { current: 1, ended: { at: 1, label: "Expired", tone: "neutral" }, waitingOn: "none", now: "No payment arrived within 24 hours, so the booking expired." } },
   { label: "cancelled", j: { current: 1, ended: { at: 1, label: "Cancelled", tone: "neutral" }, waitingOn: "none", now: "This booking was cancelled." } },
 ];
 
@@ -412,10 +410,10 @@ export function Styleguide() {
               <Tabs
                 label="Bookings"
                 items={[
-                  { id: "pending", label: "Pending", content: <p className="text-ink-2">Requests waiting on you or the organizer.</p> },
+                  { id: "pending", label: "Pending", content: <p className="text-ink-2">Bookings waiting for payment or for Lakbay to verify it.</p> },
                   { id: "upcoming", label: "Upcoming", content: <p className="text-ink-2">Confirmed trips that have not started.</p> },
                   { id: "past", label: "Past", content: <p className="text-ink-2">Completed trips you can review.</p> },
-                  { id: "cancelled", label: "Cancelled", content: <p className="text-ink-2">Cancelled, declined and expired.</p> },
+                  { id: "cancelled", label: "Cancelled", content: <p className="text-ink-2">Cancelled and expired.</p> },
                 ]}
               />
               <p className="mt-3 text-sm text-ink-3">Arrow keys, Home and End move between tabs.</p>
@@ -552,8 +550,7 @@ export function Styleguide() {
               <Timeline
                 label="Example booking history"
                 items={[
-                  { id: "1", title: "Request sent", at: ago(40), by: "You", icon: "ticket", tone: "info" },
-                  { id: "2", title: "Approved by the organizer", at: ago(30), by: "Bundok at Bayan", icon: "check", tone: "ok" },
+                  { id: "1", title: "Booked", at: ago(40), by: "You", icon: "ticket", tone: "info" },
                   { id: "3", title: "Receipt uploaded", at: ago(6), by: "You", icon: "upload", tone: "info" },
                   {
                     id: "4",
@@ -564,8 +561,7 @@ export function Styleguide() {
                     tone: "danger",
                     note: "Reason: The amount on the receipt does not match the down payment.",
                   },
-                  { id: "5", title: "Hold expired", at: ago(3), by: "Lakbay", icon: "hourglass", tone: "neutral", note: "No receipt was uploaded within 24 hours of approval, so the slots were released." },
-                  { id: "6", title: "Declined by the organizer", at: ago(2), by: "Tabing Dagat Trips", icon: "x", tone: "danger", note: "Reason: The group is reserved for a company outing." },
+                  { id: "5", title: "Booking expired", at: ago(3), by: "Lakbay", icon: "hourglass", tone: "neutral", note: "No payment arrived within 24 hours." },
                   { id: "7", title: "Booking cancelled", at: ago(1), by: "You", icon: "ban", tone: "neutral" },
                   { id: "8", title: "Trip completed", at: ago(0.5), by: "Lakbay", icon: "flag", tone: "info" },
                 ]}
@@ -726,7 +722,7 @@ export function Styleguide() {
               <NotificationList
                 userId="sg"
                 items={[
-                  { id: "sg1", userId: "sg", title: "Request approved", body: "Pay within 24 hours.", href: "/styleguide#accounts", createdAt: ago(2), read: false },
+                  { id: "sg1", userId: "sg", title: "Pay within 24 hours", body: "Your seats are taken once your payment is in.", href: "/styleguide#accounts", createdAt: ago(2), read: false },
                   { id: "sg2", userId: "sg", title: "Receipt verified", body: "Your down payment was verified. You're confirmed.", href: "/styleguide#accounts", createdAt: ago(30), read: true },
                 ]}
               />

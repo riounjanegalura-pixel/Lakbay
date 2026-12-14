@@ -47,6 +47,7 @@ export {
   canAnswerDateChange,
   daysUntil,
   slotsLeft,
+  holdsSeats,
   bookingTotal,
   bookingDown,
   bookingBalance,
@@ -88,8 +89,6 @@ export const repo = {
       return { state: r.state, result: r.bookingId };
     });
   },
-  approveBooking: wrap((s, input: { bookingId: string; organizerId: string }) => actions.approveBooking(s, input)),
-  declineBooking: wrap((s, input: { bookingId: string; organizerId: string; reason: string }) => actions.declineBooking(s, input)),
   submitReceipt: wrap(
     (
       s,

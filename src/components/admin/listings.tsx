@@ -54,7 +54,7 @@ function Published({ ctx }: { ctx: AdminCtx }) {
     .sort((a, b) => a.content.startDate.localeCompare(b.content.startDate));
   const brandOf = (organizerId: string) => ctx.db.organizers.find((o) => o.userId === organizerId)?.brand ?? "Unknown organizer";
   const liveOn = (packageId: string) =>
-    ctx.db.bookings.filter((b) => b.packageId === packageId && ["pending", "awaiting_payment", "confirmed"].includes(b.status)).length;
+    ctx.db.bookings.filter((b) => b.packageId === packageId && ["awaiting_payment", "confirmed"].includes(b.status)).length;
   const hit = removing ? liveOn(removing.id) : 0;
   return (
     <section aria-labelledby="pub-h" className="mt-10">
@@ -129,7 +129,7 @@ function Listings({ ctx }: { ctx: AdminCtx }) {
       repo.approvePackage({ adminId: ctx.user.id, packageId: r.pkg.id });
       flash.show(
         r.kind === "new" ? (
-          <>Approved {r.pkg.content.name}. It is public now and travelers can request to join.</>
+          <>Approved {r.pkg.content.name}. It is public now and travelers can book it.</>
         ) : (
           <>Approved the edit to {r.pkg.content.name}. The new details are public; existing bookings keep what they booked.</>
         ),
@@ -318,7 +318,7 @@ function ListingCard({
         {approvable ? (
           <p id={`${id}-help`} className="mt-2 text-sm text-ink-3">
             {kind === "new"
-              ? "Approving publishes it: travelers can find it and request to join right away."
+              ? "Approving publishes it: travelers can find it and book it right away."
               : "Approving makes these changes public for new bookings. Existing bookings keep what they booked."}
           </p>
         ) : null}

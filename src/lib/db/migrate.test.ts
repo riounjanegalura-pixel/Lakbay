@@ -78,7 +78,7 @@ describe("migrate", () => {
 
   it("returns current-version data as it is", () => {
     const s = createSeed(NOW);
-    expect(DB_VERSION).toBe(6);
+    expect(DB_VERSION).toBe(7);
     expect(migrate(s)).toBe(s);
   });
 
@@ -318,5 +318,23 @@ describe("version 5 to 6", () => {
     expect(next.users.find((u) => u.id === "u_ana")).toMatchObject({ salt: SEED_SALT, passwordHash: SEED_HASH });
     expect(next.users.find((u) => u.id === "u_real")!.passwordHash).toBeUndefined();
     expect(next.users.find((u) => u.id === "u_keep")).toMatchObject({ salt: "x", passwordHash: "y" });
+  });
+});
+
+describe("version 6 to 7", () => {
+  it("turns a request waiting for the organizer into a booking waiting for payment", () => {
+    const raw = structuredClone(createSeed(NOW)) as unknown as Record<string, unknown> & { version: number; bookings: Record<string, unknown>[] };
+    raw.version = 6;
+    const old = raw.bookings[0];
+    Object.assign(old, { status: "pending", holdReason: "organizer_reply", useFundId: "tf_1" });
+    const other = raw.bookings[2];
+    const next = migrate(raw)!;
+    expect(next.version).toBe(DB_VERSION);
+    const b = next.bookings.find((x) => x.id === old.id)!;
+    expect(b.status).toBe("awaiting_payment");
+    expect(b.holdReason).toBe("receipt_upload");
+    expect(b.holdExpiresAt).toBe(old.holdExpiresAt);
+    expect("useFundId" in b).toBe(false);
+    expect(next.bookings.find((x) => x.id === other.id)).toEqual(other);
   });
 });

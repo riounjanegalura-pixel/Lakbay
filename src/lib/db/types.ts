@@ -1,7 +1,7 @@
 export type Role = "traveler" | "organizer" | "admin";
 
+/** A new booking is `awaiting_payment` straight away: there is no organizer approval. `declined` is kept for older bookings. */
 export type BookingStatus =
-  | "pending"
   | "awaiting_payment"
   | "confirmed"
   | "completed"
@@ -30,10 +30,12 @@ export type PackageStatus =
   | "published"
   | "rejected"
   | "cancelled";
-export type HoldReason = "organizer_reply" | "receipt_upload";
+/** Why a booking has a 24-hour clock running: it waits for its payment. */
+export type HoldReason = "receipt_upload";
 /** Why a booking ended in "cancelled". Set when it is cancelled; never parsed from text. */
 /** `late_review`: closed by an admin's decision on a payment verified after departure (the decision settled the money). */
-export type CancelKind = "traveler" | "departure" | "overdue" | "refund" | "dates" | "late_review";
+/** `full`: a QR payment arrived after the trip had filled, so the booking closed and the money is owed back. */
+export type CancelKind = "traveler" | "departure" | "overdue" | "refund" | "dates" | "late_review" | "full";
 /** Who opened a refund: the traveler asked, or the organizer opened it (departure cancelled, overdue cancel). */
 export type RefundOrigin = "traveler" | "organizer" | "admin";
 
@@ -203,8 +205,6 @@ export interface Booking {
   seatPrices?: number[];
   /** A QR code waiting for PayMongo to say it was paid. */
   qr?: QrRequest;
-  /** The travel fund to apply when the organizer approves. */
-  useFundId?: string;
   /** Lakbay released the money it held to the organizer. Recorded only, once. */
   release?: { at: string; amount: number; cut: number };
   /** The organizer moved the trip dates after this booking was made: the traveler accepts, or cancels (everything paid goes back). */

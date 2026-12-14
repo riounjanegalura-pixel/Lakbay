@@ -87,7 +87,6 @@ export function paymentsByMonth(s: DbState, now: Date, organizerId?: string): Ba
 }
 
 const STATUS: [Booking["status"][], string][] = [
-  [["pending"], "Waiting for approval"],
   [["awaiting_payment"], "Waiting for payment"],
   [["confirmed"], "Confirmed"],
   [["completed"], "Completed"],

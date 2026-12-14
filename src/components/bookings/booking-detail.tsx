@@ -50,6 +50,7 @@ import { leavesLabel } from "./leaves";
 
 const CTA: Partial<Record<NextActionKind, string>> = {
   pay: "Pay for your trip",
+  trip_full: "Already paid? Upload the receipt",
   reupload: "Upload a new receipt",
   pay_balance: "Pay the balance",
   review: "Review this trip",
@@ -67,9 +68,9 @@ function actorLabel(actor: TimelineEvent["actor"], v: BookingView): string {
 
 function expiredWhy(v: BookingView): string {
   if (v.booking.reason) return v.booking.reason;
-  return v.booking.holdReason === "receipt_upload"
-    ? "No receipt was uploaded within 24 hours of approval, so the slots were released."
-    : "The organizer did not answer within 24 hours, so the slots were released.";
+  // The expiry wrote its reason on the timeline (older bookings may say the organizer did not answer).
+  const note = [...v.booking.timeline].reverse().find((e) => e.kind === "expired")?.note;
+  return note ?? "No payment arrived within 24 hours, so the booking expired.";
 }
 
 /** Why a cancelled booking ended, in the traveler's words, with the organizer's reason split out. */
@@ -81,6 +82,7 @@ function cancelStory(v: BookingView): { title: string; reason: string | null; by
   if (kind === "late_review")
     return { title: "Closed after a late-payment review", reason: lateReviewClosedNote(v.payments), byOrganizer: false, label: "Lakbay's reason" };
   if (kind === "overdue") return { title: "Cancelled for an overdue balance", reason, byOrganizer: true };
+  if (kind === "full") return { title: "The trip filled up", reason, byOrganizer: false, label: "What happened" };
   if (kind === "dates")
     return {
       title: "This booking was cancelled",
@@ -259,7 +261,7 @@ export function BookingDetail({ id }: { id: string }) {
         <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         <BookingHeader v={v} />
         <div className="min-w-0 space-y-4">
-        {b.dateChange?.reason && !dateChangeOpen(v, now) && ["pending", "awaiting_payment", "confirmed"].includes(b.status) ? (
+        {b.dateChange?.reason && !dateChangeOpen(v, now) && ["awaiting_payment", "confirmed"].includes(b.status) ? (
           <Notice tone="info" icon="calendar" title={`${v.trip.organizer.brand} rescheduled this trip`}>
             <p>Reason: {b.dateChange.reason}</p>
             <p>
@@ -315,7 +317,7 @@ export function BookingDetail({ id }: { id: string }) {
                 Manage
               </h2>
               <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-card">
-                {["pending", "awaiting_payment", "confirmed", "completed"].includes(b.status) ? (
+                {["awaiting_payment", "confirmed", "completed"].includes(b.status) ? (
                   <ManageLink
                     href={threadHref(dmChannel(b.packageId, user.id))}
                     icon="chat"
@@ -335,7 +337,7 @@ export function BookingDetail({ id }: { id: string }) {
                   <ManageLink
                     href={`/bookings/${b.id}/cancel`}
                     icon="ban"
-                    label="Cancel this request"
+                    label="Cancel this booking"
                     hint={`Nothing is paid yet, so it cancels right away${b.seats > 1 ? `, for all ${b.seats} joiners` : ""}`}
                   />
                 ) : null}
@@ -713,7 +715,7 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
     ? b.status === "declined"
       ? `${v.trip.organizer.brand} declined your request`
       : b.status === "expired"
-        ? "Your hold expired"
+        ? "Your booking expired"
         : story.title
     : a.kind === "review" || a.kind === "reviewed"
       ? "Trip completed"
@@ -797,7 +799,7 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
           {a.deadline ? (
             <p className="mt-3 flex flex-wrap items-baseline gap-x-2 text-ink">
               <span className="text-sm text-ink-3">
-                {a.kind === "pay_balance" ? "Balance due:" : waiting ? "Organizer must answer within:" : "Hold ends:"}
+                {a.kind === "pay_balance" ? "Balance due:" : "Pay within:"}
               </span>
               <Countdown to={a.deadline} />
             </p>

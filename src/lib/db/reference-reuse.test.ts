@@ -1,20 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { approveBooking, rejectReceipt, requestBooking, submitReceipt, verifyReceipt } from "./actions";
+import { rejectReceipt, requestBooking, submitReceipt, verifyReceipt } from "./actions";
 import { createSeed } from "./seed";
 import type { DbState, PaymentMethod } from "./types";
 
 const NOW = new Date("2026-07-24T10:00:00+08:00");
 const PKG = "pk_pulag";
 
-/** Two travelers, each with an approved booking on the same trip. */
+/** Two travelers, each with an unpaid booking on the same trip. */
 function setup() {
   const seed = createSeed(NOW);
-  const org = seed.packages.find((p) => p.id === PKG)!.organizerId;
   const admin = seed.users.find((u) => u.role === "admin")!.id;
   let s: DbState = { ...seed, bookings: seed.bookings.filter((b) => b.travelerId !== "u_ben" && b.travelerId !== "u_ana") };
   const book = (travelerId: string, name: string) => {
     const r = requestBooking(s, { packageId: PKG, travelerId, travelerNames: [name], travelerBirthdates: ["1995-04-12"], plan: "down_plus_balance" }, NOW);
-    s = approveBooking(r.state, { bookingId: r.bookingId, organizerId: org }, NOW);
+    s = r.state;
     return { id: r.bookingId, travelerId };
   };
   const ben = book("u_ben", "Ben Lim");

@@ -36,7 +36,7 @@ describe("refunds", () => {
 
   it("approve → record cancels the booking, frees the slots and marks it refunded", () => {
     const { s, ana, refund } = requested();
-    const before = slotsLeft(siargao(s), s.bookings);
+    const before = slotsLeft(siargao(s), s.bookings, s.payments);
     let n = approveRefund(s, { refundId: refund.id, actorId: ORG1 }, NOW);
     n = approveRefund(n, { refundId: refund.id, actorId: "u_admin" }, NOW);
     expect(n.refunds[0].status).toBe("approved");
@@ -46,7 +46,7 @@ describe("refunds", () => {
     expect(b.status).toBe("cancelled");
     expect(b.paymentStatus).toBe("refunded");
     expect(n.refunds.find((r) => r.id === refund.id)!.amount).toBe(Math.round(bookingView(s, ana.id)!.paid * 0.9));
-    expect(slotsLeft(siargao(n), n.bookings)).toBe(before + ana.seats);
+    expect(slotsLeft(siargao(n), n.bookings, n.payments)).toBe(before + ana.seats);
   });
 
   it("reject needs a reason, keeps the booking confirmed and the traveler's payment partially paid", () => {
@@ -192,14 +192,22 @@ describe("organizer views", () => {
     const s = fresh();
     const ov = organizerOverview(s, "u_org2")!;
     expect(ov.counts.requests).toBe(organizerRequests(s, "u_org2").length);
-    expect(ov.counts.requests).toBeGreaterThan(0); // Ana's pending Sagada request
+    // Bookings need no approval: Ana's unpaid Sagada booking asks nothing of the organizer.
+    expect(organizerRequests(s, "u_org2")).toEqual([]);
+  });
+
+  it("lists joiner changes to answer", () => {
+    const s = fresh();
+    const cara = s.bookings.find((b) => b.packageId === "pk_sagada" && b.status === "confirmed")!;
+    cara.swap = { index: 0, name: "New Joiner", birthdate: "1990-01-01", requestedAt: NOW.toISOString() };
+    expect(organizerRequests(s, "u_org2")).toMatchObject([{ kind: "swap", view: { booking: { id: cara.id } } }]);
   });
 });
 
 describe("cancelKind and refund origin (never parsed from text)", () => {
   it("traveler cancel", () => {
     const s = fresh();
-    const pending = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "pending")!;
+    const pending = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "awaiting_payment")!;
     const n = cancelBooking(s, { bookingId: pending.id, travelerId: "u_ana", reason: "Plans changed" }, NOW);
     const b = n.bookings.find((x) => x.id === pending.id)!;
     expect(b.cancelKind).toBe("traveler");

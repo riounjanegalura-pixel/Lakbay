@@ -72,7 +72,7 @@ function device(server: ReturnType<typeof fakeServer>, session: string | null = 
 
 /** Ben asks for one seat on the first trip that still takes requests. */
 const book = (s: DbState) => {
-  const pkg = s.packages.find((p) => p.status === "published" && p.content.startDate > s.seededAt.slice(0, 10) && slotsLeft(p, s.bookings) > 2)!;
+  const pkg = s.packages.find((p) => p.status === "published" && p.content.startDate > s.seededAt.slice(0, 10) && slotsLeft(p, s.bookings, s.payments) > 2)!;
   const r = requestBooking(s, {
     packageId: pkg.id,
     travelerId: "u_ben",
@@ -298,22 +298,24 @@ describe("createSync", () => {
 describe("many devices going for the last seat at once", () => {
   it("gives it to exactly one, and tells the others", async () => {
     const seed = createSeed();
-    const pkg = seed.packages.find((p) => p.status === "published" && p.content.startDate > seed.seededAt.slice(0, 10) && slotsLeft(p, seed.bookings) > 0)!;
+    const pkg = seed.packages.find((p) => p.status === "published" && p.content.startDate > seed.seededAt.slice(0, 10) && slotsLeft(p, seed.bookings, seed.payments) > 0)!;
     // Leave one seat, then let 20 devices ask for it from the same copy of the data.
-    pkg.content.totalSlots -= slotsLeft(pkg, seed.bookings) - 1;
+    pkg.content.totalSlots -= slotsLeft(pkg, seed.bookings, seed.payments) - 1;
     const server = fakeServer();
     server.row = { data: seed, version: 1 };
     const devices = Array.from({ length: 20 }, () => device(server));
     await Promise.all(devices.map((d) => d.sync.run()));
-    const ask = (s: DbState) => {
+    // A booking takes its seat only once paid: each device books and sends a receipt in one go.
+    const ask = (ref: string) => (s: DbState) => {
       const r = requestBooking(s, { packageId: pkg.id, travelerId: "u_ben", travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan: "full", acknowledgedCloseTrips: true });
-      return { state: r.state, result: r.bookingId };
+      const paid = submitReceipt(r.state, { bookingId: r.bookingId, travelerId: "u_ben", method: "gcash", referenceNumber: ref, receiptName: "r.png", receiptData: null });
+      return { state: paid, result: r.bookingId };
     };
-    // Every device accepts its own request, because none has seen the others yet.
-    devices.forEach((d) => d.commit(ask));
+    // Every device accepts its own booking, because none has seen the others yet.
+    devices.forEach((d, i) => d.commit(ask(`REF${i}`)));
     for (let round = 0; round < 8; round += 1) await Promise.all(devices.map((d) => d.sync.run()));
     const saved = server.row!.data;
-    expect(slotsLeft(saved.packages.find((p) => p.id === pkg.id)!, saved.bookings)).toBe(0);
+    expect(slotsLeft(saved.packages.find((p) => p.id === pkg.id)!, saved.bookings, saved.payments)).toBe(0);
     expect(saved.bookings.length).toBe(seed.bookings.length + 1);
     expect(devices.filter((d) => d.dropped.length)).toHaveLength(19);
   });
@@ -413,7 +415,7 @@ describe("sync tells the truth", () => {
   it("saves what the clock changed without waiting for someone to act", async () => {
     const server = fakeServer();
     const seed = createSeed();
-    const booking = seed.bookings.find((b) => b.status === "pending")!;
+    const booking = seed.bookings.find((b) => b.status === "awaiting_payment" && !seed.payments.some((p) => p.bookingId === b.id))!;
     booking.holdExpiresAt = "2000-01-01T00:00:00Z";
     delete booking.dateChange;
     server.row = { data: seed, version: 1 };

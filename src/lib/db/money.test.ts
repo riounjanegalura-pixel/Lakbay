@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approveBooking, cancelDeparture, reconcile, releasePayout, releaseSeat, requestBooking, requestRefund, submitReceipt, verifyReceipt } from "./actions";
+import { cancelDeparture, reconcile, releasePayout, releaseSeat, requestBooking, requestRefund, submitReceipt, verifyReceipt } from "./actions";
 import { LAKBAY_CUT, canRelease, endOfDay, manilaDate, nextRequiredPayment, releaseDate } from "./rules";
 import { createSeed } from "./seed";
 import type { DbState } from "./types";
@@ -21,7 +21,7 @@ function setup(over: { refundable?: boolean; refundDaysBefore?: number; plan?: "
   const admin = s.users.find((u) => u.role === "admin")!;
   s.bookings = s.bookings.filter((b) => b.travelerId !== ben.id);
   const r = requestBooking(s, { packageId: PKG, travelerId: ben.id, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan: over.plan ?? "down_plus_balance" }, NOW);
-  const state = approveBooking(r.state, { bookingId: r.bookingId, organizerId: pkg.organizerId }, NOW);
+  const state = r.state;
   return { s: state, id: r.bookingId, ben, admin, org: pkg.organizerId };
 }
 type X = ReturnType<typeof setup>;

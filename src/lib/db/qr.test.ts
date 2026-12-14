@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  approveBooking, cancelBooking, dropQrPayment, reconcile, requestBooking, requestRefund,
+  cancelBooking, dropQrPayment, reconcile, requestBooking, requestRefund,
   settleQrPayment, startQrPayment, submitReceipt, verifyReceipt,
 } from "./actions";
 import { bookingTotal, verifiedPaid } from "./rules";
@@ -17,7 +17,7 @@ function approved(plan: PaymentPlan = "down_plus_balance") {
   const admin = seed.users.find((u) => u.role === "admin")!.id;
   seed.bookings = seed.bookings.filter((b) => b.travelerId !== ben);
   const r = requestBooking(seed, { packageId: pkg.id, travelerId: ben, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan }, NOW);
-  const state = approveBooking(r.state, { bookingId: r.bookingId, organizerId: pkg.organizerId }, NOW);
+  const state = r.state;
   return { state, id: r.bookingId, ben, admin, start: pkg.content.startDate };
 }
 const booking = (s: DbState, id: string) => s.bookings.find((b) => b.id === id)!;

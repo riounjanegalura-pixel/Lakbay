@@ -53,10 +53,10 @@ async function load() {
 
 const withoutSession = (s: DbState) => ({ ...s, sessionUserId: null });
 
-/** A pending booking whose hold lapses within a week. */
+/** An unpaid booking whose 24 hours to pay lapse within a week. */
 function heldBooking(s: DbState) {
   const now = Date.now() + s.demoOffsetMs;
-  return s.bookings.find((b) => b.status === "pending" && b.holdExpiresAt && new Date(b.holdExpiresAt).getTime() - now < 7 * DAY)!;
+  return s.bookings.find((b) => b.status === "awaiting_payment" && b.holdExpiresAt && new Date(b.holdExpiresAt).getTime() - now < 7 * DAY)!;
 }
 
 describe("demo snapshot and revert", () => {
@@ -70,7 +70,7 @@ describe("demo snapshot and revert", () => {
     repo.advanceDemoClock(7 * DAY);
     const shifted = db();
     expect(shifted.demoOffsetMs).toBe(7 * DAY);
-    expect(shifted.bookings.find((b) => b.id === held.id)!.status).not.toBe("pending");
+    expect(shifted.bookings.find((b) => b.id === held.id)!.status).not.toBe("awaiting_payment");
 
     repo.revertDemo();
     const after = db();
@@ -227,7 +227,7 @@ describe("demo snapshot and revert", () => {
       repo.advanceDemoClock(7 * DAY);
       await settle();
       expect(row!.data.demoOffsetMs).toBe(7 * DAY);
-      expect(row!.data.bookings.find((b) => b.id === held.id)!.status).not.toBe("pending");
+      expect(row!.data.bookings.find((b) => b.id === held.id)!.status).not.toBe("awaiting_payment");
 
       repo.revertDemo();
       await settle();

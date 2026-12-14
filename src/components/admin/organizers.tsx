@@ -175,8 +175,8 @@ function Organizers({ ctx }: { ctx: AdminCtx }) {
       >
         <p>
           {suspending?.organizer.suspended
-            ? "Their trips show again and can take requests and approvals."
-            : "While suspended, their trips are hidden and take no requests or approvals. Confirmed bookings stay."}
+            ? "Their trips show again and can take bookings."
+            : "While suspended, their trips are hidden and take no new bookings. Confirmed bookings stay."}
         </p>
       </ReasonDialog>
 

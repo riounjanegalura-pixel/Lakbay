@@ -13,6 +13,7 @@ import type { Booking, DbState, Package, PackageContent } from "./types";
  *   more, is dropped; bookings without terms get a snapshot of their package.
  * - v3: bookings the organizer typed in (a removed feature) are dropped with their payments and refunds.
  * - v4: sample trips get a cover. v5: sample (.test) accounts get the demo password.
+ * - v6: there is no organizer approval any more, so a request waiting for one waits for payment instead.
  * - anything else, or data missing its lists: null, and the caller starts from a fresh seed.
  *
  * Never changes the object it is given.
@@ -153,18 +154,37 @@ function fromV4(s: DbState): DbState {
 function fromV5(s: DbState): DbState {
   return {
     ...s,
-    version: DB_VERSION,
+    version: 6,
     users: s.users.map((u) => (u.email.toLowerCase().endsWith(".test") && !u.passwordHash ? { ...u, salt: SEED_SALT, passwordHash: SEED_HASH } : u)),
+  };
+}
+
+/**
+ * Version 6 bookings waited for the organizer's approval ("pending"). Approval is gone: such a booking now waits
+ * for payment, keeping its 24-hour clock. The travel fund it meant to use on approval is not applied; the traveler
+ * pays as usual. Unpaid, it takes no seat (see holdsSeats).
+ */
+function fromV6(s: DbState): DbState {
+  return {
+    ...s,
+    version: DB_VERSION,
+    bookings: s.bookings.map((b): Booking => {
+      if ((b.status as string) !== "pending") return b;
+      const next = { ...b, status: "awaiting_payment" as const, holdReason: "receipt_upload" as const };
+      delete (next as { useFundId?: string }).useFundId;
+      return next;
+    }),
   };
 }
 
 export function migrate(raw: unknown): DbState | null {
   if (!isObject(raw) || !wellFormed(raw)) return null;
   if (raw.version === DB_VERSION) return raw as unknown as DbState;
-  if (raw.version === 2) return fromV5(fromV4(fromV3(fromV2(raw as unknown as DbState))));
-  if (raw.version === 3) return fromV5(fromV4(fromV3(raw as unknown as DbState)));
-  if (raw.version === 4) return fromV5(fromV4(raw as unknown as DbState));
-  if (raw.version === 5) return fromV5(raw as unknown as DbState);
+  if (raw.version === 2) return fromV6(fromV5(fromV4(fromV3(fromV2(raw as unknown as DbState)))));
+  if (raw.version === 3) return fromV6(fromV5(fromV4(fromV3(raw as unknown as DbState))));
+  if (raw.version === 4) return fromV6(fromV5(fromV4(raw as unknown as DbState)));
+  if (raw.version === 5) return fromV6(fromV5(raw as unknown as DbState));
+  if (raw.version === 6) return fromV6(raw as unknown as DbState);
   return null;
 }
 

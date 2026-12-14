@@ -50,13 +50,6 @@ export function PayView({ id }: { id: string }) {
     );
   }
 
-  if (b.status === "pending") {
-    return (
-      <Gate back={back} backLabel="Booking details" icon="clock" title="Nothing to pay yet" action={<ButtonLink href={back} variant="secondary">Booking details</ButtonLink>}>
-        {v.trip.organizer.brand} hasn&apos;t approved your request. You pay only after approval, and this page will show exactly how much.
-      </Gate>
-    );
-  }
   if (["declined", "expired", "cancelled"].includes(b.status)) {
     const word = b.status === "declined" ? "declined" : b.status === "expired" ? "expired" : "cancelled";
     return (
@@ -64,6 +57,10 @@ export function PayView({ id }: { id: string }) {
         There is nothing to pay on it.
         {gaveUpSeat(v)
           ? ` ${b.cancelKind === "dates" ? "You cancelled after the date change" : "You gave up your seat"}. What you paid stays with ${v.trip.organizer.brand} under this booking's terms, and nothing more is owed.`
+          : b.cancelKind === "full"
+            ? waiting
+              ? " The trip filled up before your payment, so the booking was closed. Lakbay is checking your receipt and refunds all of it once it is verified."
+              : ` The trip filled up before your payment arrived, so the booking was closed.${v.paid > 0 ? " All of what you paid is owed back to you." : ""}`
           : b.cancelKind === "late_review" && lateClosedWords(v.payments, v.refunds, v.paid)
             ? ` ${lateClosedWords(v.payments, v.refunds, v.paid)}`
             : v.paid > 0
@@ -155,7 +152,7 @@ export function PayView({ id }: { id: string }) {
     );
   }
 
-  return <PayForm v={v} onSent={() => setSent(true)} />;
+  return <PayForm v={v} full={v.seatRoom} onSent={() => setSent(true)} />;
 }
 
 function SubmittedReceipt({ p }: { p: Payment }) {
@@ -186,7 +183,8 @@ function SubmittedReceipt({ p }: { p: Payment }) {
   );
 }
 
-function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
+/** `full`: the trip no longer has room for this booking (free seats left). Nothing is asked for then: no QR code, no amount, no account. Only a receipt for money already sent, to refund. */
+function PayForm({ v, full, onSent }: { v: BookingView; full: number | null; onSent: () => void }) {
   const db = useDb();
   const b = v.booking;
   const next = v.nextRequired!;
@@ -204,8 +202,18 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
   const isRejected = b.paymentStatus === "receipt_rejected" && rejected;
   const user = db ? currentUser(db) : null;
   // QR is the main way; the receipt form is the backup, and opens by itself after a rejected receipt.
-  const [useReceipt, setUseReceipt] = useState(!!isRejected);
-  const title = isRejected ? "Upload a new receipt" : next.kind === "balance" ? "Pay your balance" : "Pay for your trip";
+  const [chosenReceipt, setUseReceipt] = useState(!!isRejected);
+  const useReceipt = chosenReceipt || full !== null;
+  const title =
+    full !== null
+      ? full === 0
+        ? "This trip is full"
+        : `Only ${full} slot${full === 1 ? "" : "s"} left`
+      : isRejected
+        ? "Upload a new receipt"
+        : next.kind === "balance"
+          ? "Pay your balance"
+          : "Pay for your trip";
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -241,7 +249,19 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
       <BookingPageHead v={v} title={title} />
 
       <div className="mt-4 space-y-3">
-        {isRejected ? (
+        {full !== null ? (
+          <Notice tone="danger" icon="ban" title="Don't send any money">
+            <p>
+              Other joiners paid first, and this trip no longer has room for your {b.seats} {b.seats === 1 ? "joiner" : "joiners"}, so this booking can&apos;t be paid.
+              It expires by itself, or you can cancel it on the booking page.
+            </p>
+            <p className="mt-1">
+              <strong>Already sent the money?</strong> Upload the receipt below. Your booking closes and takes no seat, and Lakbay refunds all of it once
+              the receipt is checked.
+            </p>
+          </Notice>
+        ) : null}
+        {full === null && isRejected ? (
           <section aria-labelledby="rej-h" className="rounded-lg border-2 border-danger/40 bg-danger-wash p-4 sm:p-5">
             <h2 id="rej-h" className="flex items-center gap-2 text-lg font-bold text-danger">
               <Icon name="alert" size={20} />
@@ -254,13 +274,16 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
             </p>
           </section>
         ) : null}
-        {b.status === "awaiting_payment" && v.holdDeadline ? (
-          <Notice tone="warn" icon="hourglass" title="Your slots are held until you pay">
+        {full === null && b.status === "awaiting_payment" && v.holdDeadline ? (
+          <Notice tone="warn" icon="hourglass" title="Pay to take your seats">
             <p className="flex flex-wrap items-baseline gap-x-2">
               <span>Pay within</span>
               <Countdown to={v.holdDeadline} className="text-ink" />
             </p>
-            <p className="mt-0.5">If no payment arrives in time, the hold expires and the slots go to other joiners.</p>
+            <p className="mt-0.5">
+              Your seats are taken once your payment is in. Until then, other joiners who pay first can fill the trip, and then this booking can&apos;t be
+              paid. If no payment arrives in time, the booking expires.
+            </p>
           </Notice>
         ) : null}
         {v.overdue ? (
@@ -296,9 +319,12 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
       ) : (
       <form noValidate onSubmit={submit} aria-label="Upload a payment receipt" className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10">
         <div className="space-y-8">
-          <Button type="button" variant="secondary" onClick={() => setUseReceipt(false)}>
-            Pay by QR instead
-          </Button>
+          {full === null ? (
+            <Button type="button" variant="secondary" onClick={() => setUseReceipt(false)}>
+              Pay by QR instead
+            </Button>
+          ) : null}
+          {full === null ? (
           <section aria-labelledby="send-h" className="space-y-4">
             <div>
               <h2 id="send-h" className="text-xl font-bold">
@@ -347,10 +373,29 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
               {HELD}
             </p>
           </section>
+          ) : (
+            <fieldset>
+              <legend className="field-label">How you sent it</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(["gcash", "bank"] as const).map((m) => (
+                  <label
+                    key={m}
+                    className={cx(
+                      "choice flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-card px-3.5 py-2.5",
+                      method === m ? "border-harbor bg-harbor-wash/50" : "border-line-2",
+                    )}
+                  >
+                    <input type="radio" name="method" value={m} checked={method === m} onChange={() => setMethod(m)} className="size-[1.125rem]" />
+                    <span className="font-semibold">{METHOD[m]}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
 
           <section aria-labelledby="up-h" className="space-y-3">
             <h2 id="up-h" className="text-xl font-bold">
-              <span className="font-mono text-base text-harbor">2</span> Upload the receipt
+              {full === null ? <span className="font-mono text-base text-harbor">2</span> : null} Upload the receipt
             </h2>
             <Field label="Reference number" hint="From your GCash or bank receipt." error={referenceError}>
               {(ids) => (
@@ -387,15 +432,20 @@ function PayForm({ v, onSent }: { v: BookingView; onSent: () => void }) {
                 </Notice>
               </div>
             ) : null}
-            <p className="text-sm text-ink-3">Lakbay verifies it. Your hold stops counting down as soon as it&apos;s sent.</p>
+            <p className="text-sm text-ink-3">
+              {full === null ? "Lakbay verifies it. Your hold stops counting down as soon as it's sent." : "Lakbay checks it and refunds all of the money that arrived."}
+            </p>
           </section>
         </div>
         <LedgerCard v={v} className="lg:row-span-2" />
         {/* Last in the form so it can stay sticky across the whole form on phones and tablets.
             Nothing focusable sits between the upload and here, so the tab order is unchanged. */}
-        <SubmitBar figureLabel={`${KIND[next.kind]} to send`} figure={<Money amount={next.amount} />}>
+        <SubmitBar
+          figureLabel={full === null ? `${KIND[next.kind]} to send` : "Booking"}
+          figure={full === null ? <Money amount={next.amount} /> : "Closes when sent"}
+        >
           <Button type="submit" variant="primary" loading={busy}>
-            {busy ? "Sending receipt" : "Send receipt to Lakbay"}
+            {busy ? "Sending receipt" : full === null ? "Send receipt to Lakbay" : "Send receipt for a refund"}
           </Button>
         </SubmitBar>
       </form>

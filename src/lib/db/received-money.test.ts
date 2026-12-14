@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approveBooking, decideLatePayment, reconcile, recordRefund, refundRejectedPayment, rejectReceipt, requestBooking, submitReceipt, verifyReceipt } from "./actions";
+import { decideLatePayment, reconcile, recordRefund, refundRejectedPayment, rejectReceipt, requestBooking, submitReceipt, verifyReceipt } from "./actions";
 import { closedRejectedReceipts } from "./organizer-selectors";
 import { createSeed } from "./seed";
 import { heldAmount } from "./rules";
@@ -17,7 +17,7 @@ function paid() {
   seed.bookings = seed.bookings.filter((b) => b.travelerId !== ben);
   const r = requestBooking(seed, { packageId: pkg.id, travelerId: ben, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan: "full" }, NOW);
   const bookingId = r.bookingId;
-  let s = approveBooking(r.state, { bookingId, organizerId: pkg.organizerId }, NOW);
+  let s = r.state;
   const due = s.bookings.find((b) => b.id === bookingId)!;
   s = submitReceipt(s, { bookingId, travelerId: ben, method: "gcash", receiptName: "r.png", receiptData: null, referenceNumber: "REF1" }, NOW);
   const payment = s.payments.find((p) => p.bookingId === due.id)!;

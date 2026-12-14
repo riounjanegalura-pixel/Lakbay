@@ -67,8 +67,8 @@ function Receipts({ ctx }: { ctx: OrgCtx }) {
             icon="receipt"
             title="No receipts waiting"
             action={
-              <ButtonLink href="/organizer/requests" variant="secondary">
-                Booking requests
+              <ButtonLink href="/organizer/departures" variant="secondary">
+                See your departures
               </ButtonLink>
             }
           >

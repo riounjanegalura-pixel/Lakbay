@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Help" };
 const SECTIONS = [
   { id: "booking", title: "How booking works" },
   { id: "paying", title: "Paying" },
-  { id: "holds", title: "The 24-hour holds" },
+  { id: "holds", title: "Seats and the 24 hours to pay" },
   { id: "cancelling", title: "Cancelling and refunds" },
   { id: "dates", title: "Date changes" },
   { id: "minimum", title: "Minimum joiners" },
@@ -20,10 +20,9 @@ const SECTIONS = [
   { id: "accounts", title: "Your account" },
 ];
 
-/** Same five steps, same words, as the booking progress on every booking screen. */
+/** Same four steps, same words, as the booking progress on every booking screen. */
 const STEPS = [
-  ["Request", "Choose a trip, say how many are going and name each joiner. Nothing is paid yet."],
-  ["Organizer approves", "The organizer accepts or declines. If they decline, you see their reason and nothing is charged."],
+  ["Book", "Choose a trip, say how many are going and name each joiner. There is no approval to wait for, and nothing is paid yet."],
   ["Pay", "Scan the QR code on the pay page with GCash, Maya or your bank app. You can also send the money another way and upload the receipt with its reference number."],
   ["Lakbay verifies", "A QR payment is checked by itself. Lakbay checks an uploaded receipt against what it received."],
   ["Confirmed", "Your seat is yours. If you chose a down payment, the balance is due by the date on the trip."],
@@ -78,7 +77,7 @@ export default function HelpPage() {
 
       <div className="mt-6 max-w-[68ch] space-y-10">
         <Section id="booking" title="How booking works">
-          <p>Every booking goes through the same five steps, and the booking page always shows which one you are on and who it is waiting for.</p>
+          <p>Every booking goes through the same four steps, and the booking page always shows which one you are on and who it is waiting for.</p>
           <ol className="space-y-3">
             {STEPS.map(([t, body], i) => (
               <li key={t} className="flex gap-3">
@@ -113,22 +112,22 @@ export default function HelpPage() {
           </ul>
         </Section>
 
-        <Section id="holds" title="The 24-hour holds">
+        <Section id="holds" title="Seats and the 24 hours to pay">
           <p>
-            Sending a request <strong>holds your slots</strong>, so nobody else can take them while you wait. Trips can never be oversold: when every
-            slot is taken or held, the trip shows Full and can&apos;t be requested.
+            A booking <strong>takes its slots once your payment is in</strong>: a receipt waiting for review, a verified payment or travel fund
+            credit. Until then it holds nothing, and someone who pays first can take the last slots. Trips can never be oversold: when every slot is
+            taken, the trip shows Full and can&apos;t be booked or paid for. A QR payment that arrives after the trip filled is refunded in full.
           </p>
           <ul className="list-disc space-y-1.5 pl-5">
-            <li>The organizer has 24 hours to answer your request.</li>
-            <li>Once approved, you have 24 hours to pay by QR or upload your receipt.</li>
+            <li>Once you book, you have 24 hours to pay by QR or upload your receipt.</li>
             <li>A submitted receipt stops the clock. A rejected receipt starts a new 24 hours.</li>
           </ul>
-          <p>If a hold runs out, the slots are released and the booking shows as expired. Nothing is charged.</p>
+          <p>If the 24 hours run out, the booking shows as expired. Nothing is charged.</p>
         </Section>
 
         <Section id="cancelling" title="Cancelling and refunds">
           <p>
-            <strong>Nothing paid yet?</strong> You can cancel a pending or unpaid request at once from the booking page.
+            <strong>Nothing paid yet?</strong> You can cancel an unpaid booking at once from the booking page.
           </p>
           <p>
             <strong>Already paid?</strong> Ask for a refund from the booking page.
@@ -172,7 +171,7 @@ export default function HelpPage() {
             </li>
             <li>While the change waits for your answer, payments and the 24-hour hold pause, and no overdue notice is sent.</li>
             <li>
-              If you have not answered by the new start date, the hold and the balance pause end: a held request expires and an unpaid balance
+              If you have not answered by the new start date, the pauses end: an unpaid booking expires and an unpaid balance
               counts as overdue.
             </li>
             <li>Accepting gives you a new balance due date, and a hold that was running starts a fresh 24 hours.</li>

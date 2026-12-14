@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approveBooking, decideLatePayment, recordRefund, requestBooking, submitReceipt, verifyReceipt } from "@/lib/db/actions";
+import { decideLatePayment, recordRefund, requestBooking, submitReceipt, verifyReceipt } from "@/lib/db/actions";
 import { manilaDate } from "@/lib/db/rules";
 import { createSeed } from "@/lib/db/seed";
 import { bookingView } from "@/lib/db/selectors";
@@ -23,7 +23,7 @@ function lateState(plan: "full" | "down_plus_balance", got: number) {
   const admin = s.users.find((u) => u.role === "admin")!;
   s.bookings = s.bookings.filter((b) => b.travelerId !== ben.id);
   const r = requestBooking(s, { packageId: PKG, travelerId: ben.id, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan }, NOW);
-  let st = approveBooking(r.state, { bookingId: r.bookingId, organizerId: pkg.organizerId }, NOW);
+  let st = r.state;
   st = submitReceipt(st, { bookingId: r.bookingId, travelerId: ben.id, method: "gcash", referenceNumber: "REF1", receiptName: "r.png", receiptData: null }, NOW);
   const payId = st.payments.at(-1)!.id;
   st = verifyReceipt(st, { paymentId: payId, adminId: admin.id, amountReceived: got }, at(61));

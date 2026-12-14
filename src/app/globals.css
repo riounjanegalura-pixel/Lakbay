@@ -975,7 +975,7 @@ html:has(.submit-bar) {
     line-height: 1.5;
   }
 
-  /* Booking journey: five steps, the current one marked by shape and words. */
+  /* Booking journey: four steps, the current one marked by shape and words. */
   .journey-node {
     display: grid;
     place-items: center;
@@ -1307,7 +1307,7 @@ html:has(.submit-bar) {
   }
 
   /*
-   * The route strip above "How booking works" (route-ticket.tsx): five stops on a line and a
+   * The route strip above "How booking works" (route-ticket.tsx): four stops on a line and a
    * ticket at stop 1. Its height is fixed here, so the 3D scene arriving over it never shifts
    * layout. The scene reads every position from these boxes (stops, ticket), so the poster is its
    * first frame and the 280ms crossfade is invisible. Stops and words stay HTML on top.
@@ -1447,7 +1447,7 @@ html:has(.submit-bar) {
     position: absolute;
     z-index: 2;
     inset-block-start: var(--route-y);
-    inset-inline-start: calc(var(--pad) + var(--i) * (100% - 2 * var(--pad)) / 4);
+    inset-inline-start: calc(var(--pad) + var(--i) * (100% - 2 * var(--pad)) / var(--last, 3));
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1668,7 +1668,7 @@ html:has(.submit-bar) {
 /*
  * The pinned booking journey (booking-journey.tsx). Signed out, motion welcome, a capable device
  * (no html[data-motion="lite"]), a screen tall enough to hold the stage, and the scene not ruled
- * out ([data-journey="static"]): a 400svh track with a sticky stage, where the five steps share one
+ * out ([data-journey="static"]): a 400svh track with a sticky stage, where the four steps share one
  * place and the current one ([data-active]) shows. The component reads "pinned" back from the
  * stage's position. Unlayered, so it wins over the list's grid utilities.
  */
@@ -1685,7 +1685,7 @@ html:has(.submit-bar) {
     min-block-size: 100svh;
     padding-block: 1.5rem;
   }
-  /* --pad is at least half the ticket, so it never clips at stop 1 or stop 5. */
+  /* --pad is at least half the ticket, so it never clips at the first or last stop. */
   html[data-auth="out"]:not([data-motion="lite"]) .journey:not([data-journey="static"]) .route-ticket {
     --pad: 3rem;
     --tw: 5.5rem;

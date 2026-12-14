@@ -58,7 +58,7 @@ export function ReviewView({ id }: { id: string }) {
     const why =
       b.status === "confirmed"
         ? `You can review ${v.trip.c.name} once the trip ends on ${formatDate(v.trip.c.endDate)}. You'll get a notification.`
-        : b.status === "pending" || b.status === "awaiting_payment"
+        : b.status === "awaiting_payment"
           ? "This booking isn't confirmed yet. Only completed trips can be reviewed, once each."
           : `This booking is ${BOOKING_STATUS[b.status].label.toLowerCase()}, so there is no trip to review. Only completed trips can be reviewed, once each.`;
     return (

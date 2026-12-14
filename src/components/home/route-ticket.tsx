@@ -13,7 +13,7 @@ const RouteTicketScene = dynamic(() => import("./route-ticket-scene").then((m) =
 });
 
 /** Short words under the stops: the same ones the booking progress shows on a phone. */
-const SHORT = ["Request", "Approve", "Pay", "Verify", "Confirmed"] as const;
+const SHORT = ["Book", "Pay", "Verify", "Confirmed"] as const;
 
 type Status = "poster" | "loading" | "live" | "off" | "failed";
 
@@ -27,7 +27,7 @@ type Props = {
 };
 
 /**
- * "How booking works" as a strip: a ticket waiting at stop 1 of five. Its size comes from CSS
+ * "How booking works" as a strip: a ticket waiting at stop 1 of four. Its size comes from CSS
  * alone (.route-ticket), so nothing shifts when the scene arrives. The poster (a ticket drawn in
  * HTML at stop 1) is always rendered; over it, the 3D scene makes the ticket hop from stop to stop
  * as the strip scrolls up the screen, or as the pinned journey is scrolled through. The stops and
@@ -127,7 +127,7 @@ export function RouteTicket({ progress, reached = 0, onOff }: Props) {
         </SceneBoundary>
       ) : null}
       {BOOKING_STEPS.map((s, i) => (
-        <span key={s.title} className="rt-stop" data-reached={i === 0 ? "" : undefined} style={{ "--i": i } as CSSProperties}>
+        <span key={s.title} className="rt-stop" data-reached={i === 0 ? "" : undefined} style={{ "--i": i, "--last": BOOKING_STEPS.length - 1 } as CSSProperties}>
           <span className="rt-dot">{i + 1}</span>
           <span className="rt-word">{SHORT[i]}</span>
         </span>

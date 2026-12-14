@@ -3,9 +3,7 @@ import {
   requestRefund,
   rescheduleDeparture,
   respondToDateChange,
-  approveBooking,
   cancelBooking,
-  declineBooking,
   reconcile,
   rejectReceipt,
   requestBooking,
@@ -19,7 +17,6 @@ import { RuleError, type DbState } from "./types";
 
 const NOW = new Date("2026-12-01T02:00:00Z");
 const fresh = () => createSeed(NOW);
-const ORG = "u_org2"; // owns Pulag, Sagada, Batanes
 const hours = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
 
 function request(s: DbState, pkg: string, names: string[], plan: "full" | "down_plus_balance" = "down_plus_balance") {
@@ -32,28 +29,22 @@ describe("slots", () => {
   it("shows a full trip as full and refuses requests", () => {
     const s = fresh();
     const moalboal = s.packages.find((p) => p.id === "pk_moalboal")!;
-    expect(slotsLeft(moalboal, s.bookings)).toBe(0);
+    expect(slotsLeft(moalboal, s.bookings, s.payments)).toBe(0);
     expect(() => request(s, "pk_moalboal", ["Zed One"])).toThrow(/full/i);
   });
 
-  it("never oversells: a request larger than the slots left is refused", () => {
+  it("never oversells: a booking larger than the slots left is refused, and a paid one takes its slots", () => {
     const s = fresh();
-    const batanes = s.packages.find((p) => p.id === "pk_batanes")!;
-    const left = slotsLeft(batanes, s.bookings);
-    expect(left).toBe(2);
-    expect(() => request(s, "pk_batanes", ["A One", "B Two", "C Three"])).toThrow(RuleError);
-    const { state } = request(s, "pk_batanes", ["A One", "B Two"]);
-    expect(slotsLeft(state.packages.find((p) => p.id === "pk_batanes")!, state.bookings)).toBe(0);
-    expect(() => request(state, "pk_batanes", ["C Three"])).toThrow(/full/i);
-  });
-
-  it("frees slots when a request is declined, cancelled or expires", () => {
-    let s = fresh();
-    const r = request(s, "pk_pulag", ["Ben Lim", "Ria Lim"]);
-    s = r.state;
-    const before = slotsLeft(s.packages.find((p) => p.id === "pk_pulag")!, s.bookings);
-    s = declineBooking(s, { bookingId: r.bookingId, organizerId: ORG, reason: "Date conflict" }, NOW);
-    expect(slotsLeft(s.packages.find((p) => p.id === "pk_pulag")!, s.bookings)).toBe(before + 2);
+    const batanes = () => s.packages.find((p) => p.id === "pk_batanes")!;
+    // Ana's unpaid Batanes booking (its receipt was rejected) takes no slot.
+    const left = slotsLeft(batanes(), s.bookings, s.payments);
+    expect(left).toBe(3);
+    expect(() => request(s, "pk_batanes", ["A One", "B Two", "C Three", "D Four"])).toThrow(RuleError);
+    const { state, bookingId } = request(s, "pk_batanes", ["A One", "B Two", "C Three"]);
+    expect(slotsLeft(batanes(), state.bookings, state.payments)).toBe(3);
+    const paid = receipt(state, bookingId);
+    expect(slotsLeft(batanes(), paid.bookings, paid.payments)).toBe(0);
+    expect(() => request(paid, "pk_batanes", ["E Five"])).toThrow(/full/i);
   });
 
   it("requires 1-4 seats and every full name", () => {
@@ -65,18 +56,15 @@ describe("slots", () => {
 });
 
 describe("booking path", () => {
-  it("request → approve → receipt → verify → confirmed", () => {
+  it("book → receipt → verify → confirmed, with no approval step", () => {
     let s = fresh();
     const { state, bookingId } = request(s, "pk_pulag", ["Ben Lim", "Ria Lim"], "down_plus_balance");
     s = state;
     let b = s.bookings.find((x) => x.id === bookingId)!;
-    expect(b.status).toBe("pending");
+    expect(b.status).toBe("awaiting_payment");
     expect(b.seats).toBe(2);
     expect(bookingTotal(b)).toBe(3300 * 2);
-
-    s = approveBooking(s, { bookingId, organizerId: ORG }, NOW);
-    b = s.bookings.find((x) => x.id === bookingId)!;
-    expect(b.status).toBe("awaiting_payment");
+    expect(bookingView(s, bookingId)!.nextAction.kind).toBe("pay");
 
     s = receipt(s, bookingId);
     const pay = s.payments.find((p) => p.bookingId === bookingId)!;
@@ -90,15 +78,10 @@ describe("booking path", () => {
     expect(b.paymentStatus).toBe("partially_paid");
   });
 
-  it("only the trip's organizer can approve", () => {
-    const { state, bookingId } = request(fresh(), "pk_pulag", ["Ben Lim"]);
-    expect(() => approveBooking(state, { bookingId, organizerId: "u_org1" }, NOW)).toThrow(/organizer/i);
-  });
-
   it("pay in full confirms on the full amount", () => {
     let s = fresh();
     const r = request(s, "pk_pulag", ["Ben Lim"], "full");
-    s = approveBooking(r.state, { bookingId: r.bookingId, organizerId: ORG }, NOW);
+    s = r.state;
     s = receipt(s, r.bookingId);
     const pay = s.payments.find((p) => p.bookingId === r.bookingId)!;
     expect(pay.kind).toBe("full");
@@ -118,28 +101,21 @@ describe("booking path", () => {
 });
 
 describe("holds", () => {
-  it("expires an unanswered request after 24h and frees the slots", () => {
+  it("expires a booking with no payment after 24h; it never took a slot", () => {
     let s = fresh();
     const r = request(s, "pk_pulag", ["Ben Lim"]);
-    const before = slotsLeft(r.state.packages.find((p) => p.id === "pk_pulag")!, r.state.bookings);
+    const before = slotsLeft(r.state.packages.find((p) => p.id === "pk_pulag")!, r.state.bookings, r.state.payments);
     s = reconcile(r.state, new Date(NOW.getTime() + HOLD_MS + 1000));
-    expect(s.bookings.find((x) => x.id === r.bookingId)!.status).toBe("expired");
-    // Other seeded holds expire at the same time, so at least this seat is freed.
-    expect(slotsLeft(s.packages.find((p) => p.id === "pk_pulag")!, s.bookings)).toBeGreaterThanOrEqual(before + 1);
-  });
-
-  it("expires an approved booking with no receipt after 24h", () => {
-    let s = fresh();
-    const r = request(s, "pk_pulag", ["Ben Lim"]);
-    s = approveBooking(r.state, { bookingId: r.bookingId, organizerId: ORG }, NOW);
-    s = reconcile(s, new Date(NOW.getTime() + HOLD_MS + 1000));
-    expect(s.bookings.find((x) => x.id === r.bookingId)!.status).toBe("expired");
+    const b = s.bookings.find((x) => x.id === r.bookingId)!;
+    expect(b.status).toBe("expired");
+    expect(b.timeline.at(-1)!.note).toMatch(/no payment arrived within 24 hours/i);
+    expect(slotsLeft(s.packages.find((p) => p.id === "pk_pulag")!, s.bookings, s.payments)).toBe(before);
   });
 
   it("a submitted receipt stops the clock; a rejected one restarts it", () => {
     let s = fresh();
     const r = request(s, "pk_pulag", ["Ben Lim"]);
-    s = approveBooking(r.state, { bookingId: r.bookingId, organizerId: ORG }, NOW);
+    s = r.state;
     s = receipt(s, r.bookingId);
     expect(s.bookings.find((x) => x.id === r.bookingId)!.holdExpiresAt).toBeNull();
     // 3 days later the booking is still alive.
@@ -157,11 +133,10 @@ describe("holds", () => {
     expect(s.bookings.find((x) => x.id === r.bookingId)!.holdExpiresAt).toBeNull();
   });
 
-  it("requires a reason to reject a receipt or decline a request", () => {
+  it("requires a reason to reject a receipt", () => {
     let s = fresh();
     const r = request(s, "pk_pulag", ["Ben Lim"]);
-    expect(() => declineBooking(r.state, { bookingId: r.bookingId, organizerId: ORG, reason: " " }, NOW)).toThrow();
-    s = approveBooking(r.state, { bookingId: r.bookingId, organizerId: ORG }, NOW);
+    s = r.state;
     s = receipt(s, r.bookingId);
     const pay = s.payments.find((p) => p.bookingId === r.bookingId)!;
     expect(() => rejectReceipt(s, { paymentId: pay.id, adminId: "u_admin", reason: "" }, NOW)).toThrow();
@@ -169,7 +144,7 @@ describe("holds", () => {
 });
 
 describe("cancel", () => {
-  it("lets a traveler cancel a pending or unpaid request at once", () => {
+  it("lets a traveler cancel an unpaid booking at once", () => {
     const r = request(fresh(), "pk_pulag", ["Ben Lim"]);
     const s = cancelBooking(r.state, { bookingId: r.bookingId, travelerId: "u_ben" }, NOW);
     expect(s.bookings.find((x) => x.id === r.bookingId)!.status).toBe("cancelled");
@@ -247,7 +222,7 @@ describe("refund request", () => {
 
   it("refuses with no money paid, no reason, or someone else's booking", () => {
     const s = fresh();
-    const unpaid = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "pending")!;
+    const unpaid = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "awaiting_payment")!;
     expect(() => requestRefund(s, { bookingId: unpaid.id, travelerId: "u_ana", reason: "x" }, NOW)).toThrow();
     const ana = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
     expect(() => requestRefund(s, { bookingId: ana.id, travelerId: "u_ana", reason: " " }, NOW)).toThrow(/why/i);

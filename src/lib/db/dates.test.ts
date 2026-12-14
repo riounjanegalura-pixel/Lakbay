@@ -124,7 +124,7 @@ describe("accepting new dates", () => {
     s = move(s, "pk_sagada", 30);
     const at = days(2); // the original hold has long passed
     s = answer(s, pending, true, at);
-    expect(bookingOf(s, pending.id).status).toBe("pending");
+    expect(bookingOf(s, pending.id).status).toBe("awaiting_payment");
     expect(bookingOf(s, pending.id).holdExpiresAt).toBe(new Date(at.getTime() + HOLD_MS).toISOString());
 
     let t = fresh();
@@ -143,7 +143,7 @@ describe("a hold waits for the date change answer, but not forever", () => {
     s = move(s, "pk_sagada", 30);
     const newStart = pkgOf(s, "pk_sagada").content.startDate;
     const r = reconcile(s, new Date(startOfDay(newStart).getTime() - 1));
-    expect(bookingOf(r, pending.id).status).toBe("pending");
+    expect(bookingOf(r, pending.id).status).toBe("awaiting_payment");
   });
 
   it("expires from the new start day if nobody answered", () => {

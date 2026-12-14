@@ -21,22 +21,27 @@ function ownedBookingIds(s: DbState, organizerId: string): Set<string> {
 export interface RequestRow {
   view: BookingView;
   traveler: User;
-  /** Slots left on the trip right now (this request's seats are already held). */
-  slotsLeft: number;
+  /** A joiner change to approve or decline, or an overdue balance the organizer may cancel for. */
+  kind: "swap" | "overdue";
   /** The same account holds another booking on this trip. */
   samePerson: boolean;
 }
 
-/** Pending requests, soonest hold expiry first. */
+/**
+ * What a joiner's booking needs from the organizer: a joiner change to answer, or an overdue balance.
+ * Bookings need no approval: a new booking only waits for its payment. Joiner changes first, then overdue, oldest first.
+ */
 export function organizerRequests(s: DbState, organizerId: string): RequestRow[] {
   const mine = ownedBookingIds(s, organizerId);
   return s.bookings
-    .filter((b) => mine.has(b.id) && b.status === "pending")
+    .filter((b) => mine.has(b.id))
     .map((b) => bookingView(s, b.id))
     .filter((v): v is BookingView => v !== null)
-    // Soonest running deadline first; holds paused for a date change answer go last.
-    .sort((a, b) => (a.holdDeadline ?? "~").localeCompare(b.holdDeadline ?? "~"))
-    .map((view) => ({ view, traveler: userOf(s, view.booking.travelerId), slotsLeft: view.trip.slotsLeft, samePerson: otherBookingsSameTrip(s, view.booking.id).length > 0 }));
+    .flatMap((view): RequestRow[] => {
+      const kind = view.booking.swap && view.booking.status === "confirmed" ? "swap" : view.overdue ? "overdue" : null;
+      return kind ? [{ view, kind, traveler: userOf(s, view.booking.travelerId), samePerson: otherBookingsSameTrip(s, view.booking.id).length > 0 }] : [];
+    })
+    .sort((a, b) => (a.kind === b.kind ? a.view.booking.createdAt.localeCompare(b.view.booking.createdAt) : a.kind === "swap" ? -1 : 1));
 }
 
 export interface ReceiptRow {
@@ -170,9 +175,10 @@ export function organizerOverdue(s: DbState, organizerId: string): OverdueRow[] 
 export interface PackageRow {
   pkg: Package;
   trip: TripView;
-  /** Seats held by pending, awaiting payment, confirmed or completed bookings. */
+  /** Seats taken: bookings with money in (see holdsSeats). */
   taken: number;
-  pendingRequests: number;
+  /** Joiner changes waiting for the organizer's answer. */
+  swaps: number;
 }
 
 export function organizerPackages(s: DbState, organizerId: string): PackageRow[] {
@@ -182,8 +188,8 @@ export function organizerPackages(s: DbState, organizerId: string): PackageRow[]
     .map(({ pkg, trip }) => ({
       pkg,
       trip,
-      taken: slotsTaken(s.bookings, pkg.id),
-      pendingRequests: s.bookings.filter((b) => b.packageId === pkg.id && b.status === "pending").length,
+      taken: slotsTaken(s.bookings, s.payments, pkg.id),
+      swaps: s.bookings.filter((b) => b.packageId === pkg.id && b.status === "confirmed" && b.swap).length,
     }))
     .sort((a, b) => (b.pkg.createdAt ?? "").localeCompare(a.pkg.createdAt ?? ""));
 }
@@ -196,7 +202,7 @@ export interface Joiner {
 /** Everyone holding or having held seats on a departure (excludes declined/expired/cancelled). */
 export function departureJoiners(s: DbState, packageId: string): Joiner[] {
   return s.bookings
-    .filter((b) => b.packageId === packageId && ["pending", "awaiting_payment", "confirmed", "completed"].includes(b.status))
+    .filter((b) => b.packageId === packageId && ["awaiting_payment", "confirmed", "completed"].includes(b.status))
     .map((b) => bookingView(s, b.id))
     .filter((v): v is BookingView => v !== null)
     .map((view) => ({ view, traveler: userOf(s, view.booking.travelerId) }));

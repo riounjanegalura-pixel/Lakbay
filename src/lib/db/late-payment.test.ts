@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  approveBooking, decideLatePayment, reconcile, recordRefund, requestBooking, submitReceipt, verifyReceipt,
+  decideLatePayment, reconcile, recordRefund, requestBooking, submitReceipt, verifyReceipt,
 } from "./actions";
 import { cancelDeparture, cancelOverdueBooking } from "./actions";
 import { canOrganizerCancelOverdue, isOverdue, lateReview, manilaDate, refundAfterFee, startOfDay } from "./rules";
@@ -30,7 +30,7 @@ function setup(content: { refundable?: boolean; refundDaysBefore?: number } = {}
   s.bookings = s.bookings.filter((b) => b.travelerId !== ben.id);
   if (fund) s.travelFunds = [{ id: "tf_late", travelerId: ben.id, organizerId: pkg.organizerId, total: fund, amount: fund, expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
   const r = requestBooking(s, { packageId: PKG, travelerId: ben.id, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan, ...(fund ? { useFundId: "tf_late" } : {}) }, NOW);
-  let st = approveBooking(r.state, { bookingId: r.bookingId, organizerId: pkg.organizerId }, NOW);
+  let st = r.state;
   st = submitReceipt(st, { bookingId: r.bookingId, travelerId: ben.id, method: "gcash", referenceNumber: "REF1", receiptName: "r.png", receiptData: null }, NOW);
   const payId = st.payments.at(-1)!.id;
   return { st, id: r.bookingId, payId, ben: ben.id, admin: admin.id };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approveBooking, declineBooking, reconcile, requestBooking, rescheduleDeparture, respondToDateChange, submitReceipt, verifyReceipt } from "./actions";
+import { reconcile, requestBooking, rescheduleDeparture, respondToDateChange, submitReceipt, verifyReceipt } from "./actions";
 import { canRelease, heldAmount, manilaDate } from "./rules";
 import { createSeed } from "./seed";
 import { bookingView, fundsFor } from "./selectors";
@@ -24,7 +24,7 @@ function setup(min = 5) {
   const admin = s.users.find((u) => u.role === "admin")!.id;
   s.bookings = s.bookings.filter((b) => b.travelerId !== ben);
   const r = requestBooking(s, { packageId: "pk_move", travelerId: ben, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan: "full" }, NOW);
-  let state = approveBooking(r.state, { bookingId: r.bookingId, organizerId: org }, NOW);
+  let state = r.state;
   state = submitReceipt(state, { bookingId: r.bookingId, travelerId: ben, method: "gcash", referenceNumber: "R1", receiptName: "r.png", receiptData: null }, NOW);
   state = verifyReceipt(state, { paymentId: state.payments.at(-1)!.id, adminId: admin, amountReceived: 2000 }, NOW);
   state = rescheduleDeparture(state, { packageId: "pk_move", organizerId: org, startDate: day(90), endDate: day(92), reason: "Not enough joiners" }, NOW);
@@ -111,27 +111,24 @@ describe("using a travel fund", () => {
     expect(fundsFor(s, x.ben, x.org, new Date(NOW.getTime() + 366 * 86_400_000))).toEqual([]);
   });
 
-  it("pays up to the total on approval and keeps the rest", () => {
+  it("pays up to the total as soon as the booking is made and keeps the rest", () => {
     const x = setup();
     const r = book(x, decline(x, "fund"));
-    expect(r.state.travelFunds![0].amount).toBe(2000);
-    const s = approveBooking(r.state, { bookingId: r.bookingId, organizerId: x.org }, NOW);
+    const s = r.state;
     expect(s.payments.find((p) => p.bookingId === r.bookingId)).toMatchObject({ method: "fund", amount: 1500, status: "verified" });
     expect(s.travelFunds![0].amount).toBe(500);
     expect(s.bookings.find((b) => b.id === r.bookingId)!.status).toBe("confirmed");
   });
 
-  it("is untouched by a declined request, and gets its money back when a part-paid booking expires", () => {
+  it("part-pays a booking at once, holding its seat, and gets its money back when the booking expires", () => {
     const x = setup();
     const funded = decline(x, "fund");
-    const r = book(x, funded);
-    expect(declineBooking(r.state, { bookingId: r.bookingId, organizerId: x.org, reason: "Full van" }, NOW).travelFunds![0].amount).toBe(2000);
-
     funded.packages.find((p) => p.id === "pk_next")!.content.pricePerSeat = 3000;
     const big = book(x, funded);
-    const approved = approveBooking(big.state, { bookingId: big.bookingId, organizerId: x.org }, NOW);
-    expect(approved.travelFunds![0].amount).toBe(0);
-    const expired = reconcile(approved, new Date(NOW.getTime() + 25 * 3_600_000));
+    const booked = big.state;
+    expect(booked.travelFunds![0].amount).toBe(0);
+    expect(booked.bookings.find((b) => b.id === big.bookingId)!.status).toBe("awaiting_payment");
+    const expired = reconcile(booked, new Date(NOW.getTime() + 25 * 3_600_000));
     expect(expired.travelFunds![0].amount).toBe(2000);
     expect(expired.refunds.filter((f) => f.bookingId === big.bookingId)).toEqual([]);
   });

@@ -176,7 +176,6 @@ function CancelForm({ v }: { v: BookingView }) {
   const b = v.booking;
   const [reason, setReason] = useState("");
   const { busy, error, run } = useSubmit();
-  const pending = b.status === "pending";
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -186,8 +185,8 @@ function CancelForm({ v }: { v: BookingView }) {
 
   return (
     <>
-      <BookingPageHead v={v} title="Cancel this request" progress={false} />
-      <form onSubmit={submit} className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10" aria-label="Cancel request">
+      <BookingPageHead v={v} title="Cancel this booking" progress={false} />
+      <form onSubmit={submit} className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10" aria-label="Cancel booking">
         <div className="space-y-5">
           <section aria-labelledby="what-h" className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
             <h2 id="what-h" className="text-lg font-bold">
@@ -198,11 +197,7 @@ function CancelForm({ v }: { v: BookingView }) {
                 {b.seats === 1 ? "Your seat is cancelled." : `All ${b.seats} seats (${b.travelerNames.join(", ")}) are cancelled. You can't cancel single seats.`}
               </Bullet>
               <Bullet>Nothing has been paid, so there is nothing to refund.</Bullet>
-              <Bullet>
-                The held {b.seats === 1 ? "slot goes" : "slots go"} back to {v.trip.organizer.brand}, and they are told
-                {pending ? " so they don't need to answer." : "."}
-              </Bullet>
-              <Bullet>This can&apos;t be undone. To go later, send a new request if slots are still open.</Bullet>
+              <Bullet>This can&apos;t be undone. To go later, book again if slots are still open.</Bullet>
             </ul>
           </section>
           <Field label="Reason (optional)" hint="Shared with the organizer.">

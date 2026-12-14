@@ -130,14 +130,15 @@ describe("a date change the traveler answers", () => {
     expect(titles(n, ORG1)).toContain("Joiner cancelled after the date change");
   });
 
-  it("declining with nothing paid just cancels, and frees the slots", () => {
+  it("declining with nothing paid just cancels; the unpaid booking held no slots", () => {
     let s = fresh();
     const r = requestBooking(s, { packageId: "pk_siargao", travelerId: "u_ben", travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-01-01"], plan: "full" }, NOW);
     s = moved(r.state);
     const before = tripView(s, "pk_siargao")!.slotsLeft;
     const n = respondToDateChange(s, { bookingId: r.bookingId, travelerId: "u_ben", accept: false }, NOW);
     expect(n.refunds.some((x) => x.bookingId === r.bookingId)).toBe(false);
-    expect(tripView(n, "pk_siargao")!.slotsLeft).toBe(before + 1);
+    expect(n.bookings.find((b) => b.id === r.bookingId)!.status).toBe("cancelled");
+    expect(tripView(n, "pk_siargao")!.slotsLeft).toBe(before);
   });
 
   it("only the traveler can answer", () => {

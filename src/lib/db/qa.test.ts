@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  approveBooking,
   approvePackage,
   cancelDeparture,
   createReport,
-  declineBooking,
   reconcile,
   rejectRefund,
   replyToReport,
@@ -48,20 +46,11 @@ describe("a package under review must stay complete", () => {
 });
 
 describe("hold deadlines are enforced at the moment of the action", () => {
-  it("an organizer cannot approve or decline a request whose 24h lapsed", () => {
+  it("a traveler cannot upload a receipt more than 24h after booking", () => {
     const s = fresh();
     const r = requestBooking(s, { packageId: "pk_pulag", travelerId: "u_ben", travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-01-01"], plan: "full" }, NOW);
     const late = new Date(NOW.getTime() + HOLD_MS + 10_000);
-    expect(() => approveBooking(r.state, { bookingId: r.bookingId, organizerId: ORG2 }, late)).toThrow(/expired/i);
-    expect(() => declineBooking(r.state, { bookingId: r.bookingId, organizerId: ORG2, reason: "no" }, late)).toThrow(/expired/i);
-  });
-
-  it("a traveler cannot upload a receipt after the 24h after approval", () => {
-    const s = fresh();
-    const r = requestBooking(s, { packageId: "pk_pulag", travelerId: "u_ben", travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-01-01"], plan: "full" }, NOW);
-    const approved = approveBooking(r.state, { bookingId: r.bookingId, organizerId: ORG2 }, NOW);
-    const late = new Date(NOW.getTime() + HOLD_MS + 10_000);
-    expect(() => receipt(approved, r.bookingId, "u_ben", late)).toThrow(/expired/i);
+    expect(() => receipt(r.state, r.bookingId, "u_ben", late)).toThrow(/expired/i);
   });
 });
 

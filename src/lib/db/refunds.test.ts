@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  approveBooking,
   approvePackage,
   approveRefund,
   cancelDeparture,
@@ -226,7 +225,6 @@ describe("a booking keeps the refund terms it was made under", () => {
     const r = requestBooking(s, { packageId: "pk_siargao", travelerId: "u_ben", travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-01-01"], plan: "full" }, NOW);
     s = r.state;
     expect(s.bookings.find((b) => b.id === r.bookingId)!.refundTerms).toMatchObject({ refundable: false, refundPolicy: "Non-refundable." });
-    s = approveBooking(s, { bookingId: r.bookingId, organizerId: ORG1 }, NOW);
     s = submitReceipt(s, { bookingId: r.bookingId, travelerId: "u_ben", method: "gcash", referenceNumber: "REF1", receiptName: "r.jpg", receiptData: null }, NOW);
     const pay = s.payments.find((p) => p.bookingId === r.bookingId)!;
     s = verifyReceipt(s, { paymentId: pay.id, adminId: "u_admin", amountReceived: s.payments.find((q) => q.id === pay.id)!.amount }, NOW);

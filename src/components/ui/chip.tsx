@@ -43,7 +43,6 @@ export function Chip({
 type Meta = { label: string; tone: Tone; icon: IconName };
 
 export const BOOKING_STATUS: Record<BookingStatus, Meta> = {
-  pending: { label: "Pending", tone: "warn", icon: "clock" },
   awaiting_payment: { label: "Awaiting payment", tone: "warn", icon: "wallet" },
   confirmed: { label: "Confirmed", tone: "ok", icon: "check" },
   completed: { label: "Completed", tone: "info", icon: "flag" },

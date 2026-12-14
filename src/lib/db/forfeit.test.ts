@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reconcile, requestBooking, approveBooking, submitReceipt, verifyReceipt } from "./actions";
+import { reconcile, requestBooking, submitReceipt, verifyReceipt } from "./actions";
 import { FORFEIT_DAYS, manilaDate, slotsLeft, startOfDay } from "./rules";
 import { createSeed } from "./seed";
 import type { DbState } from "./types";
@@ -17,7 +17,7 @@ function setup() {
   const admin = s.users.find((u) => u.role === "admin")!.id;
   s.bookings = s.bookings.filter((b) => b.travelerId !== ben);
   const r = requestBooking(s, { packageId: pkg.id, travelerId: ben, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan: "down_plus_balance" }, NOW);
-  let st: DbState = approveBooking(r.state, { bookingId: r.bookingId, organizerId: pkg.organizerId }, NOW);
+  let st: DbState = r.state;
   st = submitReceipt(st, { bookingId: r.bookingId, travelerId: ben, method: "gcash", receiptName: "r.png", receiptData: null, referenceNumber: "REF1" }, NOW);
   const p = st.payments.find((x) => x.bookingId === r.bookingId)!;
   st = verifyReceipt(st, { paymentId: p.id, adminId: admin, amountReceived: 500 }, NOW);
@@ -31,12 +31,12 @@ describe("an unpaid balance a week before departure", () => {
 
   it("cancels the booking, keeps the down payment and keeps the seat empty", () => {
     const x = setup();
-    const before = slotsLeft(x.s.packages.find((p) => p.id === x.pkg)!, x.s.bookings);
+    const before = slotsLeft(x.s.packages.find((p) => p.id === x.pkg)!, x.s.bookings, x.s.payments);
     const r = reconcile(x.s, forfeitAt);
     const b = booking(r, x.id);
     expect(b).toMatchObject({ status: "cancelled", cancelKind: "overdue", seatsKept: true });
     expect(r.refunds.some((f) => f.bookingId === x.id)).toBe(false);
-    expect(slotsLeft(r.packages.find((p) => p.id === x.pkg)!, r.bookings)).toBe(before);
+    expect(slotsLeft(r.packages.find((p) => p.id === x.pkg)!, r.bookings, r.payments)).toBe(before);
   });
 
   it("tells the traveler and the organizer once", () => {

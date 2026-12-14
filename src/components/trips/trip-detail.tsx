@@ -131,7 +131,7 @@ export function TripDetail({ id }: { id: string }) {
           {canRequest ? (
             touched ? (
               <ButtonLink href={`/trips/${trip.pkg.id}/book?seats=${n}`} variant="primary">
-                Request to join
+                Book this trip
               </ButtonLink>
             ) : (
               <ButtonLink href="#booking" variant="primary" onClick={() => setTouched(true)}>
@@ -202,7 +202,7 @@ function TripHeader({ trip, canSave }: { trip: TripView; canSave: boolean }) {
               <span className="tabular">{formatDate(balanceDueFor(c), { month: "short", day: "numeric" })}</span>
             </>
           ) : (
-            "In full once approved"
+            "In full within 24 hours of booking"
           )}
         </Fact>
         <Fact icon="shield" term="Refund">
@@ -333,11 +333,11 @@ function PriceCard({
             ) : null}
           </dl>
           <p className="text-sm text-ink-3">
-            {dp ? "Pay in full or with a down payment. " : ""}Up to {MAX_SEATS} joiners per request, named on it. You pay nothing yet. The organizer answers within 24 hours
-            and your slots are held meanwhile.
+            {dp ? "Pay in full or with a down payment. " : ""}Up to {MAX_SEATS} joiners per booking, named on it. There is no approval to wait for: pay within 24 hours
+            of booking, and your slots are taken once your payment is in.
           </p>
           <ButtonLink href={`/trips/${trip.pkg.id}/book?seats=${seats}`} variant="primary" block className="hidden lg:inline-flex">
-            Request to join
+            Book this trip
           </ButtonLink>
         </>
       ) : (
