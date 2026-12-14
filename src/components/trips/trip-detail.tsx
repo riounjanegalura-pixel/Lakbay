@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { MAX_SEATS, balanceDueFor, nowOf, tripView, useDb, type TripView } from "@/lib/db/repo";
+import { balanceDueFor, currentUser, liveBookingOnTrip, nowOf, tripView, useDb, type TripView } from "@/lib/db/repo";
 import { formatDate, formatDateRange, formatRefundWindow, formatTime } from "@/lib/format";
 import { SaveToggle } from "./save-trip";
 import { ButtonLink } from "@/components/ui/button";
@@ -64,8 +64,10 @@ export function TripDetail({ id }: { id: string }) {
 
   const cancelled = trip.pkg.status === "cancelled";
   const departed = trip.c.startDate <= today;
-  const canRequest = !cancelled && !departed && !trip.isFull;
-  const maxSeats = Math.max(1, Math.min(MAX_SEATS, trip.slotsLeft));
+  const user = currentUser(db);
+  const mine = user ? liveBookingOnTrip(db.bookings, user.id, trip.pkg.id) : undefined;
+  const canRequest = !cancelled && !departed && !trip.isFull && !mine;
+  const maxSeats = Math.max(1, trip.slotsLeft);
   // The latest organizer reschedule, only while it still describes the dates shown.
   const moves = trip.pkg.reschedules ?? [];
   const last = moves[moves.length - 1];
@@ -99,7 +101,7 @@ export function TripDetail({ id }: { id: string }) {
 
       <aside aria-label="Price and request" className="mt-6 space-y-4 [grid-area:price] lg:sticky lg:top-6 lg:mt-0">
         <div id="booking" className="scroll-mt-4">
-          <PriceCard trip={trip} seats={n} maxSeats={maxSeats} onSeats={(k) => { setTouched(true); setSeats(k); }} canRequest={canRequest} />
+          <PriceCard trip={trip} seats={n} maxSeats={maxSeats} onSeats={(k) => { setTouched(true); setSeats(k); }} canRequest={canRequest} mineId={mine?.id} />
         </div>
         <div className="hidden space-y-4 lg:block">
           <RefundSummary trip={trip} />
@@ -124,6 +126,8 @@ export function TripDetail({ id }: { id: string }) {
                   for {n} {n === 1 ? "joiner" : "joiners"}
                 </p>
               </>
+            ) : mine ? (
+              <p className="font-semibold">You already booked this trip</p>
             ) : (
               <SlotsChip trip={trip} />
             )}
@@ -277,12 +281,15 @@ function PriceCard({
   maxSeats,
   onSeats,
   canRequest,
+  mineId,
 }: {
   trip: TripView;
   seats: number;
   maxSeats: number;
   onSeats: (n: number) => void;
   canRequest: boolean;
+  /** This account's live booking on the trip, if any. */
+  mineId?: string;
 }) {
   const { c } = trip;
   const total = c.pricePerSeat * seats;
@@ -312,11 +319,6 @@ function PriceCard({
       {canRequest ? (
         <>
           <Stepper label="Joiners" value={seats} max={maxSeats} onChange={onSeats} unit={(k) => (k === 1 ? "joiner" : "joiners")} />
-          {maxSeats < MAX_SEATS ? (
-            <p className="-mt-2 text-sm text-ink-3">
-              Up to {maxSeats} {maxSeats === 1 ? "joiner" : "joiners"}: that is all the slots left.
-            </p>
-          ) : null}
           <dl className="space-y-2 border-t border-line pt-3 text-[0.9375rem]">
             <Row term={`Total for ${seats}`} strong>
               <Money amount={total} />
@@ -333,13 +335,20 @@ function PriceCard({
             ) : null}
           </dl>
           <p className="text-sm text-ink-3">
-            {dp ? "Pay in full or with a down payment. " : ""}Up to {MAX_SEATS} joiners per booking, named on it. There is no approval to wait for: pay within 24 hours
+            {dp ? "Pay in full or with a down payment. " : ""}Every joiner is named on the booking. There is no approval to wait for: pay within 24 hours
             of booking, and your slots are taken once your payment is in.
           </p>
           <ButtonLink href={`/trips/${trip.pkg.id}/book?seats=${seats}`} variant="primary" block className="hidden lg:inline-flex">
             Book this trip
           </ButtonLink>
         </>
+      ) : mineId ? (
+        <div className="space-y-3 border-t border-line pt-3">
+          <p className="font-semibold">You already booked this trip</p>
+          <ButtonLink href={`/bookings/${mineId}`} variant="primary" block>
+            View your booking
+          </ButtonLink>
+        </div>
       ) : (
         <div className="space-y-3 border-t border-line pt-3">
           <p className="text-ink-2">

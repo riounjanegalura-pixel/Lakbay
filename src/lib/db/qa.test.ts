@@ -4,11 +4,10 @@ import {
   cancelDeparture,
   createReport,
   reconcile,
-  rejectRefund,
   replyToReport,
   resolveReport,
   requestBooking,
-  requestRefund,
+  cancelForCredit,
   savePackage,
   submitPackageForReview,
   submitReceipt,
@@ -63,18 +62,25 @@ describe("slots cannot be oversold by approving an edit", () => {
   });
 });
 
+/** A refund already owed and waiting to be sent (an older traveler request, as migrated). */
+const owed = (s: DbState, bookingId: string): DbState => {
+  const n = structuredClone(s);
+  n.refunds.push({ id: `rf_open_${n.refunds.length}`, bookingId, amount: 100, reason: "Changed plans", origin: "traveler", status: "approved", mandatory: true, requestedAt: new Date(0).toISOString() });
+  return n;
+};
+
 describe("refunds and receipts cannot conflict", () => {
   it("blocks a refund request while a receipt is being checked", () => {
     const s = fresh();
     const ana = anaConfirmed(s);
     const withReceipt = receipt(s, ana.id, "u_ana"); // the balance receipt
-    expect(() => requestRefund(withReceipt, { bookingId: ana.id, travelerId: "u_ana", reason: "Changed plans" }, NOW)).toThrow(/still being checked/i);
+    expect(() => cancelForCredit(withReceipt, { bookingId: ana.id, travelerId: "u_ana", reason: "Changed plans" }, NOW)).toThrow(/still being checked/i);
   });
 
   it("blocks new payments while a refund is open, and shows nothing payable", () => {
     const s = fresh();
     const ana = anaConfirmed(s);
-    const open = requestRefund(s, { bookingId: ana.id, travelerId: "u_ana", reason: "Changed plans" }, NOW);
+    const open = owed(s, ana.id);
     expect(() => receipt(open, ana.id, "u_ana")).toThrow(/refund is open/i);
     expect(bookingView(open, ana.id)!.nextRequired).toBeNull();
   });
@@ -91,11 +97,11 @@ describe("refunds and receipts cannot conflict", () => {
   it("cancelling a departure answers an open refund instead of opening a second one", () => {
     const s = fresh();
     const ana = anaConfirmed(s);
-    const asked = requestRefund(s, { bookingId: ana.id, travelerId: "u_ana", reason: "Changed plans" }, NOW);
+    const asked = owed(s, ana.id);
     const n = cancelDeparture(asked, { packageId: "pk_siargao", organizerId: ORG1, reason: "Typhoon" }, NOW);
     const rfs = n.refunds.filter((r) => r.bookingId === ana.id);
     expect(rfs.length).toBe(1);
-    expect(rfs[0].status).toBe("organizer_approved");
+    expect(rfs[0].status).toBe("approved");
   });
 });
 
@@ -140,17 +146,17 @@ describe("requests", () => {
 });
 
 describe("a booking with an open refund does not complete", () => {
-  it("stays confirmed while the refund is open, completes after it is rejected", () => {
+  it("stays confirmed while the refund is open, completes once it is closed", () => {
     const s = fresh();
     const ana = anaConfirmed(s);
     const pkg = s.packages.find((p) => p.id === ana.packageId)!;
     // Only a fully paid booking completes: pay the rest first.
     s.payments.push({ ...s.payments.find((p) => p.bookingId === ana.id && p.status === "verified")!, id: "pay_rest", amount: bookingBalance(ana) });
     const after = new Date(endOfDay(pkg.content.endDate).getTime() + 60_000);
-    const asked = requestRefund(s, { bookingId: ana.id, travelerId: "u_ana", reason: "Changed plans" }, NOW);
+    const asked = owed(s, ana.id);
     expect(reconcile(asked, after).bookings.find((b) => b.id === ana.id)!.status).toBe("confirmed");
     const rf = asked.refunds.find((r) => r.bookingId === ana.id)!;
-    const rejected = rejectRefund(asked, { refundId: rf.id, actorId: ORG1, reason: "Past the free window" }, NOW);
+    const rejected = { ...asked, refunds: asked.refunds.map((r) => (r.id === rf.id ? { ...r, status: "rejected" as const } : r)) };
     expect(reconcile(rejected, after).bookings.find((b) => b.id === ana.id)!.status).toBe("completed");
   });
 });

@@ -14,7 +14,7 @@ import type {
 } from "./types";
 
 /** Bump with a step in migrate.ts so saved data is upgraded, not replaced. */
-export const DB_VERSION = 7;
+export const DB_VERSION = 8;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -600,6 +600,7 @@ export function createSeed(now: Date = new Date()): DbState {
     bookings,
     payments,
     refunds: [],
+    credits: [],
     reviews: [],
     questions: [],
     messages: [],

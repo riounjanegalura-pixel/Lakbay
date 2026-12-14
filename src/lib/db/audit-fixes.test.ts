@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import * as A from "./actions";
 import { daysBefore, heldAmount, startOfDay } from "./rules";
 import { createSeed } from "./seed";
-import { adminRefunds } from "./organizer-selectors";
 import type { DbState, PackageContent } from "./types";
 
 const NOW = new Date("2026-12-01T02:00:00Z");
@@ -40,8 +39,9 @@ const bk = (s: DbState, id: string) => s.bookings.find((b) => b.id === id)!;
 const refundOf = (s: DbState, id: string) => s.refunds.find((r) => r.bookingId === id)!;
 
 function send(x: Base, s: DbState, refundId: string) {
-  const approvedState = A.approveRefund(s, { refundId, actorId: x.admin }, NOW);
-  return A.recordRefund(approvedState, { refundId, actorId: x.admin, reference: "OUT1" }, NOW);
+  const bookingId = s.refunds.find((r) => r.id === refundId)!.bookingId;
+  const withNumber = A.setRefundGcash(s, { bookingId, travelerId: x.ben, gcash: "09171234567" }, NOW);
+  return A.recordRefund(withNumber, { refundId, actorId: x.admin, reference: "OUT1" }, NOW);
 }
 
 describe("C1: returning extra money keeps the booking", () => {
@@ -84,25 +84,21 @@ describe("C3: a waiting receipt can still be checked", () => {
   });
 });
 
-describe("C4: fund credit never turns into cash", () => {
+describe("C4: credit spent on a booking", () => {
   function funded() {
     const x = base();
     const price = x.pkg.content.pricePerSeat;
-    x.s.travelFunds = [{ id: "tf_t", travelerId: x.ben, organizerId: x.org, total: price, amount: price, expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
-    return { x, price, a: approved(x, { useFundId: "tf_t" }) };
+    x.s.credits = [{ id: "tf_t", travelerId: x.ben, total: price, amount: price, issuedAt: "2026-01-01T00:00:00.000Z", expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
+    return { x, price, a: approved(x, {}) };
   }
-  it("a refund on a fund-paid booking goes back to the fund, less the fee", () => {
+  it("comes back as new credit, less the fee, when the traveler cancels; the fee stays held", () => {
     const { x, price, a } = funded();
-    let s = A.requestRefund(a.s, { bookingId: a.id, travelerId: x.ben, reason: "Cannot go" }, NOW);
-    const rf = refundOf(s, a.id);
-    expect(rf.amount).toBe(0);
-    expect(rf.fundCredit).toBe(price - Math.round(price * 0.1));
-    s = A.approveRefund(s, { refundId: rf.id, actorId: x.org }, NOW);
-    s = A.approveRefund(s, { refundId: rf.id, actorId: x.admin }, NOW);
-    expect(refundOf(s, a.id).status).toBe("recorded");
+    const s = A.cancelForCredit(a.s, { bookingId: a.id, travelerId: x.ben, reason: "Cannot go" }, NOW);
+    expect(s.refunds.some((r) => r.bookingId === a.id)).toBe(false);
     expect(bk(s, a.id).status).toBe("cancelled");
-    expect(s.travelFunds![0].amount).toBe(rf.fundCredit);
-    expect(heldAmount(a.id, s.payments, s.refunds, s.travelFunds)).toBe(price - rf.fundCredit!);
+    const back = price - Math.round(price * 0.1);
+    expect(s.credits.find((c) => c.sourceBookingId === a.id)!.amount).toBe(back);
+    expect(heldAmount(a.id, s.payments, s.refunds, s.credits)).toBe(price - back);
   });
 });
 
@@ -166,27 +162,6 @@ describe("C10: a full payment checked after departure", () => {
   });
 });
 
-describe("D3: a refund never waits on the organizer forever", () => {
-  function requested() {
-    const x = base();
-    const a = paid(x);
-    return { x, id: a.id, s: A.requestRefund(a.s, { bookingId: a.id, travelerId: x.ben, reason: "Cannot go" }, NOW) };
-  }
-  it("the traveler can withdraw it", () => {
-    const { x, id, s } = requested();
-    const out = A.withdrawRefund(s, { refundId: refundOf(s, id).id, travelerId: x.ben }, NOW);
-    expect(out.refunds.some((r) => r.bookingId === id)).toBe(false);
-    expect(bk(out, id).paymentStatus).toBe("fully_paid");
-  });
-  it("the admin can answer after 3 days, not before", () => {
-    const { x, id, s } = requested();
-    const refundId = refundOf(s, id).id;
-    expect(() => A.approveRefund(s, { refundId, actorId: x.admin }, later(2))).toThrow(/organizer/);
-    expect(adminRefunds({ ...s, demoOffsetMs: later(4).getTime() - Date.now() }).open.some((r) => r.refund.id === refundId)).toBe(true);
-    expect(refundOf(A.approveRefund(s, { refundId, actorId: x.admin }, later(4)), id).status).toBe("organizer_approved");
-  });
-});
-
 describe("M3: an organizer can take back what is waiting", () => {
   it("withdraws a pending edit and a listing in review, and deletes a draft", () => {
     const x = base();
@@ -219,18 +194,19 @@ describe("M4: an ended trip with a balance unpaid is closed", () => {
   });
 });
 
-describe("M5: travel funds do not fail quietly", () => {
-  it("says so when the chosen fund is used up at booking", () => {
+describe("M5: Lakbay credit does not fail quietly", () => {
+  it("a used-up credit is simply not applied", () => {
     const x = base();
-    x.s.travelFunds = [{ id: "tf_t", travelerId: x.ben, organizerId: x.org, total: 500, amount: 0, expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
-    expect(() => ask(x, x.s, { useFundId: "tf_t" })).toThrow(/travel fund/i);
+    x.s.credits = [{ id: "tf_t", travelerId: x.ben, total: 500, amount: 0, issuedAt: "2026-01-01T00:00:00.000Z", expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
+    const r = ask(x, x.s, {});
+    expect(r.state.payments.some((p) => p.bookingId === r.bookingId)).toBe(false);
   });
-  it("reminds once before a fund expires", () => {
+  it("reminds once before credit expires", () => {
     const x = base();
-    x.s.travelFunds = [{ id: "tf_t", travelerId: x.ben, organizerId: x.org, total: 500, amount: 500, expiresOn: "2026-12-20", sourceBookingId: "bk_old" }];
+    x.s.credits = [{ id: "tf_t", travelerId: x.ben, total: 500, amount: 500, issuedAt: "2026-01-01T00:00:00.000Z", expiresOn: "2026-12-20", sourceBookingId: "bk_old" }];
     const once = A.reconcile(x.s, NOW);
-    expect(once.notifications.filter((n) => n.title === "Travel fund expires soon")).toHaveLength(1);
-    expect(A.reconcile(once, NOW).notifications.filter((n) => n.title === "Travel fund expires soon")).toHaveLength(1);
+    expect(once.notifications.filter((n) => n.title === "Lakbay credit expires soon")).toHaveLength(1);
+    expect(A.reconcile(once, NOW).notifications.filter((n) => n.title === "Lakbay credit expires soon")).toHaveLength(1);
   });
 });
 
@@ -261,8 +237,8 @@ describe("M2 and M8", () => {
   });
   it("returned fund credit does not read as a rejected receipt", () => {
     const x = base();
-    x.s.travelFunds = [{ id: "tf_t", travelerId: x.ben, organizerId: x.org, total: 500, amount: 500, expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
-    const a = approved(x, { useFundId: "tf_t" });
+    x.s.credits = [{ id: "tf_t", travelerId: x.ben, total: 500, amount: 500, issuedAt: "2026-01-01T00:00:00.000Z", expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
+    const a = approved(x, {});
     expect(bk(A.reconcile(a.s, later(2)), a.id).paymentStatus).toBe("unpaid");
   });
 });

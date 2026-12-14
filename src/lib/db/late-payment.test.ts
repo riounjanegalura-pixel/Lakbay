@@ -28,8 +28,8 @@ function setup(content: { refundable?: boolean; refundDaysBefore?: number } = {}
   const ben = s.users.find((u) => u.email === "ben@example.test")!;
   const admin = s.users.find((u) => u.role === "admin")!;
   s.bookings = s.bookings.filter((b) => b.travelerId !== ben.id);
-  if (fund) s.travelFunds = [{ id: "tf_late", travelerId: ben.id, organizerId: pkg.organizerId, total: fund, amount: fund, expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
-  const r = requestBooking(s, { packageId: PKG, travelerId: ben.id, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan, ...(fund ? { useFundId: "tf_late" } : {}) }, NOW);
+  if (fund) s.credits = [{ id: "tf_late", travelerId: ben.id, total: fund, amount: fund, issuedAt: "2026-01-01T00:00:00.000Z", expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
+  const r = requestBooking(s, { packageId: PKG, travelerId: ben.id, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan, refundGcash: "09171234567" }, NOW);
   let st = r.state;
   st = submitReceipt(st, { bookingId: r.bookingId, travelerId: ben.id, method: "gcash", referenceNumber: "REF1", receiptName: "r.png", receiptData: null }, NOW);
   const payId = st.payments.at(-1)!.id;
@@ -373,19 +373,19 @@ describe("round 4: closing on a decision", () => {
   const decide = (s: DbState, x: X, decision: "refund_per_policy" | "no_refund") =>
     decideLatePayment(s, { paymentId: x.payId, adminId: x.admin, decision, note: "Because" }, at(62));
 
-  it.each(["refund_per_policy", "no_refund"] as const)("gives the travel fund back, and refunds only cash (%s)", (d) => {
+  it.each(["refund_per_policy", "no_refund"] as const)("gives the Lakbay credit back, and refunds only cash (%s)", (d) => {
     const x = setup({}, "full", 300);
     const st = short(x);
-    expect(st.travelFunds![0].amount).toBe(0);
+    expect(st.credits[0].amount).toBe(0);
     const s = decide(st, x, d);
     expect(book(x, s).status).toBe("cancelled");
-    expect(s.travelFunds![0].amount).toBe(300);
+    expect(s.credits[0].amount).toBe(300);
     expect(s.payments.find((p) => p.bookingId === x.id && p.method === "fund")!.status).toBe("rejected");
     const rf = s.refunds.find((r) => r.bookingId === x.id);
     if (d === "refund_per_policy") expect(rf!.amount).toBe(450);
     else expect(rf).toBeUndefined();
     const n = s.notifications.find((q) => q.userId === x.ben && q.title === "Booking closed")!;
-    expect(n.body).toMatch(/₱300 .*travel fund/);
+    expect(n.body).toMatch(/₱300 .*Lakbay credit/);
   });
 
   it.each(["refund_per_policy", "no_refund"] as const)("sends the traveler one notice (%s)", (d) => {

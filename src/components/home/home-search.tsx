@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState, useSyncExternalStore } from "react";
-import { MAX_SEATS, publishedTrips, useDb, type TripView } from "@/lib/db/repo";
+import { publishedTrips, useDb, type TripView } from "@/lib/db/repo";
 import { formatDate, formatPeso } from "@/lib/format";
 import { Icon } from "@/components/ui/icon";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/shadcn/select";
@@ -36,7 +36,7 @@ function SearchSelect({
   trips,
 }: {
   id: string;
-  name: "month" | "max" | "slots";
+  name: "month" | "max";
   label: string;
   /** The first option is the "no limit" one, with value "". */
   options: Option[];
@@ -176,16 +176,8 @@ export function HomeSearch({ id = "home", quiet = false, className = "mt-8 md:mt
               />
             </div>
             <div id={`${id}-slots-field`} className="ticket-field ticket-field-extra">
-              <SearchSelect
-                id={`${id}-slots`}
-                name="slots"
-                label="How many of you"
-                trips={loaded}
-                options={[
-                  { value: "", label: "Not sure yet" },
-                  ...Array.from({ length: MAX_SEATS }, (_, i) => ({ value: String(i + 1), label: i === 0 ? "Just me" : `${i + 1} of us` })),
-                ]}
-              />
+              <label htmlFor={`${id}-slots`}>How many of you</label>
+              <input id={`${id}-slots`} name="slots" type="number" min={1} step={1} inputMode="numeric" placeholder="Not sure yet" className="ticket-control" />
             </div>
           </div>
           <div className="perforation" aria-hidden="true" />

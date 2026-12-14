@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cancelDeparture, reconcile, releasePayout, releaseSeat, requestBooking, requestRefund, submitReceipt, verifyReceipt } from "./actions";
+import { cancelDeparture, reconcile, releasePayout, releaseSeat, requestBooking, submitReceipt, verifyReceipt } from "./actions";
 import { LAKBAY_CUT, canRelease, endOfDay, manilaDate, nextRequiredPayment, releaseDate } from "./rules";
 import { createSeed } from "./seed";
 import type { DbState } from "./types";
@@ -71,7 +71,7 @@ describe("Lakbay checks receipts", () => {
     const x = setup();
     const s = reconcile(pay(x, 700), new Date(NOW.getTime() + 25 * 3_600_000));
     expect(booking(x, s).status).toBe("expired");
-    expect(s.refunds.find((r) => r.bookingId === x.id)).toMatchObject({ amount: 700, status: "organizer_approved" });
+    expect(s.refunds.find((r) => r.bookingId === x.id)).toMatchObject({ amount: 700, status: "approved" });
   });
 });
 
@@ -103,7 +103,8 @@ describe("release to the organizer", () => {
   it("is refused while an active booking is not fully paid or has an open refund", () => {
     const x = setup({ refundDaysBefore: 14 });
     expect(canRelease(pay(x, 1000), x.id, new Date(NOW.getTime() + 50 * 86_400_000))).toBe(false);
-    const asked = requestRefund(pay(x, 1000, 1000), { bookingId: x.id, travelerId: x.ben.id, reason: "Cannot go" }, NOW);
+    const paid = pay(x, 1000, 1000);
+    const asked = { ...paid, refunds: [...paid.refunds, { id: "rf_open", bookingId: x.id, amount: 900, reason: "Cannot go", origin: "traveler" as const, status: "approved" as const, mandatory: true, requestedAt: NOW.toISOString() }] };
     expect(() => release(x, asked)).toThrow(/refund/);
   });
 

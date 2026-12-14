@@ -78,7 +78,7 @@ describe("migrate", () => {
 
   it("returns current-version data as it is", () => {
     const s = createSeed(NOW);
-    expect(DB_VERSION).toBe(7);
+    expect(DB_VERSION).toBe(8);
     expect(migrate(s)).toBe(s);
   });
 

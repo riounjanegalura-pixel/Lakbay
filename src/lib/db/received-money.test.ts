@@ -15,7 +15,7 @@ function paid() {
   const ben = seed.users.find((u) => u.email === "ben@example.test")!.id;
   const admin = seed.users.find((u) => u.role === "admin")!.id;
   seed.bookings = seed.bookings.filter((b) => b.travelerId !== ben);
-  const r = requestBooking(seed, { packageId: pkg.id, travelerId: ben, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan: "full" }, NOW);
+  const r = requestBooking(seed, { packageId: pkg.id, travelerId: ben, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan: "full", refundGcash: "09171234567" }, NOW);
   const bookingId = r.bookingId;
   let s = r.state;
   const due = s.bookings.find((b) => b.id === bookingId)!;

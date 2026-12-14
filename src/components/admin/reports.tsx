@@ -165,7 +165,7 @@ function Reports({ ctx }: { ctx: AdminCtx }) {
                 <option value="note">Note only</option>
                 {resolving.reporter.role === "traveler" ? (
                   <>
-                    {resolving.bookingRef && !ctx.db.travelFunds?.some((f) => f.sourceBookingId === resolving.bookingRef) ? <option value="refund">Refund what was paid</option> : null}
+                    {resolving.bookingRef && !ctx.db.credits?.some((f) => f.sourceBookingId === resolving.bookingRef) ? <option value="refund">Refund what was paid</option> : null}
                     <option value="warn">Warn the organizer</option>
                     <option value="suspend">Suspend the organizer</option>
                   </>

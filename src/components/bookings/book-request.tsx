@@ -6,21 +6,19 @@ import { SignInGate } from "@/components/account/session";
 import { BackTo } from "./booking-frame";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  MAX_SEATS,
   RuleError,
   balanceDueFor,
   closeTrips,
-  fundsFor,
+  creditBalance,
+  liveBookingOnTrip,
+  spendableCredits,
   seatPrice,
   currentUser,
-  gcashNumber,
-  lastRefundGcash,
   nowOf,
   repo,
   tripView,
   useDb,
   type PaymentPlan,
-  type TravelFund,
   type TripView,
 } from "@/lib/db/repo";
 import { formatDate, formatDateRange } from "@/lib/format";
@@ -35,11 +33,16 @@ import { hasDownPayment, splitDestination } from "@/components/trips/trip-meta";
 import { BookingProgress, requestJourney } from "./booking-progress";
 import { BIRTH_DATE_FORMAT, BirthDateField } from "./birth-date-field";
 
-const ordinal = ["first", "second", "third", "fourth"];
-
 function nameError(v: string, i: number): string | null {
   if (v.trim().length >= 2) return null;
-  return i === 0 ? "Enter your full name." : `Enter the ${ordinal[i]} joiner's full name.`;
+  return i === 0 ? "Enter your full name." : `Enter joiner ${i + 1}'s full name.`;
+}
+
+/** A copy with one position set, growing the list when the stepper went past its end. */
+function setAt<T>(list: T[], i: number, v: T): T[] {
+  const next = [...list];
+  next[i] = v;
+  return next;
 }
 
 function contactError(field: "name" | "phone", v: string): string | null {
@@ -49,7 +52,7 @@ function contactError(field: "name" | "phone", v: string): string | null {
 
 /** Same bounds as the data layer: a real YYYY-MM-DD date, from 1900 up to today (Manila). */
 function birthError(v: string, i: number, today: string): string | null {
-  const who = i === 0 ? "your" : `the ${ordinal[i]} joiner's`;
+  const who = i === 0 ? "your" : `joiner ${i + 1}'s`;
   if (!v) return `Enter ${who} birth date.`;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v)) || v < "1900-01-01") return `Enter ${who} birth date as a real date.`;
   if (v > today) return "A birth date can't be in the future.";
@@ -88,6 +91,14 @@ export function BookRequest({ id }: { id: string }) {
       </Blocked>
     );
   }
+  const mine = user && liveBookingOnTrip(db.bookings, user.id, trip.pkg.id);
+  if (mine) {
+    return (
+      <Blocked back={back} backLabel="Back to the trip" icon="ticket" title="You already booked this trip" action={<ButtonLink href={`/bookings/${mine.id}`} variant="primary">View your booking</ButtonLink>}>
+        One booking per trip on each account. To add people, cancel that booking and book again.
+      </Blocked>
+    );
+  }
   if (trip.isFull) {
     return (
       <Blocked back={back} backLabel="Back to the trip" icon="ban" title="This trip is full" action={<ButtonLink href="/trips" variant="primary">Find another trip</ButtonLink>}>
@@ -114,49 +125,45 @@ export function BookRequest({ id }: { id: string }) {
   }
 
   const want = Number.parseInt(params.get("seats") ?? "1", 10);
-  return <RequestForm key={trip.pkg.id} trip={trip} userId={user.id} userName={user.name} refundNumber={lastRefundGcash(db, user.id) ?? user.phone} close={closeTrips(db, user.id, trip.pkg.id)} fund={fundsFor(db, user.id, trip.pkg.organizerId, nowOf(db))[0]} initialSeats={Number.isFinite(want) ? want : 1} today={today} />;
+  return <RequestForm key={trip.pkg.id} trip={trip} userId={user.id} userName={user.name} close={closeTrips(db, user.id, trip.pkg.id)} credit={creditBalance(db, user.id, nowOf(db))} creditEnds={spendableCredits(db, user.id, nowOf(db))[0]?.expiresOn} initialSeats={Number.isFinite(want) ? want : 1} today={today} />;
 }
 
 function RequestForm({
   trip,
   userId,
   userName,
-  refundNumber,
   close,
-  fund,
+  credit,
+  creditEnds,
   initialSeats,
   today,
 }: {
   trip: TripView;
   userId: string;
   userName: string;
-  refundNumber: string;
   close: TripView[];
-  fund?: TravelFund;
+  credit: number;
+  creditEnds?: string;
   initialSeats: number;
   today: string;
 }) {
   const router = useRouter();
   const { c } = trip;
-  const maxSeats = Math.max(1, Math.min(MAX_SEATS, trip.slotsLeft));
+  const maxSeats = Math.max(1, trip.slotsLeft);
   const [seats, setSeats] = useState(() => Math.min(Math.max(1, initialSeats), maxSeats));
-  const [names, setNames] = useState<string[]>(() => [userName, "", "", ""]);
-  const [touched, setTouched] = useState<boolean[]>([false, false, false, false]);
-  const [births, setBirths] = useState<string[]>(["", "", "", ""]);
-  const [birthTouched, setBirthTouched] = useState<boolean[]>([false, false, false, false]);
+  // Sparse: an entry appears once the stepper reaches that joiner and they type.
+  const [names, setNames] = useState<string[]>(() => [userName]);
+  const [touched, setTouched] = useState<boolean[]>([]);
+  const [births, setBirths] = useState<string[]>([]);
+  const [birthTouched, setBirthTouched] = useState<boolean[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [contact, setContact] = useState({ name: "", phone: "" });
   const [contactTouched, setContactTouched] = useState({ name: false, phone: false });
   const contactInputs = useRef<{ name: HTMLInputElement | null; phone: HTMLInputElement | null }>({ name: null, phone: null });
-  const [gcash, setGcash] = useState(refundNumber);
-  const [gcashTouched, setGcashTouched] = useState(false);
   const [seenClose, setSeenClose] = useState(false);
   const [useFund, setUseFund] = useState(true);
   const closeRef = useRef<HTMLInputElement>(null);
   const closeError = close.length > 0 && !seenClose;
-  const gcashRef = useRef<HTMLInputElement>(null);
-  const gcashError = gcashNumber(gcash) ? null : "Enter an 11-digit GCash number, like 0917 123 4567.";
-  const gcashShown = ((gcashTouched || submitted) && gcashError) || undefined;
   const balanceDue = balanceDueFor(c);
   const downOpen = hasDownPayment(c) && balanceDue >= today;
   const [plan, setPlan] = useState<PaymentPlan>(downOpen ? "down_plus_balance" : "full");
@@ -174,16 +181,20 @@ function RequestForm({
     if (ruleError) alertRef.current?.focus();
   }, [ruleError]);
 
-  const errors = names.slice(0, n).map((v, i) => nameError(v, i));
+  const agePriced = c.childPricePerSeat !== undefined || c.infantPricePerSeat !== undefined;
+  const joinerNames = Array.from({ length: n }, (_, i) => names[i] ?? "");
+  // Joiners 2 and up are asked their birth date only when it changes the price.
+  const asksBirth = (i: number) => i === 0 || agePriced;
+  const joinerBirths = Array.from({ length: n }, (_, i) => (asksBirth(i) ? (births[i] ?? "") : ""));
+  const errors = joinerNames.map((v, i) => nameError(v, i));
   const shown = (i: number) => (touched[i] || submitted) && errors[i];
-  const birthErrors = births.slice(0, n).map((v, i) => birthError(v, i, today));
+  const birthErrors = joinerBirths.map((v, i) => (asksBirth(i) ? birthError(v, i, today) : null));
   const birthShown = (i: number) => (birthTouched[i] || submitted) && birthErrors[i];
   const contactShown = (f: "name" | "phone") => ((contactTouched[f] || submitted) && contactError(f, contact[f])) || undefined;
   // A seat without a birth date yet is shown at the adult price.
-  const prices = births.slice(0, n).map((d) => seatPrice(c, d));
+  const prices = joinerBirths.map((d) => seatPrice(c, d));
   const total = prices.reduce((sum, p) => sum + p, 0);
   const down = prices.reduce((sum, p) => sum + Math.min(c.downPaymentPerSeat, p), 0);
-  const agePriced = c.childPricePerSeat !== undefined || c.infantPricePerSeat !== undefined;
   const { place, region } = splitDestination(c.destination);
 
   const submit = (e: FormEvent) => {
@@ -208,10 +219,6 @@ function RequestForm({
         return;
       }
     }
-    if (gcashError) {
-      gcashRef.current?.focus();
-      return;
-    }
     if (closeError) {
       closeRef.current?.focus();
       return;
@@ -222,12 +229,11 @@ function RequestForm({
       const bookingId = repo.requestBooking({
         packageId: trip.pkg.id,
         travelerId: userId,
-        travelerNames: names.slice(0, n).map((s) => s.trim()),
-        travelerBirthdates: births.slice(0, n),
+        travelerNames: joinerNames.map((s) => s.trim()),
+        travelerBirthdates: joinerBirths,
         emergencyContact: contact,
-        refundGcash: gcash,
         acknowledgedCloseTrips: seenClose,
-        useFundId: useFund ? fund?.id : undefined,
+        useCredit: useFund,
         plan: plan === "down_plus_balance" && !downOpen ? "full" : plan,
         // The prices this form shows: the request is refused (RuleError, shown in the alert above) if they changed meanwhile.
         expectedPricePerSeat: c.pricePerSeat,
@@ -297,15 +303,10 @@ function RequestForm({
               <h2 id="who" className="text-xl font-bold">
                 Who&apos;s going
               </h2>
-              <p className="mt-0.5 text-sm text-ink-3">Up to {maxSeats} joiners in one booking, each named as on a government ID.</p>
+              <p className="mt-0.5 text-sm text-ink-3">{trip.slotsLeft} {trip.slotsLeft === 1 ? "slot" : "slots"} left. Name each joiner as on a government ID.</p>
             </div>
             {agePriced ? <AgePrices c={c} /> : null}
             <Stepper label="Joiners" value={n} max={maxSeats} onChange={setSeats} unit={(k) => (k === 1 ? "joiner" : "joiners")} />
-            {maxSeats < MAX_SEATS ? (
-              <p className="-mt-2 text-sm text-ink-3">
-                Only {trip.slotsLeft} {trip.slotsLeft === 1 ? "slot" : "slots"} left on this trip.
-              </p>
-            ) : null}
             {/* Side by side by the column's own width: beside the sidebar and summary a wide screen leaves it narrow. */}
             <div className="@container space-y-4">
               {Array.from({ length: n }, (_, i) => (
@@ -326,19 +327,20 @@ function RequestForm({
                       enterKeyHint={i === n - 1 ? "done" : "next"}
                       required
                       aria-invalid={shown(i) ? true : false}
-                      value={names[i]}
+                      value={names[i] ?? ""}
                       onChange={(e) => {
                         const v = e.target.value;
-                        setNames((cur) => cur.map((x, k) => (k === i ? v : x)));
+                        setNames((cur) => setAt(cur, i, v));
                       }}
                       onBlur={() => {
-                        if (!touched[i]) setTouched((cur) => cur.map((x, k) => (k === i ? true : x)));
-                        const err = nameError(names[i], i);
+                        if (!touched[i]) setTouched((cur) => setAt(cur, i, true));
+                        const err = nameError(names[i] ?? "", i);
                         setAnnounce(err ? `Error: ${err}` : "");
                       }}
                     />
                   )}
                 </Field>
+                {asksBirth(i) ? (
                 <Field
                   label={`Joiner ${i + 1}: birth date`}
                   hint={`Month / day / year (${BIRTH_DATE_FORMAT}), e.g. 04/12/1995 for 12 April 1995`}
@@ -350,21 +352,22 @@ function RequestForm({
                       labelId={`${ids.id}-label`}
                       describedBy={ids["aria-describedby"]}
                       invalid={Boolean(birthShown(i))}
-                      value={births[i]}
+                      value={births[i] ?? ""}
                       today={today}
                       autoComplete={i === 0 ? "bday" : "off"}
                       firstRef={(el) => {
                         birthInputs.current[i] = el;
                       }}
-                      onChange={(v) => setBirths((cur) => cur.map((x, k) => (k === i ? v : x)))}
+                      onChange={(v) => setBirths((cur) => setAt(cur, i, v))}
                       onBlur={(v) => {
-                        if (!birthTouched[i]) setBirthTouched((cur) => cur.map((x, k) => (k === i ? true : x)));
+                        if (!birthTouched[i]) setBirthTouched((cur) => setAt(cur, i, true));
                         const err = birthError(v, i, today);
                         setAnnounce(err ? `Error: ${err}` : "");
                       }}
                     />
                   )}
                 </Field>
+                ) : null}
                 </div>
               ))}
             </div>
@@ -453,45 +456,19 @@ function RequestForm({
             {hasDownPayment(c) && !downOpen ? (
               <p className="text-sm text-ink-3">The down-payment option closed on {formatDate(balanceDue)}, the balance due date.</p>
             ) : null}
-            {fund ? (
+            {credit > 0 ? (
               <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-card p-4">
                 <input type="checkbox" className="mt-1 size-[1.125rem] flex-none" checked={useFund} onChange={(e) => setUseFund(e.target.checked)} />
                 <span>
                   <span className="block font-semibold">
-                    Use my travel fund of <Money amount={fund.amount} />
+                    Use my Lakbay credit of <Money amount={credit} />
                   </span>
                   <span className="text-sm text-ink-2">
-                    Applied as soon as you book, up to the total. The rest stays in the fund until {formatDate(fund.expiresOn)}.
+                    Applied as soon as you book, oldest first, up to the total. What is left stays as credit{creditEnds ? `; the oldest part ends ${formatDate(creditEnds)}` : ""}.
                   </span>
                 </span>
               </label>
             ) : null}
-            <Field
-              label="Refund GCash number"
-              hint="If a refund is due, it is sent to this number by Lakbay or the organizer. Please check that it is correct."
-              error={gcashShown}
-            >
-              {(ids) => (
-                <Input
-                  {...ids}
-                  ref={gcashRef}
-                  name="refund-gcash"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="off"
-                  maxLength={20}
-                  required
-                  aria-invalid={gcashShown ? true : false}
-                  value={gcash}
-                  onChange={(e) => setGcash(e.target.value)}
-                  onBlur={() => {
-                    setGcashTouched(true);
-                    setAnnounce(gcashError ? `Error: ${gcashError}` : "");
-                  }}
-                  className="font-mono tabular"
-                />
-              )}
-            </Field>
           </fieldset>
 
           {close.length > 0 ? (
@@ -635,7 +612,7 @@ function Blocked({
 }: {
   back: string;
   backLabel: string;
-  icon: "compass" | "ban" | "user";
+  icon: "compass" | "ban" | "user" | "ticket";
   title: string;
   action?: ReactNode;
   children: ReactNode;

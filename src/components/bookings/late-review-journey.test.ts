@@ -22,7 +22,7 @@ function lateState(plan: "full" | "down_plus_balance", got: number) {
   const ben = s.users.find((u) => u.email === "ben@example.test")!;
   const admin = s.users.find((u) => u.role === "admin")!;
   s.bookings = s.bookings.filter((b) => b.travelerId !== ben.id);
-  const r = requestBooking(s, { packageId: PKG, travelerId: ben.id, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan }, NOW);
+  const r = requestBooking(s, { packageId: PKG, travelerId: ben.id, travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan, refundGcash: "09171234567" }, NOW);
   let st = r.state;
   st = submitReceipt(st, { bookingId: r.bookingId, travelerId: ben.id, method: "gcash", referenceNumber: "REF1", receiptName: "r.png", receiptData: null }, NOW);
   const payId = st.payments.at(-1)!.id;
@@ -87,10 +87,9 @@ describe("refund steps and words by origin", () => {
     expect(steps.map((s) => s.state)).toEqual(["done", "current"]);
     expect(refundStepsOf(rf({ status: "recorded" })).map((s) => s.state)).toEqual(["done", "done"]);
   });
-  it("other refunds keep the four steps", () => {
-    expect(refundStepsOf(rf({ origin: "traveler", status: "organizer_approved" })).map((s) => [s.label, s.state])).toEqual([
-      ["Requested", "done"], ["Organizer approved", "done"], ["Lakbay approved", "current"], ["Money sent", "todo"],
-    ]);
+  it("other refunds have two steps, owed back then sent or taken as credit (no approvals)", () => {
+    expect(refundStepsOf(rf({ origin: "organizer", status: "approved" })).map((s) => [s.label, s.state])).toEqual([["Owed back", "done"], ["Money sent", "current"]]);
+    expect(refundStepsOf(rf({ origin: "organizer", status: "credited" })).map((s) => [s.label, s.state])).toEqual([["Owed back", "done"], ["Taken as Lakbay credit", "done"]]);
   });
   it("the refund page words an admin refund as Lakbay's decision", () => {
     const w = refundPageWords(rf({ decisionNote: "Our delay" }));

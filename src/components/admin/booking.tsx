@@ -88,7 +88,7 @@ function Record({ ctx, id }: { ctx: AdminCtx; id: string }) {
               <p className="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">{r.reason}</p>
               {r.fundCredit ? (
                 <p className="text-sm text-ink-2">
-                  To travel fund: <Money amount={r.fundCredit} />
+                  To Lakbay credit: <Money amount={r.fundCredit} />
                 </p>
               ) : null}
               <p className="text-sm text-ink-3 [overflow-wrap:anywhere]">

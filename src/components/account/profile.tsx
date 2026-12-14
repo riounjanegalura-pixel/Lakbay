@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { PHONE_ERROR, RuleError, currentUser, gcashNumber, nowOf, repo, savedTripIds, useDb, type DbState, type User } from "@/lib/db/repo";
+import { PHONE_ERROR, RuleError, creditBalance, currentUser, gcashNumber, nowOf, repo, savedTripIds, useDb, type DbState, type User } from "@/lib/db/repo";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Field, Input } from "@/components/ui/field";
@@ -53,11 +53,10 @@ function linksFor(db: DbState, user: User): LinkRow[] {
       { href: "/help", label: "Help", hint: "How booking, payments and refunds work", icon: "info" },
     ];
   // Travelers: only what the tab bar does not already show.
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(nowOf(db));
-  const funds = (db.travelFunds ?? []).filter((f) => f.travelerId === user.id && f.amount > 0 && today <= f.expiresOn).length;
+  const credit = creditBalance(db, user.id, nowOf(db));
   const saved = savedTripIds(db, user.id).length;
   return [
-    { href: "/wallet", label: "Travel fund", hint: funds > 0 ? `${funds} ${funds === 1 ? "fund" : "funds"} ready to use` : "Money kept for a future trip", icon: "refund" },
+    { href: "/wallet", label: "Lakbay credit", hint: credit > 0 ? `₱${credit.toLocaleString("en-PH")} ready to use` : "Money kept for a future trip", icon: "refund" },
     { href: "/saved", label: "Saved trips", hint: saved > 0 ? `${saved} saved` : "Trips you keep for later", icon: "heart" },
     { href: "/help", label: "Help", hint: "How booking, payments and refunds work", icon: "info" },
   ];

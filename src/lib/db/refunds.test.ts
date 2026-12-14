@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   approvePackage,
-  approveRefund,
   cancelDeparture,
+  cancelForCredit,
   cancelOverdueBooking,
   createReport,
   requestBooking,
-  requestRefund,
   rescheduleDeparture,
   respondToDateChange,
   savePackage,
   submitReceipt,
+  takeAsCredit,
   verifyReceipt,
 } from "./actions";
 import { GRACE_MS, bookingTerms, endOfDay, missingForPublish, refundEligibility, startOfDay } from "./rules";
@@ -23,8 +23,14 @@ const ORG1 = "u_org1"; // owns Siargao
 const ADMIN = "u_admin";
 const anaConfirmed = (s: DbState) => s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
 const siargao = (s: DbState) => s.packages.find((p) => p.id === "pk_siargao")!;
-const ask = (s: DbState, bookingId: string, travelerId = "u_ana", at = NOW) =>
-  requestRefund(s, { bookingId, travelerId, reason: "Change of plans" }, at);
+/** A refund already owed and waiting to be sent (as older traveler requests became in migration): 90% of what was paid. */
+const ask = (s: DbState, bookingId: string) => {
+  const n = structuredClone(s);
+  const paid = n.payments.filter((p) => p.bookingId === bookingId && p.status === "verified").reduce((t, p) => t + p.amount, 0);
+  n.refunds.push({ id: `rf_open_${n.refunds.length}`, bookingId, amount: Math.round(paid * 0.9), reason: "Change of plans", origin: "traveler", status: "approved", mandatory: true, requestedAt: NOW.toISOString() });
+  return n;
+};
+const cancelOwn = (s: DbState, bookingId: string, travelerId = "u_ana", at = NOW) => cancelForCredit(s, { bookingId, travelerId, reason: "Change of plans" }, at);
 const afterGrace = (balanceDueDate: string) => new Date(endOfDay(balanceDueDate).getTime() + GRACE_MS + 60_000);
 
 describe("one refund per booking", () => {
@@ -40,9 +46,6 @@ describe("one refund per booking", () => {
     let s = fresh();
     const ana = anaConfirmed(s);
     s = ask(s, ana.id);
-    const rf = s.refunds.find((r) => r.bookingId === ana.id)!;
-    s = approveRefund(s, { refundId: rf.id, actorId: ORG1 }, NOW);
-    s = approveRefund(s, { refundId: rf.id, actorId: ADMIN }, NOW);
     s = cancelOverdueBooking(s, { bookingId: ana.id, organizerId: ORG1, reason: "Unpaid" }, afterGrace(ana.balanceDueDate));
     const mine = s.refunds.filter((r) => r.bookingId === ana.id);
     expect(mine).toHaveLength(1);
@@ -50,15 +53,14 @@ describe("one refund per booking", () => {
   });
 });
 
-describe("approval never returns more than was paid", () => {
+describe("taking a refund as credit never returns more than was paid", () => {
   it("counts refunds already recorded on the booking", () => {
     let s = fresh();
     const ana = anaConfirmed(s);
     s = ask(s, ana.id);
     const rf = s.refunds.find((r) => r.bookingId === ana.id)!;
-    s = approveRefund(s, { refundId: rf.id, actorId: ORG1 }, NOW);
     s.refunds.push({ id: "rf_old", bookingId: ana.id, amount: ana.downPaymentPerSeat * ana.seats, reason: "Earlier", origin: "organizer", status: "recorded", requestedAt: NOW.toISOString() });
-    expect(() => approveRefund(s, { refundId: rf.id, actorId: ADMIN }, NOW)).toThrow(RuleError);
+    expect(() => takeAsCredit(s, { refundId: rf.id, travelerId: "u_ana" }, NOW)).toThrow(RuleError);
   });
 });
 
@@ -75,18 +77,15 @@ describe("a cancellation the traveler did not choose refunds everything paid", (
   /** A ₱5,000 refund both sides approved, not yet recorded. */
   function withApprovedHalf() {
     const { s: base, ana } = paidTenThousand();
-    let s = ask(base, ana.id);
-    const rf = s.refunds.find((r) => r.bookingId === ana.id)!;
-    rf.amount = 5_000;
-    s = approveRefund(s, { refundId: rf.id, actorId: ORG1 }, NOW);
-    s = approveRefund(s, { refundId: rf.id, actorId: ADMIN }, NOW);
+    const s = ask(base, ana.id);
+    s.refunds.find((r) => r.bookingId === ana.id)!.amount = 5_000;
     return { s, ana };
   }
   const settled = (s: DbState, bookingId: string) =>
-    s.refunds.filter((r) => r.bookingId === bookingId && (r.status === "organizer_approved" || r.status === "recorded"));
+    s.refunds.filter((r) => r.bookingId === bookingId && (r.status === "approved" || r.status === "recorded"));
   const total = (s: DbState, bookingId: string) => settled(s, bookingId).reduce((n, r) => n + r.amount, 0);
   const openOf = (s: DbState, bookingId: string) =>
-    s.refunds.filter((r) => r.bookingId === bookingId && (r.status === "requested" || r.status === "organizer_approved"));
+    s.refunds.filter((r) => r.bookingId === bookingId && r.status === "approved");
   const decline = (s: DbState, b: { id: string; travelerId: string }) => {
     const pkg = siargao(s);
     const shift = (d: string) => new Date(new Date(`${d}T00:00:00Z`).getTime() + 30 * 86_400_000).toISOString().slice(0, 10);
@@ -119,18 +118,18 @@ describe("a cancellation the traveler did not choose refunds everything paid", (
     const s = cancelDeparture(ask(base, ana.id), { packageId: "pk_siargao", organizerId: ORG1, reason: "Typhoon" }, NOW);
     const open = openOf(s, ana.id);
     expect(open).toHaveLength(1);
-    expect(open[0]).toMatchObject({ status: "organizer_approved", amount: 7_000 });
+    expect(open[0]).toMatchObject({ status: "approved", amount: 7_000 });
     expect(total(s, ana.id)).toBe(PAID);
   });
 
   it("declining new dates approves a requested refund for what is left after recorded refunds", () => {
     const { s: base, ana } = paidTenThousand();
     base.refunds.push({ id: "rf_old", bookingId: ana.id, amount: 3_000, reason: "Earlier", origin: "organizer", status: "recorded", requestedAt: NOW.toISOString() });
-    // The traveler cannot ask while a date change is open, so the request comes first.
+    // An older request still open when the dates change.
     const s = decline(ask(base, ana.id), ana);
     const open = openOf(s, ana.id);
     expect(open).toHaveLength(1);
-    expect(open[0]).toMatchObject({ status: "organizer_approved", amount: 7_000 });
+    expect(open[0]).toMatchObject({ status: "approved", amount: 7_000 });
     expect(total(s, ana.id)).toBe(PAID);
   });
 
@@ -186,9 +185,9 @@ describe("an overdue cancel never refunds more than is left to refund", () => {
     const s0 = ask(base, ana.id);
     s0.refunds.find((r) => r.bookingId === ana.id)!.amount = 4_000;
     const s = cancel(s0, ana.id, ana.balanceDueDate);
-    const open = s.refunds.filter((r) => r.bookingId === ana.id && (r.status === "requested" || r.status === "organizer_approved"));
+    const open = s.refunds.filter((r) => r.bookingId === ana.id && r.status === "approved");
     expect(open).toHaveLength(1);
-    expect(open[0]).toMatchObject({ status: "requested", amount: 4_000 });
+    expect(open[0]).toMatchObject({ status: "approved", amount: 4_000 });
   });
 
 });
@@ -211,7 +210,7 @@ describe("a report's booking must belong to its package", () => {
 });
 
 describe("a booking keeps the refund terms it was made under", () => {
-  it("still lets an existing booking ask after the package turns non-refundable, but not a new one", () => {
+  it("still lets an existing booking cancel for credit after the package turns non-refundable, but not a new one", () => {
     let s = fresh();
     const ana = anaConfirmed(s);
     expect(ana.refundTerms).toMatchObject({ refundable: true, refundDaysBefore: 14 });
@@ -220,7 +219,7 @@ describe("a booking keeps the refund terms it was made under", () => {
     s = approvePackage(s, { adminId: ADMIN, packageId: "pk_siargao" }, NOW);
     expect(siargao(s).content.refundable).toBe(false);
 
-    expect(ask(s, ana.id).refunds.some((r) => r.bookingId === ana.id)).toBe(true);
+    expect(cancelOwn(s, ana.id).credits.some((c) => c.sourceBookingId === ana.id)).toBe(true);
 
     const r = requestBooking(s, { packageId: "pk_siargao", travelerId: "u_ben", travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-01-01"], plan: "full" }, NOW);
     s = r.state;
@@ -228,7 +227,7 @@ describe("a booking keeps the refund terms it was made under", () => {
     s = submitReceipt(s, { bookingId: r.bookingId, travelerId: "u_ben", method: "gcash", referenceNumber: "REF1", receiptName: "r.jpg", receiptData: null }, NOW);
     const pay = s.payments.find((p) => p.bookingId === r.bookingId)!;
     s = verifyReceipt(s, { paymentId: pay.id, adminId: "u_admin", amountReceived: s.payments.find((q) => q.id === pay.id)!.amount }, NOW);
-    expect(() => ask(s, r.bookingId, "u_ben")).toThrow(/non-refundable/i);
+    expect(() => cancelOwn(s, r.bookingId, "u_ben")).toThrow(/non-refundable/i);
   });
 
   it("bookingTerms lays the booking's terms over the package, keeping the current start date", () => {
@@ -275,11 +274,11 @@ describe("no refund window closes when the trip starts", () => {
     expect(refundEligibility(c, startOfDay(c.startDate))).toEqual({ kind: "closed", deadline: "2027-01-23" });
   });
 
-  it("requestRefund refuses once the trip has started", () => {
+  it("cancelForCredit refuses once the trip has started", () => {
     const s = fresh();
     const ana = anaConfirmed(s);
     ana.refundTerms = { refundable: true, refundPolicy: "Any time before the trip." };
     siargao(s).content.refundDaysBefore = undefined;
-    expect(() => ask(s, ana.id, "u_ana", startOfDay(siargao(s).content.startDate))).toThrow(/closed/i);
+    expect(() => cancelOwn(s, ana.id, "u_ana", startOfDay(siargao(s).content.startDate))).toThrow(/closed|started/i);
   });
 });

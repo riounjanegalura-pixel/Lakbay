@@ -11,7 +11,7 @@ import { useReveal } from "./scroll-motion";
  * Lakbay does today. Keep every answer true to the rules: no organizer approval, and a booking takes its slots
  * only once paid (24 hours to pay); down payment + balance only (no installments); Lakbay holds every payment (recorded only)
  * and an admin checks receipts; refunds go organizer then Lakbay; a trip moved for too few joiners
- * offers a full refund or a one-year travel fund with the same organizer; no walk-ins.
+ * offers cash or Lakbay credit; no walk-ins.
  */
 const ASKS: Ask[] = [
   {
@@ -33,7 +33,7 @@ const ASKS: Ask[] = [
   {
     ask: "Refundable po ba?",
     answer:
-      "It depends on the trip's refund terms, which you see before you book. A refund request goes to the organizer first, then to Lakbay. If a trip is moved because too few people joined, you can take a full refund or a travel fund with the same organizer. The fund expires after one year.",
+      "It depends on the trip's refund terms, which you see before you book. If you cancel inside the refund window, you get Lakbay credit at once: what you paid minus the processing fee (10% unless the trip says otherwise), usable on any trip for 365 days. If the organizer or Lakbay cancels, or you decline new dates, everything paid comes back as cash or credit, your choice.",
   },
   {
     ask: "Pwede po walk-in?",

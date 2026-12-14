@@ -14,6 +14,7 @@ import type { Booking, DbState, Package, PackageContent } from "./types";
  * - v3: bookings the organizer typed in (a removed feature) are dropped with their payments and refunds.
  * - v4: sample trips get a cover. v5: sample (.test) accounts get the demo password.
  * - v6: there is no organizer approval any more, so a request waiting for one waits for payment instead.
+ * - v7: travel funds become Lakbay credit (any organizer); open refunds lose their approval steps and wait to be sent.
  * - anything else, or data missing its lists: null, and the caller starts from a fresh seed.
  *
  * Never changes the object it is given.
@@ -167,7 +168,7 @@ function fromV5(s: DbState): DbState {
 function fromV6(s: DbState): DbState {
   return {
     ...s,
-    version: DB_VERSION,
+    version: 7,
     bookings: s.bookings.map((b): Booking => {
       if ((b.status as string) !== "pending") return b;
       const next = { ...b, status: "awaiting_payment" as const, holdReason: "receipt_upload" as const };
@@ -177,14 +178,52 @@ function fromV6(s: DbState): DbState {
   };
 }
 
+interface OldFund {
+  id: string;
+  travelerId: string;
+  organizerId?: string;
+  total: number;
+  amount: number;
+  expiresOn: string;
+  sourceBookingId: string;
+  remindedAt?: string;
+}
+
+/**
+ * Version 7 kept travel funds tied to one organizer: each becomes Lakbay credit with the same id (payments point to it),
+ * money and expiry, usable with any organizer. Refund approvals are gone: every refund still open (asked, or approved
+ * by one side) is owed back as a mandatory refund waiting to be sent, at the same amount, so no money is lost.
+ */
+function fromV7(s: DbState): DbState {
+  const { travelFunds, ...rest } = s as DbState & { travelFunds?: OldFund[] };
+  const credits = (travelFunds ?? []).map((f) => ({
+    id: f.id,
+    travelerId: f.travelerId,
+    total: f.total,
+    amount: f.amount,
+    // Funds lasted a year: issued 365 days before they expire.
+    issuedAt: new Date(new Date(`${f.expiresOn}T00:00:00+08:00`).getTime() - 365 * 86_400_000).toISOString(),
+    expiresOn: f.expiresOn,
+    sourceBookingId: f.sourceBookingId,
+    ...(f.remindedAt ? { remindedAt: f.remindedAt } : {}),
+  }));
+  return {
+    ...rest,
+    version: DB_VERSION,
+    credits: [...(s.credits ?? []), ...credits],
+    refunds: s.refunds.map((r) => (r.status === "requested" || r.status === "organizer_approved" ? { ...r, status: "approved" as const, mandatory: true } : r)),
+  };
+}
+
 export function migrate(raw: unknown): DbState | null {
   if (!isObject(raw) || !wellFormed(raw)) return null;
   if (raw.version === DB_VERSION) return raw as unknown as DbState;
-  if (raw.version === 2) return fromV6(fromV5(fromV4(fromV3(fromV2(raw as unknown as DbState)))));
-  if (raw.version === 3) return fromV6(fromV5(fromV4(fromV3(raw as unknown as DbState))));
-  if (raw.version === 4) return fromV6(fromV5(fromV4(raw as unknown as DbState)));
-  if (raw.version === 5) return fromV6(fromV5(raw as unknown as DbState));
-  if (raw.version === 6) return fromV6(raw as unknown as DbState);
+  if (raw.version === 2) return fromV7(fromV6(fromV5(fromV4(fromV3(fromV2(raw as unknown as DbState))))));
+  if (raw.version === 3) return fromV7(fromV6(fromV5(fromV4(fromV3(raw as unknown as DbState)))));
+  if (raw.version === 4) return fromV7(fromV6(fromV5(fromV4(raw as unknown as DbState))));
+  if (raw.version === 5) return fromV7(fromV6(fromV5(raw as unknown as DbState)));
+  if (raw.version === 6) return fromV7(fromV6(raw as unknown as DbState));
+  if (raw.version === 7) return fromV7(raw as unknown as DbState);
   return null;
 }
 

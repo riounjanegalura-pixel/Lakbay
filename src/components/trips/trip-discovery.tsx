@@ -2,10 +2,10 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { MAX_SEATS, publishedTrips, useDb, type TripView } from "@/lib/db/repo";
+import { publishedTrips, useDb, type TripView } from "@/lib/db/repo";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import { Input, Select, SelectField } from "@/components/ui/field";
+import { Input, Select, SelectField, TextField } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
 import { EmptyState, Loading } from "@/components/ui/surface";
@@ -140,14 +140,7 @@ export function TripDiscovery() {
           </option>
         ))}
       </SelectField>
-      <SelectField label="Open slots" value={f.slots} onChange={(e) => set({ slots: e.target.value })}>
-        <option value="">Any, including full trips</option>
-        {Array.from({ length: MAX_SEATS }, (_, i) => i + 1).map((k) => (
-          <option key={k} value={k}>
-            {k === 1 ? "At least 1 open slot" : `At least ${k} open slots`}
-          </option>
-        ))}
-      </SelectField>
+      <TextField label="Open slots needed" type="number" min={1} step={1} inputMode="numeric" placeholder="Any, including full trips" value={f.slots} onChange={(e) => set({ slots: e.target.value })} />
       <SelectField label="Organizer" value={f.org} onChange={(e) => set({ org: e.target.value })}>
         <option value="">All organizers</option>
         {organizers.map(([id, brand]) => (

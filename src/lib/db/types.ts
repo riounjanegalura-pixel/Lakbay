@@ -22,7 +22,13 @@ export type PaymentPlan = "full" | "down_plus_balance";
 export type PaymentKind = "full" | "down" | "balance";
 export type PaymentMethod = "gcash" | "bank" | "fund" | "qr";
 export type ReceiptDecision = "submitted" | "verified" | "rejected";
-export type RefundStatus = "requested" | "organizer_approved" | "approved" | "rejected" | "recorded";
+/**
+ * `approved`: owed back and waiting to be sent (no approval steps any more). `recorded`: sent, with a reference.
+ * `credited`: the traveler took it as Lakbay credit instead of cash. `requested`, `organizer_approved` and `rejected`
+ * are from older data (migration turns open ones into `approved`); `rejected` is also used to close a refund that has
+ * nothing left to pay.
+ */
+export type RefundStatus = "requested" | "organizer_approved" | "approved" | "rejected" | "recorded" | "credited";
 export type Verification = "unverified" | "pending" | "verified" | "rejected";
 export type PackageStatus =
   | "draft"
@@ -277,23 +283,23 @@ export interface DateChange {
   offeredAt: string;
   /** "lapsed": nobody answered before the new start day, so the change closed and the booking stays on the new dates. */
   status: "open" | "accepted" | "declined" | "lapsed";
-  /** The trip was moved for too few joiners or a calamity (not the organizer's fault): declining offers a refund or a travel fund. */
+  /** The trip was moved for too few joiners or a calamity (not the organizer's fault). */
   cause?: "minimum" | "calamity";
   respondedAt?: string;
   /** Set when the organizer rescheduled (for example after a typhoon). Absent for an admin-approved edit. */
   reason?: string;
 }
 
-/** Money a traveler left with Lakbay to spend with the same organizer within a year. */
-export interface TravelFund {
+/** Lakbay credit: money a traveler keeps with Lakbay to spend on any trip of any organizer within 365 days. */
+export interface Credit {
   id: string;
   travelerId: string;
-  organizerId: string;
-  /** What the fund started with: this much of the source booking is no longer refundable as cash. */
+  /** What the credit started with: this much of the source booking's money became the traveler's credit. */
   total: number;
   /** What is still unused. */
   amount: number;
-  /** Last day it can be used (YYYY-MM-DD). */
+  issuedAt: string;
+  /** Last Manila day it can be used (YYYY-MM-DD). */
   expiresOn: string;
   sourceBookingId: string;
   /** The traveler was told it expires soon. */
@@ -301,7 +307,7 @@ export interface TravelFund {
 }
 
 export interface Payment {
-  /** The travel fund a "fund" payment came from. */
+  /** The Lakbay credit a "fund" payment came from. */
   fundId?: string;
   /** The PayMongo payment intent behind a "qr" payment. */
   intentId?: string;
@@ -360,7 +366,7 @@ export interface Refund {
   claimLinks?: string[];
   /** Only extra money goes back: the booking carries on. */
   keepsBooking?: boolean;
-  /** The part that goes back to a travel fund instead of as cash (`amount` is the cash part). */
+  /** Older data: the part that goes back to the credit it came from instead of as cash (`amount` is the cash part). */
   fundCredit?: number;
 }
 
@@ -450,7 +456,7 @@ export interface DbState {
   announcements: Announcement[];
   notifications: AppNotification[];
   reports: Report[];
-  travelFunds?: TravelFund[];
+  credits: Credit[];
   /** What admins and organizers did outside a single booking. Booking events live on each booking's timeline. */
   audit?: AuditEntry[];
   /**

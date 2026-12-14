@@ -1,6 +1,6 @@
 import { transferCounted } from "./actions";
-import { isOpenRefund, heldAmount, releaseRefusal, isOverdue, nowOf, slotsTaken, organizerLate } from "./rules";
-import { bookingView, latePaymentsForAdmin, otherBookingsSameTrip, tripView, type BookingView, type TripView } from "./selectors";
+import { isOpenRefund, heldAmount, releaseRefusal, isOverdue, nowOf, slotsTaken } from "./rules";
+import { bookingView, latePaymentsForAdmin, tripView, type BookingView, type TripView } from "./selectors";
 import type { DbState, Organizer, Package, Payment, Refund, User } from "./types";
 
 const userOf = (s: DbState, id: string): User =>
@@ -23,8 +23,6 @@ export interface RequestRow {
   traveler: User;
   /** A joiner change to approve or decline, or an overdue balance the organizer may cancel for. */
   kind: "swap" | "overdue";
-  /** The same account holds another booking on this trip. */
-  samePerson: boolean;
 }
 
 /**
@@ -39,7 +37,7 @@ export function organizerRequests(s: DbState, organizerId: string): RequestRow[]
     .filter((v): v is BookingView => v !== null)
     .flatMap((view): RequestRow[] => {
       const kind = view.booking.swap && view.booking.status === "confirmed" ? "swap" : view.overdue ? "overdue" : null;
-      return kind ? [{ view, kind, traveler: userOf(s, view.booking.travelerId), samePerson: otherBookingsSameTrip(s, view.booking.id).length > 0 }] : [];
+      return kind ? [{ view, kind, traveler: userOf(s, view.booking.travelerId) }] : [];
     })
     .sort((a, b) => (a.kind === b.kind ? a.view.booking.createdAt.localeCompare(b.view.booking.createdAt) : a.kind === "swap" ? -1 : 1));
 }
@@ -75,7 +73,7 @@ export function payoutRows(s: DbState, now: Date) {
   const views = s.bookings.map((b) => bookingView(s, b.id)).filter((v): v is BookingView => v !== null);
   const held = views
     .filter((v) => !v.booking.release && ["confirmed", "completed", "cancelled"].includes(v.booking.status))
-    .map((view) => ({ view, amount: heldAmount(view.booking.id, s.payments, s.refunds, s.travelFunds), refusal: releaseRefusal(s, view.booking.id, now) }))
+    .map((view) => ({ view, amount: heldAmount(view.booking.id, s.payments, s.refunds, s.credits), refusal: releaseRefusal(s, view.booking.id, now) }))
     .filter((r) => r.amount > 0)
     .sort((a, b) => Number(!!a.refusal) - Number(!!b.refusal));
   return { held, released: views.filter((v) => v.booking.release) };
@@ -111,31 +109,28 @@ export interface RefundRow {
   paid: number;
 }
 
-/** What Lakbay can see: refunds past the organizer's step, and the closed ones. */
+/** Every refund owed back (oldest first), and the closed ones. No approval steps: open refunds only wait to be sent. */
 export function adminRefunds(s: DbState): { open: RefundRow[]; closed: RefundRow[] } {
   const all = s.organizers.map((o) => organizerRefunds(s, o.userId));
-  const now = nowOf(s);
-  // A request the organizer sat on for 3 days is Lakbay's to answer too.
-  const open = all.flatMap((x) => x.open).filter((r) => r.refund.status !== "requested" || organizerLate(r.refund, now));
-  // Ones waiting for approval first, then oldest first.
-  open.sort((a, b) => Number(a.refund.status === "approved") - Number(b.refund.status === "approved") || a.refund.requestedAt.localeCompare(b.refund.requestedAt));
+  const open = all.flatMap((x) => x.open);
+  open.sort((a, b) => a.refund.requestedAt.localeCompare(b.refund.requestedAt));
   return { open, closed: all.flatMap((x) => x.closed) };
 }
 
 /**
- * Lakbay's refund work: open refunds it must approve or send, plus late payments waiting for a decision.
+ * Lakbay's refund work: open refunds it must send, plus late payments waiting for a decision.
  * The overview tile, its orange button and the nav badge all count this.
  */
 export function adminRefundWork(s: DbState): { refunds: number; late: number; count: number; oldest: string | null } {
-  const rows = adminRefunds(s).open.filter((r) => r.refund.status === "organizer_approved" || !r.view.booking.release);
+  const rows = adminRefunds(s).open.filter((r) => !r.view.booking.release);
   const late = latePaymentsForAdmin(s).waiting;
   const oldest = [...rows.map((r) => r.refund.requestedAt), ...late.map((r) => r.payment.decidedAt ?? r.payment.submittedAt)].sort()[0] ?? null;
   return { refunds: rows.length, late: late.length, count: rows.length + late.length, oldest };
 }
 
-/** Refunds waiting on the organizer: to approve, or to send after they were paid out. */
+/** Refunds waiting on the organizer: to send, because the money was already released to them. */
 export function organizerRefundTurns(rows: RefundRow[]): RefundRow[] {
-  return rows.filter((r) => r.refund.status === "requested" || (r.refund.status === "approved" && r.view.booking.release));
+  return rows.filter((r) => isOpenRefund(r.refund) && !!r.view.booking.release);
 }
 
 /** `open` = needs the organizer (still on its way). `closed` = rejected or recorded. */

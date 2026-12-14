@@ -11,7 +11,7 @@ import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { RefundSteps } from "@/components/bookings/refund-steps";
-import { BlockedButton, Facts, PageHead, ReasonDialog, errorText, useFlash } from "@/components/organizer/kit";
+import { BlockedButton, Facts, PageHead, ReasonDialog, useFlash } from "@/components/organizer/kit";
 import { type Column } from "@/components/ui/data-table";
 import { RecordTable } from "@/components/ui/record-dialog";
 import { AdminScreen, type AdminCtx } from "./admin-screen";
@@ -26,19 +26,8 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
   const late = latePaymentsForAdmin(ctx.db);
   const [deciding, setDeciding] = useState<{ row: LatePaymentRow; decision: LateDecision } | null>(null);
   const flash = useFlash();
-  const [rejecting, setRejecting] = useState<RefundRow | null>(null);
   const [sending, setSending] = useState<RefundRow | null>(null);
-  const [error, setError] = useState<{ id: string; text: string } | null>(null);
-
-  const approve = (r: RefundRow) => {
-    setError(null);
-    try {
-      repo.approveRefund({ refundId: r.refund.id, actorId: ctx.user.id });
-      flash.show(<>Approved {formatPeso(r.refund.amount)} for {r.view.booking.travelerNames[0]}.</>);
-    } catch (e) {
-      setError({ id: r.refund.id, text: errorText(e) });
-    }
-  };
+  const [error] = useState<{ id: string; text: string } | null>(null);
 
   type Row = {
     id: string;
@@ -67,15 +56,14 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
       late: r,
     })),
     ...open.map((r): Row => {
-      const mine = r.refund.status === "approved" && refundSender(r.view.booking) === "admin";
-      const asked = r.refund.status === "organizer_approved" || r.refund.status === "requested";
+      const mine = refundSender(r.view.booking) === "admin";
       return {
         ...base(r.view),
         id: r.refund.id,
         amount: r.refund.amount,
         date: r.refund.requestedAt,
-        status: mine ? "To send" : asked ? "To approve" : "Organizer sends",
-        myTurn: mine || asked,
+        status: mine ? (r.view.booking.refundGcash ? "To send" : "Waiting for GCash number") : "Organizer sends",
+        myTurn: mine && !!r.view.booking.refundGcash,
         note: r.refund.reason,
         open: r,
       };
@@ -94,9 +82,9 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
       id: rf.id,
       amount: rf.amount,
       date: rf.requestedAt,
-      status: rf.status === "recorded" ? "Sent" : "Rejected",
+      status: rf.status === "recorded" ? "Sent" : rf.status === "credited" ? "Taken as credit" : "Closed",
       myTurn: false,
-      note: rf.status === "recorded" ? `Sent, reference ${rf.reference ?? "not given"}` : `Rejected: ${rf.decisionNote ?? ""}`,
+      note: rf.status === "recorded" ? `Sent, reference ${rf.reference ?? "not given"}` : rf.status === "credited" ? "The traveler took it as Lakbay credit." : rf.decisionNote ?? "",
     })),
   ];
 
@@ -121,7 +109,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
     const { refund: rf, view: v } = r;
     const b = v.booking;
     const lead = b.travelerNames[0];
-    const mine = rf.status === "approved" && refundSender(b) === "admin";
+    const mine = refundSender(b) === "admin";
     return (
                 <li key={rf.id} aria-labelledby={`ar-${rf.id}`} className={"rounded-lg border border-line bg-card p-4"}>
                   <h3 id={`ar-${rf.id}`} className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">
@@ -136,7 +124,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                     items={[
                       ["Paid and verified", <Money key="p" amount={r.paid} />],
                       ["Refund", <Money key="a" amount={rf.amount} />],
-                      ["Refund GCash", <span key="g" className="font-mono tabular">{b.refundGcash ?? r.traveler.phone}</span>],
+                      ["Refund GCash", <span key="g" className="font-mono tabular">{b.refundGcash ?? "Not given yet"}</span>],
                       [rf.origin === "admin" ? "Decided" : "Requested", <span key="r" className="text-sm tabular">{formatDateTime(rf.requestedAt)}</span>],
                     ]}
                   />
@@ -151,8 +139,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                       </>
                     )}
                   </p>
-                  {rf.status === "requested" ? <p className="mt-2 text-sm text-ink-2">{v.trip.organizer.brand} has not answered in 3 days, so you can answer for them. Approving once moves it to your own approval.</p> : null}
-                  {rf.fundCredit ? <p className="mt-2 text-sm text-ink-2"><Money amount={rf.fundCredit} /> more goes back to their travel fund when this is done.</p> : null}
+                  {rf.fundCredit ? <p className="mt-2 text-sm text-ink-2"><Money amount={rf.fundCredit} /> more goes back to their Lakbay credit when this is done.</p> : null}
                   {error?.id === rf.id ? (
                     <div role="alert" className="mt-3">
                       <Notice tone="danger" icon="alert" title="Not saved">
@@ -161,16 +148,8 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                     </div>
                   ) : null}
                   <div className="mt-4 flex flex-wrap gap-2">
-                    {rf.status === "organizer_approved" || rf.status === "requested" ? (
-                      <>
-                        <Button variant={"primary"} onClick={() => approve(r)}>
-                          <Icon name="check" size={18} />
-                          Approve<span className="sr-only"> refund for {lead}</span>
-                        </Button>
-                        {rf.mandatory ? null : <Button variant="quiet" onClick={() => setRejecting(r)} aria-haspopup="dialog">
-                          Reject<span className="sr-only"> refund for {lead}</span>
-                        </Button>}
-                      </>
+                    {mine && !b.refundGcash ? (
+                      <p className="text-sm text-ink-2">Waiting for {lead} to take it as Lakbay credit or add a GCash number for cash.</p>
                     ) : mine ? (
                       <Button variant={"primary"} onClick={() => setSending(r)} aria-haspopup="dialog">
                         <Icon name="refund" size={18} />
@@ -189,7 +168,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
   return (
     <>
       <PageHead title="Refunds">
-        Approve what organizers passed on. While Lakbay holds the money you send it and record the reference; after release the organizer does.
+        Every refund here is owed back, with no approval step. While Lakbay holds the money you send it to the traveler&apos;s GCash and record the reference; after release the organizer does.
       </PageHead>
       {flash.node}
 
@@ -213,7 +192,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
         ]}
         empty={
           <EmptyState icon="refund" title="No refunds waiting">
-            <p>Refunds appear here once the organizer approves them.</p>
+            <p>Money owed back to travelers appears here.</p>
           </EmptyState>
         }
         titleOf={(r) => `${r.who}'s refund`}
@@ -269,25 +248,6 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
             {closingWords(deciding.row) ? <p>{closingWords(deciding.row)}</p> : null}
           </>
         ) : null}
-      </ReasonDialog>
-
-      <ReasonDialog
-        open={rejecting !== null}
-        onClose={() => setRejecting(null)}
-        title="Reject this refund"
-        description={rejecting ? `${rejecting.view.booking.travelerNames[0]} · ${rejecting.view.trip.c.name}` : undefined}
-        label="Why is the refund rejected?"
-        hint="Required. The traveler sees it."
-        missingMessage="Tell the traveler why the refund is rejected."
-        confirmLabel="Reject refund"
-        onConfirm={(reason) => {
-          if (!rejecting) return;
-          repo.rejectRefund({ refundId: rejecting.refund.id, actorId: ctx.user.id, reason });
-          flash.show(<>Rejected. {rejecting.view.booking.travelerNames[0]} can see your reason.</>);
-          setRejecting(null);
-        }}
-      >
-        <p>Nothing is refunded.</p>
       </ReasonDialog>
 
       <ReasonDialog

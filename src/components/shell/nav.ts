@@ -24,7 +24,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/bookings", label: "Bookings", icon: "ticket", primary: true, group: "Find and book" },
     { href: "/messages", label: "Messages", icon: "chat", primary: true, group: "Inbox" },
     { href: "/notifications", label: "Notifications", icon: "bell", primary: true, group: "Inbox" },
-    { href: "/wallet", label: "Travel fund", icon: "refund", group: "Account" },
+    { href: "/wallet", label: "Lakbay credit", icon: "refund", group: "Account" },
     { href: "/profile", label: "Profile", icon: "user", primary: true, group: "Account", accountMenu: true },
   ],
   organizer: [

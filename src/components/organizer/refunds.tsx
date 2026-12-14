@@ -11,13 +11,14 @@ import { RecordTable } from "@/components/ui/record-dialog";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { RefundSteps } from "@/components/bookings/refund-steps";
-import { Facts, MoneyOutsideNote, OrganizerScreen, PageHead, ReasonDialog, errorText, useFlash, type OrgCtx } from "./kit";
+import { Facts, MoneyOutsideNote, OrganizerScreen, PageHead, ReasonDialog, useFlash, type OrgCtx } from "./kit";
 
 /** The organizer's words for each refund state (the traveler side has its own). */
 export const ORG_REFUND: Record<RefundStatus, { label: string; tone: Tone; icon: IconName }> = {
-  requested: { label: "To decide", tone: "accent", icon: "arrow-right" },
-  organizer_approved: { label: "Waiting for Lakbay", tone: "info", icon: "clock" },
-  approved: { label: "Approved by both", tone: "info", icon: "refund" },
+  requested: { label: "Owed back", tone: "info", icon: "refund" },
+  organizer_approved: { label: "Owed back", tone: "info", icon: "refund" },
+  approved: { label: "Owed back", tone: "info", icon: "refund" },
+  credited: { label: "Taken as Lakbay credit", tone: "ok", icon: "check" },
   rejected: { label: "Rejected", tone: "danger", icon: "x" },
   recorded: { label: "Refund sent", tone: "ok", icon: "check" },
 };
@@ -30,10 +31,9 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
   const { open, closed } = organizerRefunds(ctx.db, ctx.user.id);
   const flash = useFlash();
   const [sending, setSending] = useState<RefundRow | null>(null);
-  const [rejecting, setRejecting] = useState<RefundRow | null>(null);
-  const [error, setError] = useState<{ id: string; text: string } | null>(null);
+  const [error] = useState<{ id: string; text: string } | null>(null);
   // The organizer's turn comes first: to decide, or to send money already paid out to them.
-  const myTurn = (r: RefundRow) => r.refund.status === "requested" || (r.refund.status === "approved" && refundSender(r.view.booking) === "organizer");
+  const myTurn = (r: RefundRow) => r.refund.status === "approved" && refundSender(r.view.booking) === "organizer";
   // The ones waiting on the organizer first, then the rest, then the closed ones.
   const rows = [...[...open].sort((a, b) => Number(!myTurn(a)) - Number(!myTurn(b))), ...closed];
   const lead = (r: RefundRow) => r.view.booking.travelerNames[0];
@@ -46,20 +46,10 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
     { id: "status", header: "Status", cell: (r) => <RefundStateChip status={r.refund.status} />, filter: true },
   ];
 
-  const approve = (r: RefundRow) => {
-    setError(null);
-    try {
-      repo.approveRefund({ refundId: r.refund.id, actorId: ctx.user.id });
-      flash.show(<>Approved. Lakbay checks {r.view.booking.travelerNames[0]}&apos;s refund next.</>);
-    } catch (e) {
-      setError({ id: r.refund.id, text: errorText(e) });
-    }
-  };
-
   return (
     <>
       <PageHead title="Refunds">
-        You approve first, then Lakbay. You send the money only for bookings already paid out to you.
+        Refunds are owed back with no approval step. Lakbay sends them while it holds the money; you send the money only for bookings already paid out to you.
       </PageHead>
       {flash.node}
 
@@ -79,12 +69,12 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
         dateLabel="Asked"
         needsAttention={myTurn}
         actions={[
-          { id: "approve", icon: "check", label: (x) => `Open ${lead(x)}'s refund to decide`, show: myTurn },
+          { id: "send", icon: "refund", label: (x) => `Open ${lead(x)}'s refund to send`, show: myTurn },
           { id: "view", icon: "eye", label: (x) => `View ${lead(x)}'s refund` },
         ]}
         empty={
           <EmptyState icon="refund" title="No open refunds" as="h2">
-            <p>When a joiner with a confirmed, paid booking asks to cancel, the request lands here.</p>
+            <p>When you cancel a departure or money is otherwise owed back, the refund shows here.</p>
           </EmptyState>
         }
         titleOf={(r) => `${lead(r)}'s refund`}
@@ -94,8 +84,6 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
               row={r}
               first={myTurn(r)}
               error={error?.id === r.refund.id ? error.text : null}
-              onApprove={() => approve(r)}
-              onReject={() => setRejecting(r)}
               onRecord={() => setSending(r)}
             />
           </ul>
@@ -128,25 +116,6 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
         <p className="font-semibold">Lakbay&apos;s 10% fee is non-refundable: it is not returned to you.</p>
       </ReasonDialog>
 
-      <ReasonDialog
-        open={rejecting !== null}
-        onClose={() => setRejecting(null)}
-        title="Reject this refund"
-        description={rejecting ? `${rejecting.view.booking.travelerNames[0]} · ${rejecting.view.trip.c.name}` : undefined}
-        label="Why is the refund rejected?"
-        hint="Required. The joiner sees it. An admin can review disputes."
-        missingMessage="Tell the joiner why the refund is rejected."
-        confirmLabel="Reject refund"
-        onConfirm={(reason) => {
-          if (!rejecting) return;
-          const r = rejecting;
-          repo.rejectRefund({ refundId: r.refund.id, actorId: ctx.user.id, reason });
-          setRejecting(null);
-          flash.show(<>Rejected. {r.view.booking.travelerNames[0]}&apos;s booking stays confirmed, and they can see your reason.</>);
-        }}
-      >
-        <p>The booking stays confirmed and nothing is refunded.</p>
-      </ReasonDialog>
     </>
   );
 }
@@ -164,23 +133,19 @@ function RefundCard({
   row,
   first,
   error,
-  onApprove,
-  onReject,
   onRecord,
 }: {
   row: RefundRow;
   first: boolean;
   error: string | null;
-  onApprove: () => void;
-  onReject: () => void;
   onRecord: () => void;
 }) {
-  const { refund: rf, view: v, traveler } = row;
+  const { refund: rf, view: v } = row;
   const b = v.booking;
   const lead = b.travelerNames[0];
   const id = `rf-${rf.id}`;
-  const requested = rf.status === "requested";
-  const mine = rf.status === "approved" && refundSender(b) === "organizer";
+  const requested = false;
+  const mine = rf.status === "approved" && refundSender(b) === "organizer" && !!b.refundGcash;
   const byTraveler = rf.origin === "traveler";
   const byLakbay = rf.origin === "admin";
   return (
@@ -224,7 +189,7 @@ function RefundCard({
       ) : mine ? (
         <p className="mt-4 text-ink-2">
           Send <Money amount={rf.amount} className="font-semibold text-ink" /> to {lead} by GCash or bank transfer (
-          <span className="font-mono tabular">{b.refundGcash || traveler.phone}</span>), then record the reference number here.
+          <span className="font-mono tabular">{b.refundGcash}</span>), then record the reference number here.
         </p>
       ) : rf.status === "rejected" || rf.status === "recorded" ? (
         <p className="mt-4 text-ink-2">
@@ -232,7 +197,7 @@ function RefundCard({
           {rf.decisionNote ? <> · {rf.rejectedBy === "admin" ? "Lakbay" : "Note"}: {rf.decisionNote}</> : null}
         </p>
       ) : (
-        <p className="mt-4 text-ink-2">{rf.status === "organizer_approved" ? "Waiting for Lakbay to approve." : "Lakbay still holds this money and sends it."}</p>
+        <p className="mt-4 text-ink-2">{rf.status === "credited" ? `${lead} took it as Lakbay credit.` : refundSender(b) === "organizer" ? `Waiting for ${lead} to add a GCash number.` : "Lakbay still holds this money and sends it."}</p>
       )}
 
       {error ? (
@@ -244,17 +209,7 @@ function RefundCard({
       ) : null}
 
       <div className="mt-4 flex gap-2">
-        {requested ? (
-          <>
-            <Button variant="primary" className="flex-1 sm:flex-none" onClick={onApprove}>
-              <Icon name="check" size={18} />
-              Approve<span className="sr-only"> refund for {lead}</span>
-            </Button>
-            {rf.mandatory ? null : <Button variant="quiet" className="flex-1 sm:flex-none" onClick={onReject} aria-haspopup="dialog">
-              Reject<span className="sr-only"> refund for {lead}</span>
-            </Button>}
-          </>
-        ) : mine ? (
+        {mine ? (
           <Button variant={first ? "primary" : "secondary"} className="flex-1 sm:flex-none" onClick={onRecord} aria-haspopup="dialog">
             <Icon name="refund" size={18} />
             Record refund sent<span className="sr-only"> to {lead}</span>

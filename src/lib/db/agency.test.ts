@@ -3,7 +3,7 @@ import {
   approvePackage,
   reconcile,
   requestBooking,
-  requestRefund,
+  cancelForCredit,
   respondToDateChange,
   submitReceipt,
   submitVerificationDocs,
@@ -99,7 +99,7 @@ describe("a date change the traveler answers", () => {
     const s = moved(fresh());
     const ana = anaConfirmed(s);
     expect(() => submitReceipt(s, { bookingId: ana.id, travelerId: "u_ana", method: "gcash", referenceNumber: "REF1", receiptName: "r.jpg", receiptData: null }, NOW)).toThrow(/dates changed/i);
-    expect(() => requestRefund(s, { bookingId: ana.id, travelerId: "u_ana", reason: "Changed plans" }, NOW)).toThrow(/dates changed/i);
+    expect(() => cancelForCredit(s, { bookingId: ana.id, travelerId: "u_ana", reason: "Changed plans" }, NOW)).toThrow(/dates changed/i);
   });
 
   it("accepting keeps the booking, adopts the new balance date and tells the organizer", () => {
@@ -125,7 +125,7 @@ describe("a date change the traveler answers", () => {
     expect(b.cancelKind).toBe("dates");
     const rf = n.refunds.filter((r) => r.bookingId === ana.id);
     expect(rf.length).toBe(1);
-    expect(rf[0].status).toBe("organizer_approved");
+    expect(rf[0].status).toBe("approved");
     expect(rf[0].amount).toBe(paid);
     expect(titles(n, ORG1)).toContain("Joiner cancelled after the date change");
   });

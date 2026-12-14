@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvePackage, cancelDeparture, cancelOverdueBooking, reconcile, requestRefund, rescheduleDeparture, respondToDateChange, savePackage } from "./actions";
+import { approvePackage, cancelDeparture, cancelOverdueBooking, reconcile, rescheduleDeparture, respondToDateChange, savePackage } from "./actions";
 import { GRACE_MS, HOLD_MS, canAnswerDateChange, canOrganizerCancelOverdue, canReschedule, endOfDay, graceEndsAt, isOverdue, startOfDay } from "./rules";
 import { parseSaved } from "./migrate";
 import { rescheduledListings } from "./phase5-selectors";
@@ -200,14 +200,14 @@ describe("answering a date change closes when the new dates start", () => {
     expect(bookingOf(s, ana.id).dateChange?.status).toBe("open");
   });
 
-  it("a late decline cannot turn an open refund request into an approved refund", () => {
+  it("a late decline cannot change an open refund", () => {
     let s = fresh();
     const ana = anaOn(s, "pk_siargao");
-    s = requestRefund(s, { bookingId: ana.id, travelerId: ana.travelerId, reason: "Change of plans" }, NOW);
+    s = { ...s, refunds: [...s.refunds, { id: "rf_old", bookingId: ana.id, amount: 100, reason: "Change of plans", origin: "traveler", status: "approved", mandatory: true, requestedAt: NOW.toISOString() }] };
     s = move(s, "pk_siargao", 30);
     const start = startOfDay(bookingOf(s, ana.id).dateChange!.newStart);
     expect(() => answer(s, ana, false, days(1, start))).toThrow(/started/i);
-    expect(s.refunds.find((r) => r.bookingId === ana.id)!.status).toBe("requested");
+    expect(s.refunds.find((r) => r.bookingId === ana.id)!).toMatchObject({ status: "approved", amount: 100 });
   });
 
   it("is false once the change was answered, or when there is none", () => {

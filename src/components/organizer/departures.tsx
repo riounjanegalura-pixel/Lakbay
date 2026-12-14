@@ -520,7 +520,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
           flash.show(
             <>
               Cancelled {j.view.booking.travelerNames[0]}&apos;s booking.
-              {j.view.paid > 0 ? ` The ${formatPeso(j.view.paid)} already paid is now a refund request in Refunds.` : ""}
+              {j.view.paid > 0 ? ` The ${formatPeso(j.view.paid)} already paid is owed back in Refunds.` : ""}
             </>,
           );
         }}
@@ -533,8 +533,8 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
             </p>
             {overdueFor.view.paid > 0 ? (
               <p>
-                The <Money amount={overdueFor.view.paid} className="font-semibold text-ink" /> already paid goes through the refund steps: it becomes a
-                refund request you decide under your refund policy.
+                The <Money amount={overdueFor.view.paid} className="font-semibold text-ink" /> already paid is not refundable under the payment terms, so
+                no refund is opened.
               </p>
             ) : null}
           </>
@@ -630,7 +630,7 @@ function RescheduleDialog({
           </label>
         ))}
         <p className="text-sm text-ink-3">
-          For the first two, a joiner who cancels can take a full refund or a travel fund with you.
+          For the first two, a joiner who cancels gets everything back as cash or Lakbay credit.
           {released > 0 ? ` ${released === 1 ? "1 booking was" : `${released} bookings were`} already paid out to you, so that one can only take a refund, which you send.` : ""}
         </p>
       </fieldset>

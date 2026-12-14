@@ -426,7 +426,7 @@ export function Styleguide() {
                 </Button>
                 <p className="mt-1 text-sm text-ink-3">Bottom sheet on phones, centered from 640 px. Esc, back, or a tap outside closes it.</p>
               </div>
-              <Stepper label="Joiners" value={seats} max={4} onChange={setSeats} unit={(k) => (k === 1 ? "joiner" : "joiners")} />
+              <Stepper label="Joiners" value={seats} max={12} onChange={setSeats} unit={(k) => (k === 1 ? "joiner" : "joiners")} />
               <div className="space-y-1">
                 <p className="text-sm text-ink-3">Countdown, live every 30 s</p>
                 {in5h ? <Countdown to={in5h} /> : null}

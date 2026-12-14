@@ -25,7 +25,7 @@ describe("a suspended organizer's travelers", () => {
     const s = leaveSuspendedTrip(flip(strict, true), { bookingId: booking.id, travelerId: booking.travelerId }, now);
     expect(s.bookings.find((b) => b.id === booking.id)!.status).toBe("cancelled");
     const refund = s.refunds.find((r) => r.bookingId === booking.id)!;
-    expect(refund).toMatchObject({ amount: verifiedPaid(seed.payments, booking.id), status: "organizer_approved", mandatory: true });
+    expect(refund).toMatchObject({ amount: verifiedPaid(seed.payments, booking.id), status: "approved", mandatory: true });
   });
 
   it("cannot use that way out when nobody is suspended", () => {

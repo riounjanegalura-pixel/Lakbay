@@ -146,12 +146,11 @@ describe("holdsSeats", () => {
 });
 
 describe("notices around a booking", () => {
-  it("tells the traveler what is left to pay when a travel fund only part-pays", () => {
+  it("tells the traveler what is left to pay when Lakbay credit only part-pays", () => {
     const x = setup();
     const s = structuredClone(x.s);
-    const org = s.packages.find((p) => p.id === x.pkgId)!.organizerId;
-    s.travelFunds = [{ id: "tf_1", travelerId: "u_cara", organizerId: org, total: 1000, amount: 1000, expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
-    const r = A.requestBooking(s, { packageId: x.pkgId, travelerId: "u_cara", travelerNames: ["Cara Dizon"], travelerBirthdates: ["1990-01-01"], plan: "full", useFundId: "tf_1", acknowledgedCloseTrips: true }, NOW);
+    s.credits = [{ id: "tf_1", travelerId: "u_cara", total: 1000, amount: 1000, issuedAt: "2026-01-01T00:00:00.000Z", expiresOn: "2030-01-01", sourceBookingId: "bk_old" }];
+    const r = A.requestBooking(s, { packageId: x.pkgId, travelerId: "u_cara", travelerNames: ["Cara Dizon"], travelerBirthdates: ["1990-01-01"], plan: "full", acknowledgedCloseTrips: true }, NOW);
     const b = r.state.bookings.find((y) => y.id === r.bookingId)!;
     const rest = b.pricePerSeat - 1000;
     const n = r.state.notifications.find((y) => y.userId === "u_cara")!;

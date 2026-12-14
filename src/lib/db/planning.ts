@@ -3,7 +3,7 @@
  * and the traveler's saved trips and trip checklist. Pure reads over DbState.
  */
 import { ageOn, nowOf, verifiedPaid } from "./rules";
-import { bookingView, otherBookingsSameTrip, tripView, type TripView } from "./selectors";
+import { bookingView, tripView, type TripView } from "./selectors";
 import type { Booking, DbState, PackageContent, PaymentStatus } from "./types";
 
 /* ── Passenger list ─────────────────────────────────────────────────────── */
@@ -15,8 +15,6 @@ export interface ManifestRow {
   /** Position in the booking's joiner list. */
   index: number;
   present: boolean;
-  /** The same account holds another booking on this trip. */
-  samePerson: boolean;
   /** 1-based position in the whole list. */
   no: number;
   name: string;
@@ -50,7 +48,6 @@ export function manifest(s: DbState, packageId: string): { rows: ManifestRow[]; 
         bookingId: b.id,
         index: i,
         present: b.checkedIn?.includes(i) ?? false,
-        samePerson: otherBookingsSameTrip(s, b.id).length > 0,
         no: rows.length + 1,
         name,
         age: ageOn(b.travelerBirthdates?.[i], pkg.content.startDate),

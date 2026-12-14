@@ -18,12 +18,12 @@ export * from "./phase5-selectors";
 export * from "./planning";
 export * from "./types";
 export { nowOf, graceEndsAt, refundEligibility, bookingTerms, bookingRefundEligibility, missingForPublish, needsApproval, APPROVAL_FIELDS, gcashNumber } from "./rules";
-export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal, swapRefusal, PHONE_ERROR } from "./actions";
+export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal, creditCancelRefusal, swapRefusal, PHONE_ERROR } from "./actions";
 export type { ReportOutcome } from "./actions";
 export {
   HOLD_MS,
   GRACE_MS,
-  MAX_SEATS,
+  liveBookingOnTrip,
   MIN_ALERT_DAYS,
   minimumStatus,
   balanceDueFor,
@@ -37,6 +37,10 @@ export {
   releaseRefusal,
   canRelease,
   heldAmount,
+  creditBalance,
+  spendableCredits,
+  CREDIT_DAYS,
+  DEFAULT_FEE_PERCENT,
   LAKBAY_CUT,
   LAKBAY_GCASH,
   LAKBAY_BANK,
@@ -75,9 +79,8 @@ export const repo = {
     travelerNames: string[];
     travelerBirthdates: string[];
     emergencyContact?: EmergencyContact;
-    refundGcash?: string;
     acknowledgedCloseTrips?: boolean;
-    useFundId?: string;
+    useCredit?: boolean;
     expectedChildPricePerSeat?: number | null;
     expectedInfantPricePerSeat?: number | null;
     plan: PaymentPlan;
@@ -103,9 +106,12 @@ export const repo = {
   releasePayout: wrap((s, input: { adminId: string; bookingId: string }) => actions.releasePayout(s, input)),
   cancelBooking: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.cancelBooking(s, input)),
 
-  respondToDateChange: wrap((s, input: { bookingId: string; travelerId: string; accept: boolean; choice?: "refund" | "fund" }) => actions.respondToDateChange(s, input)),
-  requestRefund: wrap((s, input: { bookingId: string; travelerId: string; reason: string }) => actions.requestRefund(s, input)),
-  withdrawRefund: wrap((s, input: { refundId: string; travelerId: string }) => actions.withdrawRefund(s, input)),
+  respondToDateChange: wrap((s, input: { bookingId: string; travelerId: string; accept: boolean; choice?: "refund" | "credit" }) => actions.respondToDateChange(s, input)),
+  /** Cancel a paid booking inside the refund window: Lakbay credit at once, paid minus the processing fee. */
+  cancelForCredit: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.cancelForCredit(s, input)),
+  /** Take money owed back as Lakbay credit instead of cash (no fee), while Lakbay still holds it. */
+  takeAsCredit: wrap((s, input: { refundId: string; travelerId: string }) => actions.takeAsCredit(s, input)),
+  setRefundGcash: wrap((s, input: { bookingId: string; travelerId: string; gcash: string }) => actions.setRefundGcash(s, input)),
   withdrawSubmission: wrap((s, input: { packageId: string; organizerId: string }) => actions.withdrawSubmission(s, input)),
   deleteDraft: wrap((s, input: { packageId: string; organizerId: string }) => actions.deleteDraft(s, input)),
   /** Give up a paid seat that has no refund (non-refundable, or the window closed). */
@@ -128,8 +134,6 @@ export const repo = {
   submitPackageForReview: wrap((s, input: { packageId: string; organizerId: string }) => actions.submitPackageForReview(s, input)),
   rescheduleDeparture: wrap((s, input: { packageId: string; organizerId: string; startDate: string; endDate: string; reason: string; cause?: "minimum" | "calamity" | "other" }) => actions.rescheduleDeparture(s, input)),
   cancelDeparture: wrap((s, input: { packageId: string; organizerId: string; reason: string }) => actions.cancelDeparture(s, input)),
-  approveRefund: wrap((s, input: { refundId: string; actorId: string }) => actions.approveRefund(s, input)),
-  rejectRefund: wrap((s, input: { refundId: string; actorId: string; reason: string }) => actions.rejectRefund(s, input)),
   decideLatePayment: wrap((s, input: { paymentId: string; adminId: string; decision: "refund_per_policy" | "refund_full" | "no_refund"; note: string }) => actions.decideLatePayment(s, input)),
   refundRejectedPayment: wrap((s, input: { paymentId: string; adminId: string; reference: string }) => actions.refundRejectedPayment(s, input)),
   recordRefund: wrap((s, input: { refundId: string; actorId: string; reference: string; claimLinks?: string[] }) => actions.recordRefund(s, input)),
@@ -215,14 +219,14 @@ export const repo = {
         }
       : s,
   ),
-  /** Demo: a travel fund for the signed-in traveler, with the first organizer, to see the wallet and the booking checkbox. */
+  /** Demo: Lakbay credit for the signed-in traveler, to see the wallet and the booking checkbox. */
   demoFund: wrap((s) => {
-    const org = s.organizers[0];
-    if (!s.sessionUserId || !org) return s;
-    const today = new Date(Date.now() + s.demoOffsetMs + 8 * 3_600_000).toISOString().slice(0, 10);
+    if (!s.sessionUserId) return s;
+    const now = new Date(Date.now() + s.demoOffsetMs);
+    const today = new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
     const exp = new Date(new Date(today).getTime() + 365 * 86_400_000).toISOString().slice(0, 10);
-    const fund = { id: `tf_demo_${(s.travelFunds?.length ?? 0) + 1}`, travelerId: s.sessionUserId, organizerId: org.userId, total: 1500, amount: 1500, expiresOn: exp, sourceBookingId: s.bookings[0]?.id ?? "" };
-    return { ...s, travelFunds: [...(s.travelFunds ?? []), fund] };
+    const credit = { id: `cr_demo_${(s.credits?.length ?? 0) + 1}`, travelerId: s.sessionUserId, total: 1500, amount: 1500, issuedAt: now.toISOString(), expiresOn: exp, sourceBookingId: s.bookings[0]?.id ?? "" };
+    return { ...s, credits: [...(s.credits ?? []), credit] };
   }),
   reset: () => resetDb(),
   /** Hide one "your change was not saved" notice (from useSyncNotices). Only this tab, nothing is saved. */

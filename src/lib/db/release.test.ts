@@ -64,10 +64,10 @@ describe("releaseSeat: give up a paid seat that has no refund", () => {
     expect(() => release(s, b.id)).toThrow(/nothing has been paid/i);
   });
 
-  it("refuses while a refund can still be asked for", () => {
+  it("refuses while the booking can still be cancelled for credit", () => {
     const s = fresh();
     const ana = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
-    expect(() => release(s, ana.id, "u_ana")).toThrow(/refund/i);
+    expect(() => release(s, ana.id, "u_ana")).toThrow(/Lakbay credit/i);
   });
 
   it("refuses once the trip has started", () => {

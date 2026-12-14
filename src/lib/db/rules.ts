@@ -1,5 +1,6 @@
 import type {
   Booking,
+  Credit,
   DbState,
   Package,
   PackageContent,
@@ -11,7 +12,6 @@ import type {
 
 export const HOLD_MS = 24 * 60 * 60 * 1000;
 export const GRACE_MS = 3 * 24 * 60 * 60 * 1000;
-export const MAX_SEATS = 4;
 /** Warn the organizer this many days before departure if the minimum is not reached. */
 export const MIN_ALERT_DAYS = 14;
 /** Full payment is due at least this many days before departure. */
@@ -59,7 +59,7 @@ export function startOfDay(date: string): Date {
   return new Date(`${date}T00:00:00+08:00`);
 }
 
-/** A refund that is still on its way: asked, approved by one side, or waiting to be sent. */
+/** A refund that is still on its way: waiting to be sent (older data: asked, or approved by one side). */
 export function isOpenRefund(r: Pick<Refund, "status">): boolean {
   return r.status === "requested" || r.status === "organizer_approved" || r.status === "approved";
 }
@@ -122,6 +122,13 @@ export function holdsSeats(b: Booking, payments: Payment[]): boolean {
   if (b.status === "confirmed" || b.status === "completed") return true;
   if (b.status !== "awaiting_payment") return false;
   return payments.some((p) => p.bookingId === b.id && (p.status === "submitted" || p.status === "verified"));
+}
+
+/** One account holds at most one of these per trip. A cancelled or expired booking does not count. */
+export function liveBookingOnTrip(bookings: Booking[], travelerId: string, packageId: string): Booking | undefined {
+  return bookings.find(
+    (b) => b.travelerId === travelerId && b.packageId === packageId && (b.status === "awaiting_payment" || b.status === "confirmed" || b.status === "completed"),
+  );
 }
 
 export function slotsTaken(bookings: Booking[], payments: Payment[], packageId: string): number {
@@ -204,13 +211,6 @@ export function qrPending(booking: Pick<Booking, "qr">, now: Date): boolean {
 
 /** How long an unanswered code keeps its hold, in case nobody has the app open to ask PayMongo. */
 export const QR_HOLD_MS = 2 * DAY_MS;
-
-/** An organizer has this long to answer a refund request before Lakbay may answer it. */
-export const ORGANIZER_REFUND_MS = 3 * DAY_MS;
-
-export function organizerLate(r: Pick<Refund, "status" | "requestedAt">, now: Date): boolean {
-  return r.status === "requested" && now.getTime() - new Date(r.requestedAt).getTime() >= ORGANIZER_REFUND_MS;
-}
 
 export function isOverdue(booking: Booking, payments: Payment[], now: Date): boolean {
   if (booking.status !== "confirmed" || booking.plan !== "down_plus_balance") return false;
@@ -427,12 +427,31 @@ export function releaseDate(b: Booking, c: PackageContent): string {
   return windowEnd > b.balanceDueDate ? windowEnd : b.balanceDueDate;
 }
 
-/** Money Lakbay still holds for a booking: verified payments less refunds already sent. */
-export function heldAmount(bookingId: string, payments: Payment[], refunds: Refund[], funds: DbState["travelFunds"] = []): number {
-  // Money turned into a travel fund belongs to the traveler; it is released through the booking that spends it.
-  if (funds.some((f) => f.sourceBookingId === bookingId)) return 0;
+/**
+ * Money Lakbay still holds for a booking: verified payments less refunds already sent, less what became Lakbay credit.
+ * Credit belongs to the traveler and is released through the booking that spends it, so it is counted once.
+ * Never below 0.
+ */
+export function heldAmount(bookingId: string, payments: Payment[], refunds: Refund[], credits: Credit[] = []): number {
   const sent = refunds.filter((r) => r.bookingId === bookingId && r.status === "recorded").reduce((n, r) => n + r.amount + (r.fundCredit ?? 0), 0);
-  return Math.max(0, verifiedPaid(payments, bookingId) - sent);
+  const credited = credits.filter((c) => c.sourceBookingId === bookingId).reduce((n, c) => n + c.total, 0);
+  return Math.max(0, verifiedPaid(payments, bookingId) - sent - credited);
+}
+
+/** Days a Lakbay credit can be used, from the day it is issued. */
+export const CREDIT_DAYS = 365;
+
+/** The traveler's credits that can be spent today (money left, not expired), oldest first. */
+export function spendableCredits(s: Pick<DbState, "credits">, travelerId: string, now: Date): Credit[] {
+  const today = manilaDate(now);
+  return (s.credits ?? [])
+    .filter((c) => c.travelerId === travelerId && c.amount > 0 && today <= c.expiresOn)
+    .sort((a, b) => a.issuedAt.localeCompare(b.issuedAt) || a.expiresOn.localeCompare(b.expiresOn));
+}
+
+/** Lakbay credit the traveler can spend today, in whole pesos. */
+export function creditBalance(s: Pick<DbState, "credits">, travelerId: string, now: Date): number {
+  return spendableCredits(s, travelerId, now).reduce((n, c) => n + c.amount, 0);
 }
 
 /** Why Lakbay can't release this booking's money now (null = it can). The screen and the action share it. */
@@ -449,7 +468,7 @@ export function releaseRefusal(s: DbState, bookingId: string, now: Date): string
     return "A late payment on this booking is waiting for Lakbay's review. Decide it under Refunds first.";
   if (b.status === "confirmed" && verifiedPaid(s.payments, b.id) < bookingTotal(b)) return "The booking is not fully paid yet.";
   if (b.dateChange?.status === "open") return "The traveler has new dates to answer.";
-  if (heldAmount(b.id, s.payments, s.refunds, s.travelFunds) <= 0) return "Lakbay holds no money for this booking.";
+  if (heldAmount(b.id, s.payments, s.refunds, s.credits) <= 0) return "Lakbay holds no money for this booking.";
   const date = releaseDate(b, pkg.content);
   if (now.getTime() <= endOfDay(date).getTime()) return `Release opens after ${date}.`;
   return null;

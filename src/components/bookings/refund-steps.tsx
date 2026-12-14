@@ -2,7 +2,7 @@ import type { Refund } from "@/lib/db/repo";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 
-const STEPS = ["Requested", "Organizer approved", "Lakbay approved", "Money sent"];
+const STEPS = ["Owed back", "Money sent"];
 /** Lakbay's own refund after a payment review: nobody asked and no organizer approved it. */
 const ADMIN_STEPS = ["Decided by Lakbay after a payment review", "Money sent"];
 
@@ -14,8 +14,8 @@ function progress(r: Refund): { done: number; rejectedBy: string | null } {
     if (r.status === "rejected") return { done: 1, rejectedBy: r.rejectedBy === "organizer" ? "the organizer" : "Lakbay" };
     return { done: r.status === "recorded" ? 2 : 1, rejectedBy: null };
   }
-  if (r.status === "rejected") return r.rejectedBy === "admin" ? { done: 2, rejectedBy: "Lakbay" } : { done: 1, rejectedBy: "the organizer" };
-  return { done: { requested: 1, organizer_approved: 2, approved: 3, recorded: 4 }[r.status], rejectedBy: null };
+  if (r.status === "rejected") return { done: 1, rejectedBy: r.rejectedBy === "organizer" ? "the organizer" : "Lakbay" };
+  return { done: r.status === "recorded" || r.status === "credited" ? 2 : 1, rejectedBy: null };
 }
 
 /** The steps of a refund in order, each done, current, rejected or still to come. */
@@ -23,7 +23,7 @@ export function refundStepsOf(r: Refund): { label: string; state: RefundStepStat
   const { done, rejectedBy } = progress(r);
   return (r.origin === "admin" ? ADMIN_STEPS : STEPS).map((label, i) => {
     const state: RefundStepState = i < done ? "done" : i === done ? (rejectedBy ? "rejected" : "current") : "todo";
-    return { label: state === "rejected" ? `Rejected by ${rejectedBy}` : label, state };
+    return { label: state === "rejected" ? `Rejected by ${rejectedBy}` : label === "Money sent" && r.status === "credited" ? "Taken as Lakbay credit" : label, state };
   });
 }
 

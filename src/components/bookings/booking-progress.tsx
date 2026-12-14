@@ -194,8 +194,8 @@ function stepsOf(v: BookingView, now: Date): Journey {
               ? `This booking was cancelled. Waiting on Lakbay to approve your ${formatPeso(checking.amount)} refund.`
             : requested
               ? `This booking was cancelled. Waiting on ${org} to decide your refund.`
-              : v.travelFund
-                ? `This booking was cancelled. Your money is a travel fund with ${org}.`
+              : v.credit
+                ? `This booking was cancelled. ${formatPeso(v.credit.total)} became Lakbay credit for any trip.`
                 : gaveUpSeat(v)
                 ? `${b.cancelKind === "dates" ? "You cancelled after the date change" : "You gave up your seat"}. The ${formatPeso(v.paid)} you paid is not refunded under this booking's terms.`
                 : b.cancelKind === "full"

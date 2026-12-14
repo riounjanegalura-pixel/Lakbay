@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  cancelBooking, dropQrPayment, reconcile, requestBooking, requestRefund,
+  cancelBooking, dropQrPayment, reconcile, requestBooking, cancelForCredit,
   settleQrPayment, startQrPayment, submitReceipt, verifyReceipt,
 } from "./actions";
 import { bookingTotal, verifiedPaid } from "./rules";
@@ -92,7 +92,7 @@ describe("paying by QR", () => {
     const gone = cancelBooking(start(x.state, x), { bookingId: x.id, travelerId: x.ben }, NOW);
     const s = settle(gone, x);
     expect(booking(s, x.id).status).toBe("cancelled");
-    expect(s.refunds.find((r) => r.bookingId === x.id)).toMatchObject({ amount: bookingTotal(booking(s, x.id)), mandatory: true, status: "organizer_approved" });
+    expect(s.refunds.find((r) => r.bookingId === x.id)).toMatchObject({ amount: bookingTotal(booking(s, x.id)), mandatory: true, status: "approved" });
   });
 
   it("drops the backup receipt for the same money", () => {
@@ -111,9 +111,9 @@ describe("paying by QR", () => {
     expect(s.refunds.find((r) => r.bookingId === x.id)).toMatchObject({ amount: p.amount, mandatory: true });
   });
 
-  it("does not take a refund request while a balance code is open", () => {
+  it("does not cancel for credit while a balance code is open", () => {
     const x = approved();
     const s = start(settle(start(x.state, x), x), x, "pi_two");
-    expect(() => requestRefund(s, { bookingId: x.id, travelerId: x.ben, reason: "Sick" }, NOW)).toThrow("QR payment is still open");
+    expect(() => cancelForCredit(s, { bookingId: x.id, travelerId: x.ben, reason: "Sick" }, NOW)).toThrow("QR payment is still open");
   });
 });

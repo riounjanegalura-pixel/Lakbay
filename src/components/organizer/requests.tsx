@@ -131,7 +131,7 @@ function Requests({ ctx }: { ctx: OrgCtx }) {
           flash.show(
             <>
               Cancelled {lead(j)}&apos;s booking.
-              {j.view.paid > 0 ? ` The ${formatPeso(j.view.paid)} already paid is now a refund request in Refunds.` : ""}
+              {j.view.paid > 0 ? ` The ${formatPeso(j.view.paid)} already paid is owed back in Refunds.` : ""}
             </>,
           );
         }}
@@ -161,14 +161,6 @@ function RequestDetails({ row, organizerId, onCancelOverdue }: { row: RequestRow
   const b = v.booking;
   return (
     <div>
-      {row.samePerson ? (
-        <p className="mt-2">
-          <Chip tone="neutral" icon="user">
-            Same person: also booked this trip
-          </Chip>
-        </p>
-      ) : null}
-
       <div className="mt-3">
         <h3 className="text-sm font-semibold text-ink-3">{b.seats === 1 ? "Joiner" : `Joiners (${b.seats})`}</h3>
         <ol className="mt-1 space-y-0.5">

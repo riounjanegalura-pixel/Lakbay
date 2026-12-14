@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { requestBooking, sendMessage, stableIds, submitReceipt } from "./actions";
 import { migrate } from "./migrate";
-import { slotsLeft } from "./rules";
+import { liveBookingOnTrip, slotsLeft } from "./rules";
 import { createSeed } from "./seed";
 import { APPLIED_OPS_CAP, createSync, markApplied, once, supabaseConfig } from "./sync";
 import { RuleError, type DbState } from "./types";
@@ -71,11 +71,11 @@ function device(server: ReturnType<typeof fakeServer>, session: string | null = 
 }
 
 /** Ben asks for one seat on the first trip that still takes requests. */
-const book = (s: DbState) => {
-  const pkg = s.packages.find((p) => p.status === "published" && p.content.startDate > s.seededAt.slice(0, 10) && slotsLeft(p, s.bookings, s.payments) > 2)!;
+const book = (s: DbState, travelerId = "u_ben") => {
+  const pkg = s.packages.find((p) => p.status === "published" && p.content.startDate > s.seededAt.slice(0, 10) && slotsLeft(p, s.bookings, s.payments) > 2 && !liveBookingOnTrip(s.bookings, travelerId, p.id))!;
   const r = requestBooking(s, {
     packageId: pkg.id,
-    travelerId: "u_ben",
+    travelerId,
     travelerNames: ["Ben Lim"],
     travelerBirthdates: ["1995-04-12"],
     plan: "full",
@@ -136,7 +136,7 @@ describe("createSync", () => {
     await a.sync.run();
     await b.sync.run();
     const idA = a.commit(book);
-    const idB = b.commit(book);
+    const idB = b.commit((s) => book(s, "u_cara"));
     expect(idA).not.toBe(idB);
     await a.sync.run();
     await b.sync.run(); // b loses the race: its booking is redone on a's data
@@ -144,7 +144,7 @@ describe("createSync", () => {
     expect(ids).toContain(idA);
     expect(ids).toContain(idB);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(b.get().bookings.find((x) => x.id === idB)?.travelerId).toBe("u_ben");
+    expect(b.get().bookings.find((x) => x.id === idB)?.travelerId).toBe("u_cara");
   });
 
   it("does not book twice when the save went through but its reply was lost", async () => {

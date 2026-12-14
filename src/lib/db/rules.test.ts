@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  requestRefund,
+  cancelForCredit,
   rescheduleDeparture,
   respondToDateChange,
   cancelBooking,
@@ -16,11 +16,16 @@ import { bookingView } from "./selectors";
 import { RuleError, type DbState } from "./types";
 
 const NOW = new Date("2026-12-01T02:00:00Z");
-const fresh = () => createSeed(NOW);
+const fresh = () => {
+  const s = createSeed(NOW);
+  // A traveler with no bookings, for requests after someone else holds the trip.
+  s.users.push({ ...s.users.find((u) => u.id === "u_ben")!, id: "u_new", email: "new@example.test" });
+  return s;
+};
 const hours = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
 
-function request(s: DbState, pkg: string, names: string[], plan: "full" | "down_plus_balance" = "down_plus_balance") {
-  return requestBooking(s, { packageId: pkg, travelerId: "u_ben", travelerNames: names, travelerBirthdates: names.map(() => "1995-01-01"), plan }, NOW);
+function request(s: DbState, pkg: string, names: string[], plan: "full" | "down_plus_balance" = "down_plus_balance", travelerId = "u_ben") {
+  return requestBooking(s, { packageId: pkg, travelerId, travelerNames: names, travelerBirthdates: names.map(() => "1995-01-01"), plan }, NOW);
 }
 const receipt = (s: DbState, bookingId: string, at = NOW) =>
   submitReceipt(s, { bookingId, travelerId: "u_ben", method: "gcash", referenceNumber: "REF1", receiptName: "r.jpg", receiptData: null }, at);
@@ -30,7 +35,7 @@ describe("slots", () => {
     const s = fresh();
     const moalboal = s.packages.find((p) => p.id === "pk_moalboal")!;
     expect(slotsLeft(moalboal, s.bookings, s.payments)).toBe(0);
-    expect(() => request(s, "pk_moalboal", ["Zed One"])).toThrow(/full/i);
+    expect(() => request(s, "pk_moalboal", ["Zed One"], "full", "u_new")).toThrow(/full/i);
   });
 
   it("never oversells: a booking larger than the slots left is refused, and a paid one takes its slots", () => {
@@ -44,13 +49,12 @@ describe("slots", () => {
     expect(slotsLeft(batanes(), state.bookings, state.payments)).toBe(3);
     const paid = receipt(state, bookingId);
     expect(slotsLeft(batanes(), paid.bookings, paid.payments)).toBe(0);
-    expect(() => request(paid, "pk_batanes", ["E Five"])).toThrow(/full/i);
+    expect(() => request(paid, "pk_batanes", ["E Five"], "full", "u_new")).toThrow(/full/i);
   });
 
-  it("requires 1-4 seats and every full name", () => {
+  it("requires at least one seat and every full name", () => {
     const s = fresh();
     expect(() => request(s, "pk_pulag", [])).toThrow();
-    expect(() => request(s, "pk_pulag", ["A One", "B Two", "C Three", "D Four", "E Five"])).toThrow();
     expect(() => request(s, "pk_pulag", ["Ben Lim", " "])).toThrow(/full name/i);
   });
 });
@@ -150,10 +154,10 @@ describe("cancel", () => {
     expect(s.bookings.find((x) => x.id === r.bookingId)!.status).toBe("cancelled");
   });
 
-  it("blocks cancelling a booking with money paid (refund path instead)", () => {
+  it("blocks a plain cancel of a booking with money paid (Lakbay credit path instead)", () => {
     const s = fresh();
     const ana = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
-    expect(() => cancelBooking(s, { bookingId: ana.id, travelerId: "u_ana" }, NOW)).toThrow(/refund/i);
+    expect(() => cancelBooking(s, { bookingId: ana.id, travelerId: "u_ana" }, NOW)).toThrow(/Lakbay credit/i);
   });
 });
 
@@ -207,26 +211,22 @@ describe("views", () => {
   });
 });
 
-describe("refund request", () => {
-  it("lets a traveler with verified money request a refund for the amount paid less the fee", () => {
+describe("cancel for Lakbay credit", () => {
+  it("gives a traveler with verified money credit for the amount paid less the fee, at once", () => {
     const s = fresh();
     const ana = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
-    const next = requestRefund(s, { bookingId: ana.id, travelerId: "u_ana", reason: "Change of plans" }, NOW);
-    const rf = next.refunds.find((r) => r.bookingId === ana.id)!;
-    expect(rf.status).toBe("requested");
-    expect(rf.amount).toBe(Math.round(ana.downPaymentPerSeat * ana.seats * 0.9));
-    expect(next.bookings.find((b) => b.id === ana.id)!.paymentStatus).toBe("refund_requested");
-    expect(() => requestRefund(next, { bookingId: ana.id, travelerId: "u_ana", reason: "again" }, NOW)).toThrow(/already open/i);
-    expect(bookingView(next, ana.id)!.nextAction.kind).toBe("refund_pending");
+    const next = cancelForCredit(s, { bookingId: ana.id, travelerId: "u_ana", reason: "Change of plans" }, NOW);
+    expect(next.credits.find((c) => c.sourceBookingId === ana.id)!.amount).toBe(Math.round(ana.downPaymentPerSeat * ana.seats * 0.9));
+    expect(next.bookings.find((b) => b.id === ana.id)!.status).toBe("cancelled");
+    expect(() => cancelForCredit(next, { bookingId: ana.id, travelerId: "u_ana" }, NOW)).toThrow(/confirmed/i);
   });
 
-  it("refuses with no money paid, no reason, or someone else's booking", () => {
+  it("refuses with no money paid or someone else's booking", () => {
     const s = fresh();
     const unpaid = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "awaiting_payment")!;
-    expect(() => requestRefund(s, { bookingId: unpaid.id, travelerId: "u_ana", reason: "x" }, NOW)).toThrow();
+    expect(() => cancelForCredit(s, { bookingId: unpaid.id, travelerId: "u_ana" }, NOW)).toThrow();
     const ana = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
-    expect(() => requestRefund(s, { bookingId: ana.id, travelerId: "u_ana", reason: " " }, NOW)).toThrow(/why/i);
-    expect(() => requestRefund(s, { bookingId: ana.id, travelerId: "u_ben", reason: "x" }, NOW)).toThrow(/not your/i);
+    expect(() => cancelForCredit(s, { bookingId: ana.id, travelerId: "u_ben" }, NOW)).toThrow(/not your/i);
   });
 });
 
@@ -262,7 +262,7 @@ describe("refund eligibility by package terms", () => {
     expect(refundEligibility(legacy, at(1))).toEqual({ kind: "eligible", deadline: null });
   });
 
-  it("requestRefund refuses a non-refundable package and a closed window, and accepts an open one (booking saved before terms were snapshotted)", () => {
+  it("cancelForCredit refuses a non-refundable package and a closed window, and accepts an open one (booking saved before terms were snapshotted)", () => {
     const s = fresh();
     const ana = s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
     const setTerms = (terms: object) => {
@@ -272,10 +272,10 @@ describe("refund eligibility by package terms", () => {
       Object.assign(pkg.content, { refundable: undefined, refundDaysBefore: undefined }, terms);
       return c;
     };
-    const ask = (c: DbState) => requestRefund(c, { bookingId: ana.id, travelerId: "u_ana", reason: "Change of plans" }, NOW);
+    const ask = (c: DbState) => cancelForCredit(c, { bookingId: ana.id, travelerId: "u_ana", reason: "Change of plans" }, NOW);
     expect(() => ask(setTerms({ refundable: false }))).toThrow(/non-refundable/i);
     expect(() => ask(setTerms({ refundable: true, refundDaysBefore: 9999 }))).toThrow(/window/i);
-    expect(ask(setTerms({ refundable: true, refundDaysBefore: 0 })).refunds.some((r) => r.bookingId === ana.id)).toBe(true);
+    expect(ask(setTerms({ refundable: true, refundDaysBefore: 0 })).credits.some((c) => c.sourceBookingId === ana.id)).toBe(true);
   });
 });
 
@@ -309,7 +309,7 @@ describe("organizer reschedule (natural disaster)", () => {
     expect(accepted.bookings.find((x) => x.id === b.id)!.balanceDueDate).toBe(plus(c.balanceDueDate, 30));
     const declined = respondToDateChange(moved, { bookingId: b.id, travelerId: b.travelerId, accept: false }, NOW);
     expect(declined.bookings.find((x) => x.id === b.id)!.status).toBe("cancelled");
-    expect(declined.refunds.find((r) => r.bookingId === b.id)?.status).toBe("organizer_approved");
+    expect(declined.refunds.find((r) => r.bookingId === b.id)?.status).toBe("approved");
   });
 
   it("needs a reason, valid future dates, different dates, and the organizer's own live trip", () => {

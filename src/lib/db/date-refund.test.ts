@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { releaseSeat, requestRefund, rescheduleDeparture, respondToDateChange } from "./actions";
+import { cancelForCredit, releaseSeat, rescheduleDeparture, respondToDateChange } from "./actions";
 import { createSeed } from "./seed";
 import { bookingView } from "./selectors";
 import type { DbState, Package } from "./types";
@@ -37,7 +37,7 @@ describe.each([
     const n = decline(m);
     const v = bookingView(n, m.id)!;
     expect(v.booking.status).toBe("cancelled");
-    expect(n.refunds.find((r) => r.bookingId === m.id)).toMatchObject({ status: "organizer_approved", amount: before.paid });
+    expect(n.refunds.find((r) => r.bookingId === m.id)).toMatchObject({ status: "approved", amount: before.paid });
     expect(v.seatGivenUp).toBe(false);
     expect(v.trip.slotsLeft).toBe(before.trip.slotsLeft + v.booking.seats);
   });
@@ -83,7 +83,7 @@ describe("the refund window stays on the old date after a move", () => {
   it("accepting first does not reopen the window", () => {
     const m = movedFar(60);
     const accepted = answer(m, true);
-    expect(() => requestRefund(accepted, { bookingId: m.id, travelerId: "u_ana", reason: "Cannot go" }, NOW)).toThrow(/window .* closed/i);
+    expect(() => cancelForCredit(accepted, { bookingId: m.id, travelerId: "u_ana", reason: "Cannot go" }, NOW)).toThrow(/window .* closed/i);
     const released = releaseSeat(accepted, { bookingId: m.id, travelerId: "u_ana" }, NOW);
     expect(released.bookings.find((b) => b.id === m.id)!.status).toBe("cancelled");
   });
@@ -92,7 +92,7 @@ describe("the refund window stays on the old date after a move", () => {
     const m = movedFar(undefined);
     const accepted = answer(m, true);
     const afterOldDate = new Date(`${plus(m.oldStart, 5)}T02:00:00Z`);
-    const n = requestRefund(accepted, { bookingId: m.id, travelerId: "u_ana", reason: "Cannot go" }, afterOldDate);
-    expect(n.refunds.some((r) => r.bookingId === m.id && r.status === "requested")).toBe(true);
+    const n = cancelForCredit(accepted, { bookingId: m.id, travelerId: "u_ana", reason: "Cannot go" }, afterOldDate);
+    expect(n.credits.some((c) => c.sourceBookingId === m.id)).toBe(true);
   });
 });

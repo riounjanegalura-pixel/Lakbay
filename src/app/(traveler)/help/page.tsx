@@ -114,7 +114,7 @@ export default function HelpPage() {
 
         <Section id="holds" title="Seats and the 24 hours to pay">
           <p>
-            A booking <strong>takes its slots once your payment is in</strong>: a receipt waiting for review, a verified payment or travel fund
+            A booking <strong>takes its slots once your payment is in</strong>: a receipt waiting for review, a verified payment or Lakbay credit
             credit. Until then it holds nothing, and someone who pays first can take the last slots. Trips can never be oversold: when every slot is
             taken, the trip shows Full and can&apos;t be booked or paid for. A QR payment that arrives after the trip filled is refunded in full.
           </p>
@@ -130,19 +130,18 @@ export default function HelpPage() {
             <strong>Nothing paid yet?</strong> You can cancel an unpaid booking at once from the booking page.
           </p>
           <p>
-            <strong>Already paid?</strong> Ask for a refund from the booking page.
+            <strong>Already paid?</strong> Cancel inside the refund window and you get Lakbay credit at once: what you paid minus the processing fee, usable on any trip for 365 days.
           </p>
           <ul className="list-disc space-y-1.5 pl-5">
-            <li>The organizer approves or rejects it with a reason, following the refund terms you booked under.</li>
+            <li>No one has to approve it. The refund terms you booked under decide what you get.</li>
             <li>If the organizer changes the trip&apos;s refund policy later, your booking keeps the terms it was made under.</li>
             <li>A refund window counts back from the trip&apos;s start date (after a date change, from the original one).</li>
-            <li>After the organizer approves, Lakbay approves it too.</li>
             <li>Lakbay holds your payment until it pays the organizer, so while it still holds the money, Lakbay sends the refund.</li>
             <li>Once the organizer has been paid, the organizer sends it and records the reference number in Lakbay.</li>
           </ul>
           <p>
-            <strong>Trip moved because too few joined, or because of a calamity?</strong> You can take a full refund or a travel fund. A travel fund works only with the same organizer, for one year. After
-            that it expires and can&apos;t be used or refunded. You can see your funds under Travel fund in your account menu.
+            <strong>Trip moved because too few joined, or because of a calamity?</strong> You can take everything back as cash or as Lakbay credit, with no fee. Credit works with any organizer for 365 days. After
+            that it expires and can&apos;t be used or refunded. You can see it under Lakbay credit in your account menu.
           </p>
           <p>
             <strong>Paid, but no refund is possible?</strong> If your booking is non-refundable or its refund window has closed, you can still use{" "}
@@ -181,7 +180,7 @@ export default function HelpPage() {
         <Section id="minimum" title="Minimum joiners">
           <p>
             <strong>Minimum joiners.</strong> Some trips go ahead only if enough people join. The trip page shows how many are needed and how many have
-            joined. If too few join, the organizer moves the date or cancels the departure. A cancelled departure is fully refunded; after a moved date, you can accept the new dates or cancel for a full refund or a travel fund.
+            joined. If too few join, the organizer moves the date or cancels the departure. A cancelled departure is fully refunded; after a moved date, you can accept the new dates or cancel for everything back as cash or Lakbay credit.
           </p>
         </Section>
 

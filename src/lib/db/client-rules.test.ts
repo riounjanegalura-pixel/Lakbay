@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { approvePackage, createReport, reconcile, removeTrip, resolveReport, setOrganizerSuspended, requestBooking, requestSwap, savePackage, submitReceipt, swapRefusal, verifyReceipt } from "./actions";
 import { BALANCE_DAYS, balanceDueFor, bookingDown, bookingTotal, seatPrice, endOfDay, manilaDate, minimumStatus, startOfDay } from "./rules";
 import { createSeed } from "./seed";
-import { closeTrips, otherBookingsSameTrip, publishedTrips } from "./selectors";
+import { closeTrips, publishedTrips } from "./selectors";
 import type { DbState } from "./types";
 
 const NOW = new Date("2026-12-01T02:00:00Z");
@@ -81,7 +81,7 @@ describe("booking rules", () => {
 
   it.each(["savePackage", "approvePackage"])("a meeting point or call time change notifies once, live through %s", (path) => {
     const { s, pkg, ben, admin } = setup();
-    let next = request(request(s, ben.id).state, ben.id).state;
+    let next = request(s, ben.id).state;
     const before = next.notifications.filter((n) => n.userId === ben.id).length;
     const content = { ...pkg.content, meetingPoint: "New pier", callTime: "04:30", ...(path === "approvePackage" ? { pricePerSeat: pkg.content.pricePerSeat + 1 } : {}) };
     next = savePackage(next, { packageId: PKG, organizerId: pkg.organizerId, content }, NOW);
@@ -90,8 +90,7 @@ describe("booking rules", () => {
       next = approvePackage(next, { adminId: admin.id, packageId: PKG }, NOW);
     }
     const mine = next.notifications.filter((n) => n.userId === ben.id);
-    // Two active bookings: one notice each.
-    expect(mine).toHaveLength(before + 2);
+    expect(mine).toHaveLength(before + 1);
     expect(mine[0].body).toContain("New pier");
   });
 
@@ -139,13 +138,11 @@ describe("same person and close trips", () => {
     expect(() => request(x.s, x.ben.id, { acknowledgedCloseTrips: true })).not.toThrow();
   });
 
-  it("a second booking of the same trip is the same person, not a close trip", () => {
+  it("a booking of the same trip is not a close trip", () => {
     const { s, ben } = setup();
     s.bookings = s.bookings.filter((b) => b.travelerId !== ben.id);
     const a = request(s, ben.id);
     expect(closeTrips(a.state, ben.id, PKG)).toEqual([]);
-    const b = request(a.state, ben.id);
-    expect(otherBookingsSameTrip(b.state, a.bookingId).map((x) => x.id)).toEqual([b.bookingId]);
   });
 });
 
@@ -202,14 +199,14 @@ describe("suspension, trip removal and report outcomes", () => {
 
   it("a suspended organizer loses listings and new bookings but keeps confirmed bookings", () => {
     const x = paid();
-    const waiting = request(x.s, x.ben.id);
+    const waiting = request(x.s, "u_ana", { acknowledgedCloseTrips: true });
     const s = suspend(waiting.state, x.admin.id, x.org);
     expect(publishedTrips(waiting.state).some((t) => t.pkg.organizerId === x.org)).toBe(true);
     expect(publishedTrips(s).some((t) => t.pkg.organizerId === x.org)).toBe(false);
-    expect(() => request(s, x.ben.id)).toThrow(/suspended/);
+    expect(() => request(s, "u_cara", { acknowledgedCloseTrips: true })).toThrow(/suspended/);
     expect(booking(s, x.id).status).toBe("confirmed");
     const back = setOrganizerSuspended(s, { adminId: x.admin.id, organizerId: x.org, suspended: false, reason: "Cleared" }, NOW);
-    expect(() => request(back, x.ben.id)).not.toThrow();
+    expect(() => request(back, "u_cara", { acknowledgedCloseTrips: true })).not.toThrow();
   });
 
   it("removing a trip cancels its bookings with full refunds", () => {
@@ -217,7 +214,7 @@ describe("suspension, trip removal and report outcomes", () => {
     const s = removeTrip(x.s, { adminId: x.admin.id, packageId: PKG, reason: "Unsafe boat" }, NOW);
     expect(s.packages.find((p) => p.id === PKG)!.status).toBe("cancelled");
     expect(booking(s, x.id)).toMatchObject({ status: "cancelled", cancelKind: "departure" });
-    expect(s.refunds.find((r) => r.bookingId === x.id)).toMatchObject({ amount: x.c.pricePerSeat, status: "organizer_approved" });
+    expect(s.refunds.find((r) => r.bookingId === x.id)).toMatchObject({ amount: x.c.pricePerSeat, status: "approved" });
   });
 
   const disputed = () => {
@@ -230,7 +227,7 @@ describe("suspension, trip removal and report outcomes", () => {
 
   it("a refund outcome opens a refund of what is not yet refunded", () => {
     const x = disputed();
-    expect(resolve(x, "refund").refunds.find((r) => r.bookingId === x.id)).toMatchObject({ amount: x.c.pricePerSeat, status: "organizer_approved" });
+    expect(resolve(x, "refund").refunds.find((r) => r.bookingId === x.id)).toMatchObject({ amount: x.c.pricePerSeat, status: "approved" });
   });
 
   it("warn tells the organizer, suspend suspends them", () => {

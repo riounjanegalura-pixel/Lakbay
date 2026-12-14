@@ -41,6 +41,7 @@ import { threadHref } from "@/components/messages/messages-view";
 import { BookingProgress, dateChangeLapsed, dateChangeOpen, gaveUpSeat, journeyOf } from "./booking-progress";
 import { RefundSteps } from "./refund-steps";
 import { REFUND_STATUS, RefundChip } from "./refund-chip";
+import { RefundChoice } from "./refund-choice";
 import { TripChecklist } from "./trip-checklist";
 import { SwapJoiner } from "./swap-joiner";
 import { EVENT, KIND_LABEL, METHOD, eventNote } from "./booking-labels";
@@ -100,7 +101,7 @@ function cancelStory(v: BookingView): { title: string; reason: string | null; by
   if (recorded)
     return recorded.origin === "admin"
       ? { title: "Cancelled and refunded", reason: recorded.decisionNote ?? recorded.reason, byOrganizer: false, label: "Lakbay's reason" }
-      : { title: "Cancelled and refunded", reason: recorded.reason, byOrganizer: false, label: "Your refund request" };
+      : { title: "Cancelled and refunded", reason: recorded.reason, byOrganizer: false, label: "Refund reason" };
   const byOrganizer = [...v.booking.timeline].reverse().find((e) => e.kind === "cancelled")?.actor === "organizer";
   return { title: "This booking was cancelled", reason, byOrganizer };
 }
@@ -118,11 +119,11 @@ function RefundOutcome({ v }: { v: BookingView }) {
           : `Your ${v.booking.seats === 1 ? "slot went" : "slots went"} back on sale.`}
       </p>
     );
-  if (v.travelFund)
+  if (v.credit && !v.refunds.some(isOpenRefund))
     return (
       <p className="mt-2 text-ink-2">
-        Your money is a travel fund with {org}: <Money amount={v.travelFund.amount} className="font-semibold text-ink" /> left, usable until{" "}
-        {formatDate(v.travelFund.expiresOn)}.
+        <Money amount={v.credit.total} className="font-semibold text-ink" /> became Lakbay credit for any trip, usable until {formatDate(v.credit.expiresOn)}.{" "}
+        <Link href="/wallet" className="underline">See your Lakbay credit</Link>
       </p>
     );
   // Lakbay's reason is already in the card's quote above: not repeated here.
@@ -153,6 +154,7 @@ function RefundOutcome({ v }: { v: BookingView }) {
         )}
       </p>
       <ClaimLinks r={r} />
+      {isOpenRefund(r) ? <RefundChoice booking={v.booking} refund={r} /> : null}
       {r.decisionNote && r.origin !== "admin" && !v.booking.reason?.endsWith(r.decisionNote) ? <p className="mt-1 text-sm text-ink-2">{r.rejectedBy === "admin" ? "Lakbay" : "Organizer"}&apos;s note: {r.decisionNote}</p> : null}
     </div>
   );
@@ -345,7 +347,7 @@ export function BookingDetail({ id }: { id: string }) {
                   <ManageLink
                     href={`/bookings/${b.id}/cancel`}
                     icon={noRefund ? "ban" : "refund"}
-                    label={openRefund ? "Refund request" : canRelease ? "Can't go? Give up your seat" : noRefund ? "Cancelling this booking" : "Ask for a refund"}
+                    label={openRefund ? "Refund owed back" : canRelease ? "Can't go? Give up your seat" : noRefund ? "Cancelling this booking" : "Cancel for Lakbay credit"}
                     hint={
                       openRefund
                         ? "See where your request stands"
@@ -466,7 +468,7 @@ function SuspendedChoice({ v, userId }: { v: BookingView; userId: string }) {
       <Sheet open={confirming} onClose={() => setConfirming(false)} title="Cancel this booking?" description={v.trip.c.name}>
         <p>
           Your booking is cancelled{joiners} and can&apos;t be brought back.
-          {v.paid > 0 ? ` A full refund of ${formatPeso(v.paid)} goes to Lakbay for approval.` : ""}
+          {v.paid > 0 ? ` A full refund of ${formatPeso(v.paid)} is owed back to you.` : ""}
         </p>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <Button variant="danger" onClick={leave}>
@@ -489,7 +491,7 @@ function SuspendedChoice({ v, userId }: { v: BookingView; userId: string }) {
  */
 function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: Date }) {
   const [confirming, setConfirming] = useState(false);
-  const [choice, setChoice] = useState<"refund" | "fund">("refund");
+  const [choice, setChoice] = useState<"refund" | "credit">("refund");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ kind: "accepted" | "declined"; paid: number; refund: boolean } | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -531,11 +533,11 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
             <Notice tone="ok" icon="check" title="Booking cancelled">
               {done.paid <= 0
                 ? "Nothing was paid, so there is nothing to refund."
-                : v.travelFund
-                  ? `${formatPeso(v.travelFund.amount)} is now a travel fund with ${org}, usable until ${formatDate(v.travelFund.expiresOn)}.`
+                : v.credit
+                  ? `${formatPeso(v.credit.total)} is now Lakbay credit for any trip, usable until ${formatDate(v.credit.expiresOn)}.`
                   : done.refund
                   ? approved
-                    ? `A full refund of ${formatPeso(approved.amount)} is waiting for Lakbay to approve it.`
+                    ? `A full refund of ${formatPeso(approved.amount)} is owed back to you. Choose Lakbay credit or add your GCash number on this page.`
                     : "Everything you paid was already refunded, so there is nothing more to send back."
                   : "Nothing more to send back."}
             </Notice>
@@ -557,8 +559,8 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
     return errorNotice;
   }
 
-  // Only a move for too few joiners or a calamity offers a choice, and only while Lakbay still holds the money.
-  const offerFund = !!dc.cause && v.paid > 0 && !b.release && !v.refunds.some(isOpenRefund);
+  // Credit instead of cash is offered while Lakbay still holds the money.
+  const offerFund = v.paid > 0 && !b.release;
 
   const answer = (accept: boolean) => {
     setError(null);
@@ -567,7 +569,7 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
     try {
       repo.respondToDateChange({ bookingId: b.id, travelerId: userId, accept, ...(!accept && offerFund ? { choice } : {}) });
       setConfirming(false);
-      setDone({ kind: accept ? "accepted" : "declined", paid, refund: refund && !(offerFund && choice === "fund") });
+      setDone({ kind: accept ? "accepted" : "declined", paid, refund: refund && !(offerFund && choice === "credit") });
     } catch (err) {
       setConfirming(false);
       setError(errorText(err));
@@ -593,11 +595,11 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
             {dc.reason ? <>{org} moved this trip: {dc.reason}. </> : <>{org} moved this trip and an admin approved it. </>}Accept the new dates to keep your booking, or cancel it.
           </p>
           <p className="mt-2 text-ink-2">If no response is submitted before the deadline, your slot will automatically remain confirmed for the new schedule.</p>
-          {dc.cause && b.release && v.paid > 0 ? (
-            <p className="mt-2 text-ink-2">A travel fund is not offered on this booking because the money was already sent to {org}. A refund would come from {org}.</p>
+          {b.release && v.paid > 0 ? (
+            <p className="mt-2 text-ink-2">Lakbay credit is not offered on this booking because the money was already sent to {org}. A refund would come from {org}.</p>
           ) : null}
           <p className="mt-2 font-semibold text-ink">
-            {refunding ? (offerFund ? "Cancelling gets you back everything you paid, as a refund or a travel fund." : "Cancelling gets you back everything you paid.") : "Nothing is paid yet, so there is nothing to refund."}
+            {refunding ? (offerFund ? "Cancelling gets you back everything you paid, as cash or Lakbay credit." : "Cancelling gets you back everything you paid.") : "Nothing is paid yet, so there is nothing to refund."}
           </p>
           <dl className="mt-4 grid gap-3 rounded-md border border-line bg-paper p-3.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
             <div>
@@ -610,7 +612,7 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
               <dd className="font-mono font-semibold text-ink tabular">{formatDateRange(dc.newStart, dc.newEnd)}</dd>
             </div>
           </dl>
-          <p className="mt-3 text-sm text-ink-3">Payments{refunding ? " and refund requests" : ""} pause until you answer.</p>
+          <p className="mt-3 text-sm text-ink-3">Payments{refunding ? " and cancelling" : ""} pause until you answer.</p>
           {errorNotice ? <div className="mt-4">{errorNotice}</div> : null}
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <Button variant="primary" onClick={() => answer(true)}>
@@ -632,21 +634,21 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
           {offerFund ? (
             <fieldset className="space-y-2">
               <legend className="font-semibold">{dc.cause === "calamity" ? "The trip was moved because of weather or a calamity, not the organizer's fault." : "The trip was moved because too few joiners had paid."} What should happen to your money?</legend>
-              {(["refund", "fund"] as const).map((c) => (
+              {(["refund", "credit"] as const).map((c) => (
                 <label key={c} className="flex min-h-11 cursor-pointer items-start gap-3">
                   <input type="radio" name="decline-choice" className="mt-1 size-[1.125rem] flex-none" checked={choice === c} onChange={() => setChoice(c)} />
-                  <span>{c === "refund" ? "Full refund, with no fee" : `Travel fund with ${org}, valid for one year`}</span>
+                  <span>{c === "refund" ? "Cash to my GCash, with no fee" : "Lakbay credit for any trip, valid 365 days, with no fee"}</span>
                 </label>
               ))}
             </fieldset>
           ) : null}
-          {offerFund && choice === "fund" ? (
+          {offerFund && choice === "credit" ? (
             <p>
-              <Money amount={refundDue} className="font-semibold" /> is kept as a travel fund. Nothing is sent back to you.
+              <Money amount={refundDue} className="font-semibold" /> becomes Lakbay credit at once. Nothing is sent back to you.
             </p>
           ) : refundDue > 0 ? (
             <p>
-              A full refund of <Money amount={refundDue} className="font-semibold" /> goes to Lakbay to approve: everything verified as paid
+              A full refund of <Money amount={refundDue} className="font-semibold" /> is owed back to you: everything verified as paid
               {refundDue < v.paid ? ", less refunds already sent" : ""}.
             </p>
           ) : v.paid > 0 ? (

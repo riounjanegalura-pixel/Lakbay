@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { RuleError, bookingTerms, feePercent, isOpenRefund, refundAfterFee, currentUser, nowOf, bookingRefundEligibility, repo, seatReleaseRefusal, useDb, type BookingView } from "@/lib/db/repo";
-import { formatDate, formatDateTime, formatRefundWindow } from "@/lib/format";
+import { formatDate, formatDateTime, formatPeso, formatRefundWindow } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
@@ -14,6 +14,7 @@ import { REFUND_STATUS, RefundChip } from "./refund-chip";
 import { RefundSteps } from "./refund-steps";
 import { dateChangeOpen } from "./booking-progress";
 import { refundPageWords } from "./late-review-words";
+import { RefundChoice } from "./refund-choice";
 
 /**
  * One address for "I can't go": a plain cancel while nothing is paid, a refund
@@ -69,16 +70,11 @@ export function CancelView({ id }: { id: string }) {
               <p className="text-sm text-ink-3">
                 {open.origin === "traveler" ? "Sent" : "Opened"} <span className="tabular">{formatDateTime(open.requestedAt)}</span>. {words.line}
               </p>
-              {open.fundCredit ? (
-                <p className="text-sm text-ink-2">
-                  <Money amount={open.fundCredit} /> of it goes back to your travel fund, <Money amount={open.amount} /> in cash.
-                </p>
-              ) : null}
+              <RefundChoice booking={b} refund={open} />
               <div className="flex flex-wrap gap-2">
                 <ButtonLink href={back} variant="secondary">
                   Back to booking details
                 </ButtonLink>
-                {open.origin === "traveler" && !open.mandatory && open.status !== "approved" ? <WithdrawRefund refundId={open.id} back={back} /> : null}
               </div>
             </section>
             <LedgerCard v={v} />
@@ -126,25 +122,6 @@ export function CancelView({ id }: { id: string }) {
     <Gate back={back} backLabel="Booking details" icon="info" title={why.title} action={<ButtonLink href={back} variant="secondary">Booking details</ButtonLink>}>
       {why.body}
     </Gate>
-  );
-}
-
-/** Changed your mind: the booking simply carries on. */
-function WithdrawRefund({ refundId, back }: { refundId: string; back: string }) {
-  const db = useDb();
-  const user = db ? currentUser(db) : null;
-  const { busy, error, run } = useSubmit();
-  return (
-    <>
-      <Button type="button" variant="quiet" loading={busy} onClick={() => user && run(() => repo.withdrawRefund({ refundId, travelerId: user.id }), back)}>
-        Withdraw request
-      </Button>
-      {error ? (
-        <p role="alert" className="w-full text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
-    </>
   );
 }
 
@@ -196,7 +173,7 @@ function CancelForm({ v }: { v: BookingView }) {
               <Bullet>
                 {b.seats === 1 ? "Your seat is cancelled." : `All ${b.seats} seats (${b.travelerNames.join(", ")}) are cancelled. You can't cancel single seats.`}
               </Bullet>
-              <Bullet>Nothing has been paid, so there is nothing to refund.</Bullet>
+              <Bullet>{v.paid > 0 ? <>The <Money amount={v.paid} /> of Lakbay credit spent on it goes back to your credit.</> : "Nothing has been paid, so there is nothing to refund."}</Bullet>
               <Bullet>This can&apos;t be undone. To go later, book again if slots are still open.</Bullet>
             </ul>
           </section>
@@ -235,10 +212,9 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
   const [tried, setTried] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const { busy, error, run } = useSubmit();
-  const invalid = reason.trim().length === 0;
+  const invalid = false;
   const percent = feePercent(b, v.trip.c);
   const back = refundAfterFee(v.paid, percent);
-  const cash = Math.min(back, v.payments.filter((p) => p.status === "verified" && p.method !== "fund").reduce((n, p) => n + p.amount, 0));
   const showError = (touched || tried) && invalid;
 
   const submit = (e: FormEvent) => {
@@ -249,17 +225,17 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
       return;
     }
     if (!user) return;
-    run(() => repo.requestRefund({ bookingId: b.id, travelerId: user.id, reason: reason.trim() }), `/bookings/${b.id}`);
+    run(() => repo.cancelForCredit({ bookingId: b.id, travelerId: user.id, reason: reason.trim() || undefined }), "/wallet");
   };
 
   return (
     <>
-      <BookingPageHead v={v} title="Ask for a refund" progress={false} />
-      <form noValidate onSubmit={submit} className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10" aria-label="Refund request">
+      <BookingPageHead v={v} title="Cancel for Lakbay credit" progress={false} />
+      <form noValidate onSubmit={submit} className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:items-start lg:gap-10" aria-label="Cancel for Lakbay credit">
         <div className="space-y-5">
           <section aria-labelledby="pol-h" className="rounded-lg border border-line bg-card p-4 shadow-paper sm:p-5">
             <h2 id="pol-h" className="text-xl font-bold">
-              You get back <Money amount={back} /> of the <Money amount={v.paid} /> you paid
+              You get <Money amount={back} /> of Lakbay credit for the <Money amount={v.paid} /> you paid
             </h2>
             <dl className="mt-3 grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
               <dt className="text-ink-3">Paid and verified</dt>
@@ -270,31 +246,25 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
               <dd className="text-right font-semibold">
                 <Money amount={v.paid - back} />
               </dd>
-              <dt className="border-t border-line pt-1 font-semibold text-ink">You get back</dt>
+              <dt className="border-t border-line pt-1 font-semibold text-ink">Lakbay credit</dt>
               <dd className="border-t border-line pt-1 text-right font-semibold">
                 <Money amount={back} />
               </dd>
             </dl>
-            {back > cash ? (
-              <p className="mt-3 text-sm font-semibold">
-                <Money amount={back - cash} /> of it goes back to your travel fund, <Money amount={cash} /> in cash.
-              </p>
-            ) : null}
             <p className="mt-3 text-sm text-ink-2">
               Covers the whole booking, {b.seats} {b.seats === 1 ? "joiner" : "joiners"}.{deadline ? ` Refunds on this package are open until ${formatDate(deadline)}.` : ""}{" "}
-              {v.trip.organizer.brand} approves it first, then Lakbay, and the money is sent with a reference number.
+              The credit is added at once, with no approval, and works on any trip of any organizer for 365 days. A cancellation you choose is not refunded as cash. Your {b.seats === 1 ? "seat opens" : "seats open"} for others.
             </p>
             <div className="mt-3 border-t border-line pt-3">
               <p className="text-sm font-semibold text-ink-3">Refund policy for this trip</p>
               <p className="mt-0.5 max-w-[65ch] text-ink-2">{policy}</p>
             </div>
           </section>
-          <Field label="Why are you cancelling?" hint="Required. The organizer reads this before deciding." error={showError ? "Tell the organizer why you are cancelling." : undefined}>
+          <Field label="Reason (optional)" hint="Shared with the organizer." error={showError ? "Tell the organizer why you are cancelling." : undefined}>
             {(ids) => (
               <Textarea
                 {...ids}
                 ref={ref}
-                required
                 aria-invalid={showError}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -306,19 +276,18 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
           </Field>
           {error ? (
             <div role="alert">
-              <Notice tone="danger" icon="alert" title="Request not sent">
+              <Notice tone="danger" icon="alert" title="Not cancelled">
                 {error}
               </Notice>
             </div>
           ) : null}
-          <p className="text-sm text-ink-2">Your seat stays booked until the organizer decides.</p>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <ButtonLink href={`/bookings/${b.id}`} variant="secondary">
               Keep my booking
             </ButtonLink>
             <Button type="submit" variant="danger" loading={busy}>
               <Icon name="refund" size={18} />
-              {busy ? "Sending request" : "Send refund request"}
+              {busy ? "Cancelling" : `Cancel and get ${formatPeso(back)} credit`}
             </Button>
           </div>
                   </div>

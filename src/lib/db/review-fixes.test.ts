@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  approveRefund, cancelDeparture, createReport, reconcile, rejectRefund, requestBooking,
-  requestRefund, rescheduleDeparture, resolveReport, respondToDateChange, submitReceipt, verifyReceipt,
+  cancelDeparture, createReport, reconcile, requestBooking,
+  rescheduleDeparture, resolveReport, respondToDateChange, submitReceipt, verifyReceipt,
 } from "./actions";
 import { endOfDay, manilaDate } from "./rules";
 import { createSeed } from "./seed";
@@ -34,20 +34,23 @@ function verify(x: X, s: DbState, amountReceived: number, at = NOW) {
   return verifyReceipt(s, { paymentId: s.payments.at(-1)!.id, adminId: x.admin, amountReceived }, at);
 }
 const move = (x: X, s: DbState) => rescheduleDeparture(s, { packageId: "pk_fix", organizerId: x.org, startDate: day(90), endDate: day(92), reason: "Few joiners" }, NOW);
-const toFund = (x: X, s: DbState) => respondToDateChange(s, { bookingId: x.id, travelerId: x.ben, accept: false, choice: "fund" }, NOW);
-const ask = (x: X, s: DbState) => requestRefund(s, { bookingId: x.id, travelerId: x.ben, reason: "Cannot go" }, NOW);
+const toFund = (x: X, s: DbState) => respondToDateChange(s, { bookingId: x.id, travelerId: x.ben, accept: false, choice: "credit" }, NOW);
+/** An older traveler request still open, as migration left it: owed and waiting to be sent. */
+const ask = (x: X, s: DbState): DbState => ({ ...s, refunds: [...s.refunds, { id: "rf_old_ask", bookingId: x.id, amount: 1800, reason: "Cannot go", origin: "traveler", status: "approved", mandatory: true, requestedAt: NOW.toISOString() }] });
 const status = (x: X, s: DbState) => s.bookings.find((b) => b.id === x.id)!.status;
 
 describe("money is never paid out twice", () => {
-  it("refuses a travel fund while a refund is open", () => {
+  it("choosing credit with a refund already open turns that one refund into credit, never both", () => {
     const x = setup();
-    expect(() => toFund(x, move(x, ask(x, x.s)))).toThrow(/refund is already open/i);
+    const s = toFund(x, move(x, ask(x, x.s)));
+    expect(s.refunds.filter((r) => r.bookingId === x.id).map((r) => r.status)).toEqual(["credited"]);
+    expect(s.credits.filter((c) => c.sourceBookingId === x.id).map((c) => c.total)).toEqual([2000]);
   });
 
-  it("refuses a report refund of money that went into a travel fund, even once spent", () => {
+  it("refuses a report refund of money that went into Lakbay credit, even once spent", () => {
     const x = setup();
     const funded = toFund(x, move(x, x.s));
-    funded.travelFunds![0].amount = 0;
+    funded.credits[0].amount = 0;
     const s = createReport(funded, { reporterId: x.ben, bookingId: x.id, reason: "The organizer moved it unfairly." }, NOW);
     expect(() => resolveReport(s, { adminId: x.admin, reportId: s.reports[0].id, resolution: "Upheld.", outcome: "refund" }, NOW)).toThrow(/left to refund/i);
   });
@@ -70,18 +73,11 @@ describe("a trip that ended unpaid or unchecked", () => {
 });
 
 describe("refunds the rules promise", () => {
-  it("can't be rejected once the system opens them", () => {
-    const x = setup();
-    const s = cancelDeparture(x.s, { packageId: "pk_fix", organizerId: x.org, reason: "Boat" }, NOW);
-    const id = s.refunds.find((r) => r.bookingId === x.id)!.id;
-    expect(() => rejectRefund(s, { refundId: id, actorId: x.admin, reason: "No" }, NOW)).toThrow(/can't be rejected/i);
-  });
-
-  it("including a request the traveler had already made", () => {
+  it("open as owed back, with no approval step, and reuse a request the traveler had already made", () => {
     const x = setup();
     const s = cancelDeparture(ask(x, x.s), { packageId: "pk_fix", organizerId: x.org, reason: "Boat" }, NOW);
-    const id = s.refunds.find((r) => r.bookingId === x.id)!.id;
-    expect(() => rejectRefund(s, { refundId: id, actorId: x.admin, reason: "No" }, NOW)).toThrow(/can't be rejected/i);
-    expect(() => approveRefund(s, { refundId: id, actorId: x.admin }, NOW)).not.toThrow();
+    const mine = s.refunds.filter((r) => r.bookingId === x.id);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ status: "approved", mandatory: true, amount: 2000 });
   });
 });
