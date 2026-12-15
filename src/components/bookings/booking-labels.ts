@@ -5,6 +5,9 @@ import type { IconName } from "@/components/ui/icon";
 
 export const METHOD: Record<PaymentMethod, string> = { gcash: "GCash", bank: "Bank transfer", fund: "Lakbay credit", qr: "QR Ph" };
 
+/** How one payment was made. A GCash redirect is stored with the QR method. */
+export const methodLabel = (p: { method: PaymentMethod; channel?: "gcash" }) => (p.channel ? "GCash" : METHOD[p.method]);
+
 /** The words for each booking history event. Shared by the traveler's booking page and the admin's dispute evidence. */
 export const EVENT: Record<TimelineKind, { title: string; icon: IconName; tone: Tone }> = {
   requested: { title: "Booked", icon: "ticket", tone: "info" },

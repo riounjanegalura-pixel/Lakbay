@@ -36,7 +36,7 @@ export function GroupView({ id }: { id: string }) {
   if (!g) {
     const why =
       b.status === "awaiting_payment"
-        ? `It opens once Lakbay verifies your first payment and the booking is confirmed. Then you'll see announcements, the group chat and the day-by-day plan.`
+        ? `It opens once your first payment is confirmed and the booking is confirmed. Then you'll see announcements, the group chat and the day-by-day plan.`
         : `This booking is ${BOOKING_STATUS[b.status].label.toLowerCase()}, so it is not part of the group for this departure.`;
     return (
       <Gate

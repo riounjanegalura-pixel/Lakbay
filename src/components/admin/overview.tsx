@@ -81,6 +81,8 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
     ) : undefined;
 
   const queues: QueueSpec[] = [
+    // Payments confirm themselves. This is only for a receipt uploaded before that.
+    ...(receipts.length ? [
     {
       key: "receipts",
       href: "/admin/receipts",
@@ -89,6 +91,7 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
       count: receipts.length,
       baseline: receipts[0] ? <>oldest <span className="font-mono tabular">{ago(receipts[0].payment.submittedAt, ctx.now)}</span> ago</> : null,
     },
+    ] satisfies QueueSpec[] : []),
     {
       key: "refunds",
       href: "/admin/refunds",

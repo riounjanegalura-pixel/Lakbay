@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { RuleError, currentUser, gcashNumber, refundSender, repo, useDb, type Booking, type Refund } from "@/lib/db/repo";
+import { RuleError, currentUser, gcashNumber, refundSender, repo, useDb, type Booking, type Refund, REFUND_DAYS, refundDueBy } from "@/lib/db/repo";
+import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
@@ -54,6 +55,9 @@ export function RefundChoice({ booking, refund }: { booking: Booking; refund: Re
           </Button>
         </div>
       ) : null}
+      <p className="text-sm text-ink-2">
+        A cash refund arrives within {REFUND_DAYS} days, by <span className="tabular">{formatDate(refundDueBy(refund))}</span>.
+      </p>
       <form onSubmit={saveNumber} aria-label="GCash number for a cash refund">
         <Field
           label={creditOffered ? "Or get cash: your GCash number" : "Your GCash number for the refund"}

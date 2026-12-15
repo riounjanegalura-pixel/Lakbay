@@ -6,14 +6,14 @@ import { lateClosedWords } from "./late-review-words";
 
 /**
  * The booking journey, the same four steps everywhere a booking appears:
- * Book → Pay → Lakbay verifies → Confirmed. There is no organizer approval.
+ * Book → Pay → Payment confirmed → Confirmed. There is no approval.
  * Current step = filled node with a ring and the word "Now"; orange only when
  * it is the traveler's turn. Terminal states end the line with an X.
  */
 export const JOURNEY_STEPS = [
   { long: "Book", short: "Book" },
-  { long: "Pay by QR or receipt", short: "Pay" },
-  { long: "Lakbay verifies", short: "Verify" },
+  { long: "Pay with GCash or QR", short: "Pay" },
+  { long: "Payment confirmed", short: "Check" },
   { long: "Confirmed", short: "Confirmed" },
 ] as const;
 
@@ -133,16 +133,16 @@ function stepsOf(v: BookingView, now: Date): Journey {
           current: STEP.pay,
           waitingOn: "you",
           now: v.seatRoom === 0 ? "This trip is full, so this booking can't be paid." : `Only ${v.seatRoom} slot${v.seatRoom === 1 ? "" : "s"} left, fewer than this booking needs, so it can't be paid.`,
-          next: "Don't send any money. If you already did, upload the receipt and Lakbay refunds all of it once it is checked.",
+          next: "Don't send any money.",
         };
       return {
         current: STEP.pay,
         waitingOn: "you",
         now:
           b.paymentStatus === "receipt_rejected"
-            ? "Your turn: your receipt was rejected. Upload a corrected one."
+            ? "Your turn: your receipt was rejected. Pay again with GCash or QR."
             : `Your turn: send ${v.nextRequired ? formatPeso(v.nextRequired.amount) : "the payment"} to Lakbay.`,
-        next: "Your seats are taken once your payment is in. Then Lakbay verifies it and you're confirmed.",
+        next: "Your seats are taken once your payment is in. Then PayMongo confirms it and you're confirmed.",
       };
     case "confirmed":
       if (openRefund)
@@ -272,7 +272,7 @@ export function organizerJourneyOf(v: BookingView, now: Date): Journey {
               v.seatRoom !== null
                 ? `The trip filled before ${lead} paid, so this booking can't be paid. It expires by itself.`
                 : b.paymentStatus === "receipt_rejected"
-                  ? `Waiting on ${lead} to upload a corrected receipt.`
+                  ? `Waiting on ${lead} to pay again.`
                   : `Waiting on ${lead} to pay.`,
             next: undefined,
           };

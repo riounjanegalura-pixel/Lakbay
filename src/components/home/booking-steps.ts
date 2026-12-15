@@ -6,8 +6,8 @@
  */
 export const BOOKING_STEPS = [
   { title: "Book", body: "Say who's going and how you'll pay. There is no approval to wait for." },
-  { title: "Pay by QR or receipt", body: "Pay it to Lakbay within 24 hours with the QR code on the pay page, or send it to Lakbay another way and upload the receipt. Your seats are taken once your payment is in." },
-  { title: "Lakbay verifies", body: "An admin checks your receipt against the amount that arrived." },
+  { title: "Pay with GCash or QR", body: "Send your payment to Lakbay within 24 hours from the pay page. The payment is confirmed automatically. Your seats are taken once your payment is in." },
+  { title: "Payment confirmed", body: "PayMongo confirms your payment by itself. Nobody has to approve it." },
   {
     title: "Confirmed",
     body: "Your seat is booked. Pay any balance by its due date. If it's still unpaid a week before the trip, the booking is cancelled and the down payment isn't refunded.",

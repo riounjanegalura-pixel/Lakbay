@@ -23,8 +23,8 @@ const SECTIONS = [
 /** Same four steps, same words, as the booking progress on every booking screen. */
 const STEPS = [
   ["Book", "Choose a trip, say how many are going and name each joiner. There is no approval to wait for, and nothing is paid yet."],
-  ["Pay", "Scan the QR code on the pay page with GCash, Maya or your bank app. You can also send the money another way and upload the receipt with its reference number."],
-  ["Lakbay verifies", "A QR payment is checked by itself. Lakbay checks an uploaded receipt against what it received."],
+  ["Pay", "On the pay page, choose Pay with GCash, or scan the QR code. PayMongo confirms the payment, so no one has to approve it."],
+  ["Payment confirmed", "PayMongo confirms your payment and your booking updates by itself. Nobody has to approve it."],
   ["Confirmed", "Your seat is yours. If you chose a down payment, the balance is due by the date on the trip."],
 ];
 
@@ -92,12 +92,10 @@ export default function HelpPage() {
 
         <Section id="paying" title="Paying">
           <p>
-            <strong>Lakbay holds your payment.</strong> You pay it to Lakbay by QR, or by GCash or bank transfer from your own app, and
-            Lakbay releases the money to the organizer later.
+            <strong>Lakbay holds your payment.</strong> You pay it to Lakbay with GCash or a QR code, and Lakbay releases the money to the organizer later.
           </p>
           <p>
-            If you pay without the QR code, <strong>upload the receipt</strong> (a screenshot, photo or PDF). Lakbay checks it. If it is rejected, you see the
-            reason and can upload a corrected one.
+            PayMongo confirms each payment, so your booking is confirmed by itself. There is no receipt to upload and no approval to wait for.
           </p>
           <p>
             Some trips let you pay a <strong>down payment</strong> first and the balance later.
@@ -119,7 +117,7 @@ export default function HelpPage() {
             taken, the trip shows Full and can&apos;t be booked or paid for. A QR payment that arrives after the trip filled is refunded in full.
           </p>
           <ul className="list-disc space-y-1.5 pl-5">
-            <li>Once you book, you have 24 hours to pay by QR or upload your receipt.</li>
+            <li>Once you book, you have 24 hours to pay with GCash or QR.</li>
             <li>A submitted receipt stops the clock. A rejected receipt starts a new 24 hours.</li>
           </ul>
           <p>If the 24 hours run out, the booking shows as expired. Nothing is charged.</p>
@@ -213,8 +211,7 @@ export default function HelpPage() {
         <Section id="accounts" title="Your account">
           <p>
             You sign in with your email and a password. When you sign up, or if you cannot sign in, we also email you a 6-digit code to confirm the
-            address. Sample accounts have no inbox, so they get a Skip the code button instead, and they all use the password lakbay-demo.
-            Lakbay also emails you about approvals, payments, cancellations and refunds.
+            address. Lakbay also emails you about approvals, payments, cancellations and refunds.
           </p>
           <p className="flex flex-wrap gap-x-4">
             <Link href="/login" className="inline-flex min-h-11 items-center font-semibold text-harbor">

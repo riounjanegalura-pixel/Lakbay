@@ -415,7 +415,7 @@ function RequestForm({
 
           <fieldset className="space-y-3">
             <legend className="text-xl font-bold">How you&apos;ll pay</legend>
-            <p className="text-sm text-ink-3">You pay Lakbay within 24 hours of booking, by QR code, GCash or bank transfer. Your seats are taken once your payment is in.</p>
+            <p className="text-sm text-ink-3">You pay Lakbay within 24 hours of booking, with GCash or a QR code. Your seats are taken once your payment is in.</p>
             {downOpen ? (
               <PlanOption
                 checked={plan === "down_plus_balance"}

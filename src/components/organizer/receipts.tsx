@@ -3,7 +3,7 @@
 import { organizerCheckedReceipts, organizerReceipts, type PaymentKind, type ReceiptRow } from "@/lib/db/repo";
 import { useRecordView } from "@/lib/list";
 import { formatDateTime } from "@/lib/format";
-import { METHOD } from "@/components/bookings/booking-labels";
+import { methodLabel } from "@/components/bookings/booking-labels";
 import { ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -36,7 +36,7 @@ function Receipts({ ctx }: { ctx: OrgCtx }) {
   const columns: Column<ReceiptRow>[] = [
     { id: "traveler", header: "Traveler", cell: lead, sort: true },
     { id: "trip", header: "Trip", cell: (r) => r.view.trip.c.name, sort: true, filter: true },
-    { id: "method", header: "Method", cell: (r) => METHOD[r.payment.method], filter: true },
+    { id: "method", header: "Method", cell: (r) => methodLabel(r.payment), filter: true },
     { id: "uploaded", header: "Uploaded", cell: (r) => formatDateTime(r.payment.submittedAt), sort: true },
     { id: "amount", header: "Amount", cell: (r) => <Money amount={r.payment.amount} />, align: "right", sort: true },
     { id: "status", header: "Status", cell: (r) => <StatusChip status={r.payment.status} />, filter: true },
@@ -54,7 +54,7 @@ function Receipts({ ctx }: { ctx: OrgCtx }) {
         columns={columns}
         spec={{
           searchText: (x) => `${x.view.booking.travelerNames.join(" ")} ${x.view.trip.c.name} ${x.payment.referenceNumber ?? ""}`,
-          filterValue: { trip: (x) => x.view.trip.c.name, method: (x) => METHOD[x.payment.method], status: (x) => STATUS[x.payment.status] },
+          filterValue: { trip: (x) => x.view.trip.c.name, method: (x) => methodLabel(x.payment), status: (x) => STATUS[x.payment.status] },
           sortValue: { traveler: lead, trip: (x) => x.view.trip.c.name, uploaded: (x) => x.payment.submittedAt, amount: (x) => x.payment.amount },
           dateOf: (x) => x.payment.submittedAt,
         }}
@@ -84,7 +84,7 @@ function Receipts({ ctx }: { ctx: OrgCtx }) {
           facts={[
             ["Trip", r.view.trip.c.name],
             ["Payment", KIND[r.payment.kind]],
-            ["Method", METHOD[r.payment.method]],
+            ["Method", methodLabel(r.payment)],
             ["Reference", r.payment.referenceNumber ?? "None"],
             ["Amount", <Money key="a" amount={r.payment.amount} />],
             ["Uploaded", formatDateTime(r.payment.submittedAt)],

@@ -161,7 +161,7 @@ function Receipts({ ctx }: { ctx: AdminCtx }) {
           const r = rejecting;
           repo.rejectReceipt({ paymentId: r.payment.id, adminId: ctx.user.id, reason });
           setRejecting(null);
-          flash.show(<>Rejected. {r.view.booking.travelerNames[0]} can see your reason and upload a new receipt.</>);
+          flash.show(<>Rejected. {r.view.booking.travelerNames[0]} can see your reason and pay again.</>);
         }}
       >
         <p>Check the GCash or bank account first. If the money arrived, verify it even when the picture is not clear. Reject only when nothing arrived.</p>

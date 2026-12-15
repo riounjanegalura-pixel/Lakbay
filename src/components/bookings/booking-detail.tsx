@@ -44,15 +44,15 @@ import { REFUND_STATUS, RefundChip } from "./refund-chip";
 import { RefundChoice } from "./refund-choice";
 import { TripChecklist } from "./trip-checklist";
 import { SwapJoiner } from "./swap-joiner";
-import { EVENT, KIND_LABEL, METHOD, eventNote } from "./booking-labels";
+import { EVENT, KIND_LABEL, eventNote, methodLabel } from "./booking-labels";
 import { ChatBadge } from "./chat-badge";
 import { lateClosedWords, lateReviewClosedNote, lateReviewWords, refundOriginWords } from "./late-review-words";
 import { leavesLabel } from "./leaves";
 
 const CTA: Partial<Record<NextActionKind, string>> = {
   pay: "Pay for your trip",
-  trip_full: "Already paid? Upload the receipt",
-  reupload: "Upload a new receipt",
+  trip_full: "See why",
+  reupload: "Pay again",
   pay_balance: "Pay the balance",
   review: "Review this trip",
   ready: "Open the group page",
@@ -802,7 +802,7 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
             <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
               <span className="text-ink-2">{KIND_LABEL[v.nextRequired.kind]} to send:</span>
               <Money amount={v.nextRequired.amount} className="text-xl font-semibold" />
-              <span className="text-sm text-ink-3">by GCash or bank transfer to Lakbay</span>
+              <span className="text-sm text-ink-3">with GCash or QR, confirmed automatically</span>
             </p>
           ) : null}
 
@@ -1007,7 +1007,7 @@ function Ledger({ v }: { v: BookingView }) {
                   <StatusChip kind="receipt" status={p.status} />
                 </div>
                 <p className="mt-1 text-sm text-ink-2">
-                  <Money amount={p.amount} className="font-semibold text-ink" /> · {METHOD[p.method]} ·
+                  <Money amount={p.amount} className="font-semibold text-ink" /> · {methodLabel(p)} ·
                   uploaded <span className="tabular">{formatDateTime(p.submittedAt)}</span>
                 </p>
                 {p.status === "rejected" && p.rejectReason ? (

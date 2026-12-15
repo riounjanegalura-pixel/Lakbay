@@ -12,7 +12,7 @@ const EVERY_MS = 4000;
  */
 export function QrWatcher() {
   const db = useDb();
-  const waiting = db?.bookings.flatMap((b) => (b.qr ? [`${b.id} ${b.qr.intentId}`] : [])).join(",") ?? "";
+  const waiting = db?.bookings.flatMap((b) => [b.qr, ...(b.droppedQr ?? [])].flatMap((q) => (q ? [`${b.id} ${q.intentId}`] : []))).join(",") ?? "";
 
   useEffect(() => {
     if (!waiting) return;
