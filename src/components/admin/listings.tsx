@@ -530,6 +530,7 @@ export const FIELD_LABEL: Record<keyof PackageContent, string> = {
   extraCostPerSeat: "Estimated extra expenses",
   itinerary: "Day-by-day itinerary",
   inclusions: "Inclusions",
+  travelDocs: "Visa or passport",
   exclusions: "Exclusions",
   pricePerSeat: "Price per joiner",
   childPricePerSeat: "Child price",

@@ -2,10 +2,10 @@
 
 import { PayMongoRefund, refundableQr } from "./paymongo-refund";
 import { useState } from "react";
-import { adminRefunds, latePaymentsForAdmin, refundSender, payMongoNeedsNoNumber, repo, type LatePaymentRow, type RefundRow } from "@/lib/db/repo";
+import { adminRefunds, latePaymentsForAdmin, refundSender, payMongoNeedsNoNumber, repo, type LatePaymentRow, type RefundRow, refundDueBy } from "@/lib/db/repo";
 import { KIND_LABEL, METHOD } from "@/components/bookings/booking-labels";
 import { Chip, StatusChip } from "@/components/ui/chip";
-import { formatDateTime, formatPeso } from "@/lib/format";
+import { formatDate, formatDateTime, formatPeso } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
@@ -36,6 +36,8 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
     organizer: string;
     amount: number;
     date: string;
+    /** Cash still to be sent: by when. */
+    due?: string;
     status: string;
     myTurn: boolean;
     note: string;
@@ -63,6 +65,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
         id: r.refund.id,
         amount: r.refund.amount,
         date: r.refund.requestedAt,
+        due: refundDueBy(r.refund),
         status: mine ? (canSend(r) ? "To send" : "Waiting for GCash number") : "Organizer sends",
         myTurn: mine && canSend(r),
         note: r.refund.reason,
@@ -94,6 +97,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
     { id: "trip", header: "Trip", cell: (r) => r.trip, sort: true, filter: true },
     { id: "amount", header: "Amount", cell: (r) => <Money amount={r.amount} />, align: "right", sort: true },
     { id: "date", header: "Date", cell: (r) => formatDateTime(r.date), sort: true },
+    { id: "due", header: "Send by", cell: (r) => (r.due ? formatDate(r.due) : "") },
     {
       id: "status",
       header: "Status",

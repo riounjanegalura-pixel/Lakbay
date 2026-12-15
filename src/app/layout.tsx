@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Figtree, IBM_Plex_Mono } from "next/font/google";
 import { QrWatcher } from "@/components/bookings/qr-watcher";
 import { SHELL_BOOT_SCRIPT } from "@/components/shell/shell-boot";
+import { SignedOutScreen } from "@/components/shell/signed-out-screen";
 import { SyncNotices } from "@/components/shell/sync-notices";
 import "./globals.css";
 
@@ -58,6 +59,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           Skip to content
         </a>
         <SyncNotices />
+        <SignedOutScreen />
         <QrWatcher />
         {children}
       </body>

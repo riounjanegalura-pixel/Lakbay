@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { balanceDueFor, currentUser, liveBookingOnTrip, nowOf, tripView, useDb, type TripView } from "@/lib/db/repo";
 import { formatDate, formatDateRange, formatRefundWindow, formatTime } from "@/lib/format";
 import { SaveToggle } from "./save-trip";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
@@ -127,7 +127,9 @@ export function TripDetail({ id }: { id: string }) {
                 </p>
               </>
             ) : mine ? (
-              <p className="font-semibold">You already booked this trip</p>
+              <Link href={`/bookings/${mine.id}`} className="inline-flex min-h-11 items-center font-semibold text-harbor">
+                View your booking
+              </Link>
             ) : (
               <SlotsChip trip={trip} />
             )}
@@ -142,6 +144,10 @@ export function TripDetail({ id }: { id: string }) {
                 Choose joiners
               </ButtonLink>
             )
+          ) : mine ? (
+            <Button variant="primary" disabled>
+              Already Booked
+            </Button>
           ) : (
             <ButtonLink href="/trips" variant="secondary">
               Find another trip
@@ -344,8 +350,10 @@ function PriceCard({
         </>
       ) : mineId ? (
         <div className="space-y-3 border-t border-line pt-3">
-          <p className="font-semibold">You already booked this trip</p>
-          <ButtonLink href={`/bookings/${mineId}`} variant="primary" block>
+          <Button variant="primary" block disabled>
+            Already Booked
+          </Button>
+          <ButtonLink href={`/bookings/${mineId}`} variant="secondary" block>
             View your booking
           </ButtonLink>
         </div>
@@ -406,6 +414,12 @@ function TripBody({ trip }: { trip: TripView }) {
           <DayByDay c={c} />
         </div>
       </section>
+
+      {c.travelDocs ? (
+        <Notice tone="info" icon="file" title="Visa or passport needed">
+          {c.travelDocs}
+        </Notice>
+      ) : null}
 
       <div className="grid gap-8 sm:grid-cols-2">
         <section aria-labelledby="included">

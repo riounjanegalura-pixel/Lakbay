@@ -45,6 +45,7 @@ interface Form {
   balanceDueDate: string;
   itinerary: Day[];
   inclusions: string;
+  travelDocs: string;
   exclusions: string;
   pricePerSeat: string;
   childPricePerSeat: string;
@@ -76,6 +77,7 @@ function fromContent(c: PackageContent): Form {
     balanceDueDate: c.balanceDueDate,
     itinerary: (c.itinerary.length ? c.itinerary : [{ title: "", details: "" }]).map((d) => ({ key: newKey(), ...d })),
     inclusions: c.inclusions.join("\n"),
+    travelDocs: c.travelDocs ?? "",
     exclusions: c.exclusions.join("\n"),
     pricePerSeat: c.pricePerSeat ? String(c.pricePerSeat) : "",
     childPricePerSeat: c.childPricePerSeat !== undefined ? String(c.childPricePerSeat) : "",
@@ -108,6 +110,7 @@ function toContent(f: Form, photos: string[]): PackageContent {
     ...(f.extraCostPerSeat.trim() ? { extraCostPerSeat: num(f.extraCostPerSeat) } : {}),
     itinerary: f.itinerary.map((d) => ({ title: d.title.trim(), details: d.details.trim() })),
     inclusions: lines(f.inclusions),
+    travelDocs: f.travelDocs.trim() || undefined,
     exclusions: lines(f.exclusions),
     pricePerSeat: num(f.pricePerSeat),
     ...(f.childPricePerSeat.trim() ? { childPricePerSeat: num(f.childPricePerSeat) } : {}),
@@ -137,6 +140,7 @@ const LABEL: Record<keyof PackageContent, string> = {
   extraCostPerSeat: "Estimated extra expenses",
   itinerary: "Itinerary",
   inclusions: "Inclusions",
+  travelDocs: "Visa or passport",
   exclusions: "Exclusions",
   pricePerSeat: "Price per joiner",
   childPricePerSeat: "Child price (ages 3 to 11)",
@@ -516,6 +520,9 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
               </Section>
 
               <Section title="What's included" note={published ? "Inclusion and exclusion changes need admin approval." : undefined}>
+                <Field label="Visa or passport (optional)" hint="Documents joiners need. For example: passport valid for 6 months, visa on arrival.">
+                  {(ids) => <Textarea {...ids} rows={2} maxLength={300} value={form.travelDocs} onChange={(e) => set("travelDocs", e.target.value)} />}
+                </Field>
                 <Field id="f-inclusions" label="Inclusions" hint="One per line. For example: 3 nights shared room." error={shown("inclusions")}>
                   {(ids) => <Textarea {...ids} rows={5} value={form.inclusions} onChange={(e) => set("inclusions", e.target.value)} onBlur={blur("inclusions")} />}
                 </Field>

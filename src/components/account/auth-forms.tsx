@@ -9,7 +9,7 @@
  * identifiers, a single full-name field, enterkeyhint on the last field.
  */
 import { isSampleEmail, SAMPLE_PASSWORD_MESSAGE } from "@/lib/db/actions";
-import { DEMO_PASSWORD, hashPassword, newSalt, passwordError } from "@/lib/password";
+import { hashPassword, newSalt, passwordError } from "@/lib/password";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -180,15 +180,6 @@ export function LoginForm() {
           </Link>
         </p>
       </AuthCard>
-      <section aria-labelledby="sample-accounts" className="rounded-lg border border-dashed border-line-2 px-4 py-4">
-        <h2 id="sample-accounts" className="text-base font-semibold">
-          Sample accounts
-        </h2>
-        <p className="mt-1 text-sm text-ink-3">
-          Every sample account, such as ana@example.test, uses the password{" "}
-          <span className="font-mono tabular">{DEMO_PASSWORD}</span>.
-        </p>
-      </section>
     </div>
   );
 }
