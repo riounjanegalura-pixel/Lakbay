@@ -13,7 +13,7 @@ import { hashPassword, newSalt, passwordError } from "@/lib/password";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { RuleError, currentUser, repo, useDb, type User } from "@/lib/db/repo";
+import { RuleError, currentUser, repo, useDb, useSynced, type User } from "@/lib/db/repo";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Field, Input } from "@/components/ui/field";
@@ -85,6 +85,7 @@ const DUMMY_SALT = "lakbay-no-such-account";
 
 export function LoginForm() {
   const db = useDb();
+  const synced = useSynced();
   const params = useSearchParams();
   const router = useRouter();
   const next = safeNext(params.get("next"));
@@ -97,7 +98,7 @@ export function LoginForm() {
   const ref = useRef<HTMLInputElement>(null);
   const pwRef = useRef<HTMLInputElement | null>(null);
 
-  if (!db) return <AuthSkeleton />;
+  if (!db || !synced) return <AuthSkeleton />;
   const user = currentUser(db);
   if (user && !going) return <SignedIn user={user} next={next} />;
 
@@ -199,6 +200,7 @@ function check(k: Key, v: string): string | null {
 
 export function SignupForm() {
   const db = useDb();
+  const synced = useSynced();
   const params = useSearchParams();
   const router = useRouter();
   const next = safeNext(params.get("next"));
@@ -214,7 +216,7 @@ export function SignupForm() {
   const pwRef = useRef<HTMLInputElement | null>(null);
   const refs = useRef<Partial<Record<Key, HTMLInputElement | null>>>({});
 
-  if (!db) return <AuthSkeleton />;
+  if (!db || !synced) return <AuthSkeleton />;
   const user = currentUser(db);
   if (user && !going) return <SignedIn user={user} next={next} />;
 
@@ -390,6 +392,7 @@ function RoleOption({
 
 export function ForgotForm() {
   const db = useDb();
+  const synced = useSynced();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [tried, setTried] = useState(false);
@@ -401,7 +404,7 @@ export function ForgotForm() {
   const ref = useRef<HTMLInputElement>(null);
   const pwRef = useRef<HTMLInputElement | null>(null);
 
-  if (!db) return <AuthSkeleton />;
+  if (!db || !synced) return <AuthSkeleton />;
   const error = ruleError ?? (tried ? emailError(email) : null);
 
   const submit = (e: FormEvent) => {

@@ -23,6 +23,7 @@ let notices: SyncNotice[] = NO_NOTICES;
 let noticeSeq = 0;
 
 const POLL_MS = 3000;
+const SYNC_WAIT_MS = 4000;
 
 export type SaveProblem = "offline" | "full";
 let problem: SaveProblem | null = null;
@@ -78,6 +79,17 @@ const remote = config
     )
   : null;
 let poll: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * True once this page has heard from the shared data (or gave up waiting). Before that, a new browser only has
+ * the sample data, so a form that looks an account up would say the email or password is wrong.
+ */
+let synced = !remote;
+function markSynced() {
+  if (synced) return;
+  synced = true;
+  emit();
+}
 
 /** Whether a change touches what other devices see. Signing in or out alone does not. */
 function changesShared(before: DbState, after: DbState): boolean {
@@ -247,7 +259,9 @@ function subscribe(l: () => void) {
   if (listeners.size === 0) {
     window.addEventListener("storage", onStorage);
     if (remote) {
-      void remote.run();
+      void remote.run().finally(markSynced);
+      // Offline or slow: do not keep a form waiting for the shared data forever.
+      setTimeout(markSynced, SYNC_WAIT_MS);
       poll = setInterval(() => {
         if (typeof document === "undefined" || !document.hidden) void remote.run();
       }, POLL_MS);
@@ -273,6 +287,15 @@ export function useDb(): DbState | null {
     subscribe,
     () => ensure(),
     () => null,
+  );
+}
+
+/** False until the shared data has arrived (or 4 seconds passed). Always false on the server. */
+export function useSynced(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => synced,
+    () => false,
   );
 }
 
