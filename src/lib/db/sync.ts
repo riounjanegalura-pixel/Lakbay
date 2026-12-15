@@ -68,7 +68,19 @@ export function supabaseConfig(url: string | undefined, key: string | undefined)
 
 /** The part of the data every device shares: all of it except who is signed in here. */
 export function shared(s: DbState): DbState {
-  return { ...s, sessionUserId: null };
+  return { ...s, sessionUserId: null, sessionToken: undefined, sessionBefore: undefined, signedOutElsewhere: undefined };
+}
+
+/** True when the account has signed in somewhere else since this browser did. */
+export function sessionReplaced(s: DbState): boolean {
+  const current = s.sessionUserId ? s.sessions?.[s.sessionUserId] : undefined;
+  // Unchanged since before this sign-in: ours has not reached the shared data yet.
+  return current !== undefined && current !== s.sessionToken && current !== s.sessionBefore;
+}
+
+/** A saved sign-in with no token was never typed in (the old sample auto sign-in): sign it out. */
+export function dropLegacySession(s: DbState): DbState {
+  return s.sessionUserId && !s.sessionToken ? { ...s, sessionUserId: null } : s;
 }
 
 export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof fetch = (...a) => fetch(...a), onNotices: (ids: string[]) => void = () => {}, onStatus: (status: SyncStatus) => void = () => {}) {
@@ -91,8 +103,8 @@ export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof f
 
   /** Take the newer shared data and redo this device's unsent changes on it. */
   function adopt(data: DbState) {
-    const me = host.get().sessionUserId;
-    const base = { ...data, sessionUserId: data.users.some((u) => u.id === me) ? me : null };
+    const { sessionUserId: me, sessionToken, sessionBefore, signedOutElsewhere } = host.get();
+    const base = { ...data, sessionUserId: data.users.some((u) => u.id === me) ? me : null, sessionToken, sessionBefore, signedOutElsewhere };
     let next = reconcile(base);
     // Time moved something on (an expiry, a reminder): save it too, so it does not wait for someone to act.
     if (next !== base && !pending.includes(reconcile)) pending.push(reconcile);
@@ -106,6 +118,16 @@ export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof f
         reasons.push(dropReason(e));
       }
     }
+    // A sign-in made here that a reload kept from being sent: claim it again, once.
+    const id = next.sessionUserId;
+    if (id && sessionToken && !pending.length && next.sessions?.[id] !== sessionToken && next.sessions?.[id] === sessionBefore) {
+      const claim = (s: DbState) => (s.sessions?.[id] === sessionBefore ? { ...s, sessions: { ...s.sessions, [id]: sessionToken } } : s);
+      pending.push(claim);
+      next = claim(next);
+    }
+    // Checked after the replay, so a sign-in made here and not yet sent counts as the newest.
+    const replaced = sessionReplaced(next);
+    if (replaced) next = { ...next, sessionUserId: null, sessionToken: undefined, signedOutElsewhere: true };
     host.set(next);
     // After the newer data is shown, so the notice sits next to what the user now sees.
     for (const r of reasons) host.dropped?.(r);
@@ -158,6 +180,9 @@ export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof f
     }
   }
 
+  /** Changes not yet saved to the shared data. */
+  const unsent = () => pending.length;
+
   /** Pull and push. A call made while one is running waits for it, then runs again. */
   async function run(): Promise<void> {
     while (running) await running;
@@ -179,6 +204,7 @@ export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof f
 
   return {
     run,
+    unsent,
     queue(op: Op) {
       pending.push(op);
     },

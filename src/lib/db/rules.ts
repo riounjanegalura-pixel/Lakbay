@@ -16,6 +16,9 @@ export const GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 export const MIN_ALERT_DAYS = 14;
 /** Full payment is due at least this many days before departure. */
 export const BALANCE_DAYS = 30;
+/** A cash refund reaches the traveler within this many days of being asked for or decided. */
+export const REFUND_DAYS = 7;
+export const refundDueBy = (r: { requestedAt: string; decidedAt?: string }) => new Date(Date.parse(r.decidedAt ?? r.requestedAt) + REFUND_DAYS * 86_400_000).toISOString();
 /** An unpaid balance this many days before departure cancels the booking; the down payment stays with the organizer. */
 export const FORFEIT_DAYS = 7;
 /** Joiner changes close this many days before departure. */

@@ -99,6 +99,8 @@ export interface PackageContent {
   callTime?: string;
   itinerary: ItineraryDay[];
   inclusions: string[];
+  /** Documents joiners must bring, such as a passport or visa. */
+  travelDocs?: string;
   exclusions: string[];
   /** What each joiner should pack or carry. */
   thingsToBring?: string[];
@@ -211,6 +213,8 @@ export interface Booking {
   seatPrices?: number[];
   /** A QR code waiting for PayMongo to say it was paid. */
   qr?: QrRequest;
+  /** Attempts the traveler left for another way to pay. Still checked: their page can still be paid. */
+  droppedQr?: QrRequest[];
   /** Lakbay released the money it held to the organizer. Recorded only, once. */
   release?: { at: string; amount: number; cut: number };
   /** The organizer moved the trip dates after this booking was made: the traveler accepts, or cancels (everything paid goes back). */
@@ -246,6 +250,9 @@ export interface QrRequest {
   test?: boolean;
   testUrl?: string;
   createdAt: string;
+  /** A GCash redirect instead of a QR code: `image` is empty and `payUrl` is PayMongo's GCash page. */
+  channel?: "gcash";
+  payUrl?: string;
 }
 
 export interface JoinerSwap {
@@ -318,6 +325,8 @@ export interface Payment {
   kind: PaymentKind;
   amount: number;
   method: PaymentMethod;
+  /** Set on a PayMongo payment made through the GCash redirect (method stays "qr": both are confirmed by PayMongo). */
+  channel?: "gcash";
   receiptName: string;
   /** Small data URL of the image or PDF; null on sample data (name only). */
   receiptData: string | null;
@@ -444,6 +453,14 @@ export interface DbState {
   /** Added to the real clock. Always 0 in saved data (migrate.ts); unit tests set it to move time. */
   demoOffsetMs: number;
   sessionUserId: string | null;
+  /** This browser's sign-in. Never shared. */
+  sessionToken?: string;
+  /** The account's shared sign-in as it was when this browser signed in. Never shared. */
+  sessionBefore?: string;
+  /** This browser was signed out by a sign-in elsewhere and has not moved on yet. Never shared. */
+  signedOutElsewhere?: boolean;
+  /** The one sign-in each account has now, by user id. A newer one ends the older (sync.ts). */
+  sessions?: Record<string, string>;
   users: User[];
   organizers: Organizer[];
   packages: Package[];

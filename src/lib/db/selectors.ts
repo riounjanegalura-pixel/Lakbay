@@ -251,15 +251,15 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
           kind: "trip_full",
           waitingOn: "traveler",
           label: seatRoom === 0 ? "This trip is full" : `Only ${seatRoom} slot${seatRoom === 1 ? "" : "s"} left`,
-          detail: `Other joiners paid first, so your booking for ${booking.seats} can't be paid. Don't send any money. If you already did, upload the receipt and Lakbay refunds all of it once it is checked.`,
+          detail: `Other joiners paid first, so your booking for ${booking.seats} can't be paid. Don't send any money.`,
           href: `${base}/pay`,
         };
       } else if (booking.paymentStatus === "receipt_rejected") {
         nextAction = {
           kind: "reupload",
           waitingOn: "traveler",
-          label: "Upload a new receipt",
-          detail: "Your last receipt was rejected. Upload a corrected one before your hold ends.",
+          label: "Pay again",
+          detail: "Your last receipt was rejected. Pay with GCash or QR before your hold ends.",
           href: `${base}/pay`,
           deadline: booking.holdExpiresAt ?? undefined,
         };
@@ -268,7 +268,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
           kind: "pay",
           waitingOn: "traveler",
           label: "Pay for your trip",
-          detail: "Pay within 24 hours to take your seats. Scan the QR code, or send the amount and upload the receipt.",
+          detail: "Pay within 24 hours to take your seats. Use GCash or the QR code on the pay page.",
           href: `${base}/pay`,
           deadline: booking.holdExpiresAt ?? undefined,
         };

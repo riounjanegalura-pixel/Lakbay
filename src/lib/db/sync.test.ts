@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { requestBooking, sendMessage, stableIds, submitReceipt } from "./actions";
+import { requestBooking, sendMessage, signIn, stableIds, submitReceipt } from "./actions";
 import { migrate } from "./migrate";
 import { liveBookingOnTrip, slotsLeft } from "./rules";
 import { createSeed } from "./seed";
@@ -67,7 +67,8 @@ function device(server: ReturnType<typeof fakeServer>, session: string | null = 
   };
   /** Another tab of the same browser saved: this tab now holds its data (localStorage is shared). */
   const load = (s: DbState) => void (state = { ...structuredClone(s), sessionUserId: state.sessionUserId });
-  return { sync, act, commit, dropped, load, get: () => state };
+  const restore = (s: DbState) => void (state = structuredClone(s));
+  return { sync, act, commit, dropped, load, restore, get: () => state };
 }
 
 /** Ben asks for one seat on the first trip that still takes requests. */
@@ -422,5 +423,64 @@ describe("sync tells the truth", () => {
     const a = device(server);
     await a.sync.run();
     expect(server.row.data.bookings.find((b) => b.id === booking.id)!.status).toBe("expired");
+  });
+});
+
+describe("one account, one signed-in browser, through sharing", () => {
+  const passwordHash = createSeed().users.find((u) => u.id === "u_ana")!.passwordHash!;
+  const enter = (token: string) => (s: DbState) => signIn(s, { email: "ana@example.test", passwordHash, token }).state;
+
+  it("signs the first browser out once the second one signs in", async () => {
+    const server = fakeServer();
+    const a = device(server);
+    const b = device(server);
+    a.act(enter("a"));
+    await a.sync.run();
+    await b.sync.run();
+    b.act(enter("b"));
+    await b.sync.run();
+    await a.sync.run();
+    expect(a.get().sessionUserId).toBeNull();
+    expect(a.get().signedOutElsewhere).toBe(true);
+    expect(b.get().sessionUserId).toBe("u_ana");
+    expect(server.row!.data.signedOutElsewhere).toBeUndefined();
+  });
+});
+
+describe("a signed-in browser receiving other people's changes", () => {
+  const passwordHash = createSeed().users.find((u) => u.id === "u_ana")!.passwordHash!;
+
+  it("stays signed in", async () => {
+    const server = fakeServer();
+    const a = device(server);
+    const b = device(server);
+    a.act((s) => signIn(s, { email: "ana@example.test", passwordHash, token: "a" }).state);
+    await a.sync.run();
+    await b.sync.run();
+    b.act(say("someone else did something"));
+    await b.sync.run();
+    await a.sync.run();
+    expect(a.get().sessionUserId).toBe("u_ana");
+    expect(a.dropped).toEqual([]);
+  });
+});
+
+describe("a sign-in that had not been sent before the page reloaded", () => {
+  const passwordHash = createSeed().users.find((u) => u.id === "u_ana")!.passwordHash!;
+  const enter = (token: string) => (s: DbState) => signIn(s, { email: "ana@example.test", passwordHash, token }).state;
+
+  it("is kept and sent, not treated as replaced by the older one", async () => {
+    const server = fakeServer();
+    const a = device(server);
+    a.act(enter("old"));
+    await a.sync.run();
+    const b = device(server);
+    await b.sync.run();
+    // signs in, then reloads before anything is sent: the saved data remains, the unsent change does not
+    const reloaded = device(server);
+    reloaded.restore(enter("new")(b.get()));
+    await reloaded.sync.run();
+    expect(reloaded.get().sessionUserId).toBe("u_ana");
+    expect(server.row!.data.sessions?.u_ana).toBe("new");
   });
 });

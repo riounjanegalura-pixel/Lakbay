@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { reconcile, stableIds } from "./actions";
 import { migrate, parseSaved } from "./migrate";
 import { createSeed } from "./seed";
-import { createSync, markApplied, once, shared, supabaseConfig, type Op, type SyncStatus } from "./sync";
+import { createSync, markApplied, once, shared, supabaseConfig, type Op, type SyncStatus, dropLegacySession } from "./sync";
 import { RuleError, type DbState } from "./types";
 
 const KEY = "tripmate.db.v1";
@@ -84,6 +84,15 @@ function changesShared(before: DbState, after: DbState): boolean {
   return JSON.stringify(shared(before)) !== JSON.stringify(shared(after));
 }
 
+/**
+ * Sends saved changes before the page is left. Gives the data as it stands then, or null when
+ * something is still unsent (offline): leaving would lose it.
+ */
+export async function flush(): Promise<DbState | null> {
+  await remote?.run();
+  return remote?.unsent() ? null : ensure();
+}
+
 /** Send a saved change to the other devices. */
 function share(op: Op) {
   if (!remote) return;
@@ -115,7 +124,7 @@ function backup(raw: string | null) {
 /** Replace unusable data with a fresh seed, keeping the old text as a backup. */
 function reseed(raw: string | null): DbState {
   backup(raw);
-  const fresh = createSeed();
+  const fresh = { ...createSeed(), sessionUserId: null }; // a new browser starts signed out
   persist(fresh);
   return fresh;
 }
@@ -127,9 +136,10 @@ function load(): DbState {
     if (raw) {
       lastRaw = raw;
       const saved: unknown = JSON.parse(raw);
-      const parsed = migrate(saved);
-      if (parsed) {
-        // Older saved data was upgraded: save it in the current shape.
+      const migrated = migrate(saved);
+      if (migrated) {
+        const parsed = dropLegacySession(migrated);
+        // Older saved data was upgraded or signed out: save it in the current shape.
         if (parsed !== saved) persist(parsed);
         return reconcile(parsed);
       }

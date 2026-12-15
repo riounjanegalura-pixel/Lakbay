@@ -53,7 +53,7 @@ import {
   CREDIT_DAYS,
 } from "./rules";
 import { closeTrips } from "./selectors";
-import { formatDate, formatTime } from "../format";
+import { formatDate, formatDateRange, formatTime } from "../format";
 import {
   RuleError,
   type Booking,
@@ -478,6 +478,7 @@ export function requestBooking(state: DbState, input: RequestBookingInput, now =
   if (rest === 0) {
     notify(s, b.travelerId, "Booking confirmed", `${c.name}: your Lakbay credit covered the first payment.`, `/bookings/${b.id}`, now);
     notify(s, pkg.organizerId, "Joiner confirmed", `${c.name}: ${b.travelerNames[0]} paid with Lakbay credit.`, "/organizer/departures", now);
+    if (verifiedPaid(s.payments, b.id) >= bookingTotal(b)) sendTicket(s, b, pkg, now);
   } else if (rest !== null)
     notify(s, b.travelerId, "Pay the rest within 24 hours", `${c.name}: your Lakbay credit paid part of it. Pay the remaining ₱${rest.toLocaleString("en-PH")} within 24 hours, by ${formatDate(b.holdExpiresAt!, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`, `/bookings/${b.id}/pay`, now);
   refreshPayment(s, b);
@@ -594,6 +595,12 @@ function payable(s: DbState, b: Booking, travelerId: string) {
   return next;
 }
 
+/** The traveler's e-ticket: sent by whatever takes the booking to fully paid. */
+function sendTicket(s: DbState, b: Booking, pkg: Package, now: Date) {
+  const c = pkg.content;
+  notify(s, b.travelerId, "Your e-ticket", `${c.name}: booking ${b.id}, fully paid. ${formatDateRange(c.startDate, c.endDate)}. Meet at ${c.meetingPoint}. ${c.callTime ? `Call time ${formatTime(c.callTime)}. ` : ""}Joiners: ${b.travelerNames.join(", ")}. Show this at the meeting point.`, `/bookings/${b.id}`, now);
+}
+
 /** A booking takes its seats only when money comes in. Null when its seats fit (or it already holds them), else the free seats. */
 function seatRoom(s: DbState, b: Booking): number | null {
   return seatShortfall(packageOf(s, b.packageId), b, s.bookings, s.payments);
@@ -623,22 +630,43 @@ function closeAsFull(b: Booking, now: Date) {
 // ── traveler: pay by QR ────────────────────────────────────────────────────
 
 /** Keeps the code PayMongo just made, so it survives a reload and anyone's browser can check on it. */
-export function startQrPayment(state: DbState, input: { bookingId: string; travelerId: string; intentId: string; image: string; test?: boolean; testUrl?: string }, now = nowOf(state)): DbState {
+export function startQrPayment(state: DbState, input: { bookingId: string; travelerId: string; intentId: string; image: string; test?: boolean; testUrl?: string; channel?: "gcash"; payUrl?: string }, now = nowOf(state)): DbState {
   const s = clone(reconcile(state, now));
   const b = bookingOf(s, input.bookingId);
   const next = payable(s, b, input.travelerId);
   assertRoom(s, b);
   if (qrPending(b, now)) throw new RuleError("A QR code is already waiting on this booking.");
-  b.qr = { intentId: input.intentId, kind: next.kind, amount: next.amount, image: input.image, test: input.test, testUrl: input.testUrl, createdAt: iso(now) };
+  b.qr = { intentId: input.intentId, kind: next.kind, amount: next.amount, image: input.image, test: input.test, testUrl: input.testUrl, createdAt: iso(now), channel: input.channel, payUrl: input.payUrl };
   return s;
 }
 
 /** The code expired or the payment failed: nothing was paid, and the clock runs again. */
 export function dropQrPayment(state: DbState, input: { bookingId: string; intentId: string }): DbState {
+  if (!attemptOf(state, input)) return state;
+  const s = clone(state);
+  forgetAttempt(bookingOf(s, input.bookingId), input.intentId);
+  return s;
+}
+
+/** The traveler wants another way to pay. The first one stays watched, so money paid on it is still recorded. */
+export function setAsideQrPayment(state: DbState, input: { bookingId: string; intentId: string }): DbState {
   if (state.bookings.find((b) => b.id === input.bookingId)?.qr?.intentId !== input.intentId) return state;
   const s = clone(state);
-  delete bookingOf(s, input.bookingId).qr;
+  const b = bookingOf(s, input.bookingId);
+  b.droppedQr = [...(b.droppedQr ?? []), b.qr!];
+  delete b.qr;
   return s;
+}
+
+/** The booking's waiting or set-aside attempt with this intent. */
+function attemptOf(state: DbState, input: { bookingId: string; intentId: string }) {
+  const b = state.bookings.find((x) => x.id === input.bookingId);
+  return [b?.qr, ...(b?.droppedQr ?? [])].find((q) => q?.intentId === input.intentId);
+}
+
+function forgetAttempt(b: Booking, intentId: string) {
+  if (b.qr?.intentId === intentId) delete b.qr;
+  if (b.droppedQr) b.droppedQr = b.droppedQr.filter((q) => q.intentId !== intentId);
 }
 
 /**
@@ -646,14 +674,14 @@ export function dropQrPayment(state: DbState, input: { bookingId: string; intent
  * Money for a booking that is no longer on, or more than was owed, is queued to go back.
  */
 export function settleQrPayment(state: DbState, input: { bookingId: string; intentId: string; paymentId: string }, now = nowOf(state)): DbState {
-  const waiting = state.bookings.find((b) => b.id === input.bookingId)?.qr;
-  if (waiting?.intentId !== input.intentId || state.payments.some((p) => p.intentId === input.intentId)) return state;
+  const waiting = attemptOf(state, input);
+  if (!waiting || state.payments.some((p) => p.intentId === input.intentId)) return state;
   const s = clone(state);
   const b = bookingOf(s, input.bookingId);
   const pkg = packageOf(s, b.packageId);
   // Checked before this money counts: the trip may have filled while the code waited.
   const full = b.status === "awaiting_payment" && seatRoom(s, b) !== null;
-  delete b.qr;
+  forgetAttempt(b, input.intentId);
   const p: Payment = {
     id: nextId(s, "pay"),
     bookingId: b.id,
@@ -663,7 +691,8 @@ export function settleQrPayment(state: DbState, input: { bookingId: string; inte
     intentId: input.intentId,
     test: waiting.test,
     referenceNumber: input.paymentId,
-    receiptName: "QR Ph payment",
+    channel: waiting.channel,
+    receiptName: waiting.channel ? "GCash payment" : "QR Ph payment",
     receiptData: null,
     status: "submitted",
     submittedAt: iso(now),
@@ -698,7 +727,7 @@ export function settleQrPayment(state: DbState, input: { bookingId: string; inte
     return s;
   }
 
-  settle(s, b, pkg, p, p.amount, now, { actor: "system", note: "Paid by QR." });
+  settle(s, b, pkg, p, p.amount, now, { actor: "system", note: waiting.channel ? "Paid by GCash." : "Paid by QR." });
   const extra = verifiedPaid(s.payments, b.id) - bookingTotal(b);
   if (extra > 0 && b.status === "confirmed") {
     oweBack(s, b, extra, "Paid more than the price", now, true);
@@ -841,6 +870,12 @@ function settle(s: DbState, b: Booking, pkg: Package, p: Payment, got: number, n
     `/bookings/${b.id}`,
     now,
   );
+  // Sent once: only the payment that takes the booking to fully paid.
+  const total = bookingTotal(b);
+  const paidNow = verifiedPaid(s.payments, b.id);
+  if (b.status === "confirmed" && !underReview && paidNow >= total && paidNow - got < total) {
+    sendTicket(s, b, pkg, now);
+  }
   if (confirms) notify(s, pkg.organizerId, "Joiner confirmed", `${pkg.content.name}: ${b.travelerNames[0]}'s payment was verified.`, "/organizer/departures", now);
 }
 
@@ -947,7 +982,7 @@ export function refundRejectedPayment(state: DbState, input: { paymentId: string
   const pkg = packageOf(s, b.packageId);
   if (p.status !== "rejected" || (p.method !== "gcash" && p.method !== "bank")) throw new RuleError("Only a rejected receipt can be refunded this way.");
   if (b.status !== "expired" && b.status !== "cancelled" && b.status !== "declined")
-    throw new RuleError("This booking is still open. The traveler can upload the receipt again.");
+    throw new RuleError("This booking is still open. Refund this receipt once the booking closes.");
   if (transferCounted(s.payments, p)) throw new RuleError("A transfer with this reference number is already counted, so it is not owed again.");
   const reference = input.reference.trim();
   if (!reference) throw new RuleError("Enter the reference number of the money you sent.");
@@ -1776,7 +1811,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function signUp(
   state: DbState,
-  input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string; salt: string; passwordHash: string },
+  input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string; salt: string; passwordHash: string; token?: string },
 ): { state: DbState; userId: string } {
   const s = clone(state);
   const name = input.name.trim();
@@ -1801,21 +1836,25 @@ export function signUp(
       bankDetails: "",
     });
   }
-  s.sessionUserId = user.id;
-  return { state: s, userId: user.id };
+  return { state: startSession(s, user.id, input.token), userId: user.id };
+}
+
+/** Signs this browser in. `token` names this sign-in, so the account's older one elsewhere ends. */
+function startSession(s: DbState, userId: string, token?: string): DbState {
+  return { ...s, sessionUserId: userId, sessionToken: token, sessionBefore: s.sessions?.[userId], signedOutElsewhere: undefined, sessions: token ? { ...s.sessions, [userId]: token } : s.sessions };
 }
 
 /** Callers hash the typed password with the account's salt; this only compares strings. */
-export function signIn(state: DbState, input: { email: string; passwordHash: string }): { state: DbState; userId: string } {
+export function signIn(state: DbState, input: { email: string; passwordHash: string; token?: string }): { state: DbState; userId: string } {
   const email = input.email.trim().toLowerCase();
   const user = state.users.find((u) => u.email.toLowerCase() === email);
   if (!user) throw new RuleError("Email or password is wrong.");
   if (!user.passwordHash) throw new RuleError("This account has no password yet. Choose Can't sign in? to set one.");
   if (user.passwordHash !== input.passwordHash) throw new RuleError("Email or password is wrong.");
-  return { state: { ...state, sessionUserId: user.id }, userId: user.id };
+  return { state: startSession(state, user.id, input.token), userId: user.id };
 }
 
-export const SAMPLE_PASSWORD_MESSAGE = "Sample accounts keep the demo password lakbay-demo. Sign up with a real email to choose your own.";
+export const SAMPLE_PASSWORD_MESSAGE = "This account's password can't be changed. Sign up with your own email.";
 export const isSampleEmail = (email: string) => email.trim().toLowerCase().endsWith(".test");
 
 export function setPassword(state: DbState, input: { email: string; salt: string; passwordHash: string }): DbState {
@@ -1829,8 +1868,12 @@ export function setPassword(state: DbState, input: { email: string; salt: string
   return s;
 }
 
+export function dismissSignedOut(state: DbState): DbState {
+  return state.signedOutElsewhere ? { ...state, signedOutElsewhere: undefined } : state;
+}
+
 export function signOut(state: DbState): DbState {
-  return { ...state, sessionUserId: null };
+  return { ...state, sessionUserId: null, sessionToken: undefined, sessionBefore: undefined, signedOutElsewhere: undefined };
 }
 
 export const PHONE_ERROR = "Enter a mobile number like 0917 123 4567.";

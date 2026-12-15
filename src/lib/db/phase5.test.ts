@@ -78,7 +78,7 @@ describe("accounts", () => {
   it("refuses to change the password of a sample (.test) account", () => {
     const s = fresh();
     expect(() => setPassword(s, { email: "ANA@example.test", salt: "a", passwordHash: "b" })).toThrow(
-      "Sample accounts keep the demo password lakbay-demo. Sign up with a real email to choose your own.",
+      "This account's password can't be changed. Sign up with your own email.",
     );
   });
 

@@ -31,7 +31,8 @@ type Intent = {
   status?: string;
   created_at?: number;
   metadata?: { app?: string; booking?: string } | null;
-  next_action?: { code?: { image_url?: string } } | null;
+  next_action?: { code?: { image_url?: string }; redirect?: { url?: string } } | null;
+  payment_method_allowed?: string[];
   payments?: { id: string; attributes: { status?: string; amount?: number } }[];
 };
 
@@ -89,6 +90,24 @@ export async function createQr(bookingId: string): Promise<QrCode> {
   return made;
 }
 
+export type GcashStart = { intentId: string; image: ""; channel: "gcash"; payUrl: string; test?: true };
+
+/** Sends the payer to PayMongo's GCash page, which returns them to `returnUrl`. */
+export async function createGcash(bookingId: string, returnUrl: string): Promise<GcashStart> {
+  const intent = await call(`${API}/payment_intents`, {
+    amount: QR_CHARGE_CENTAVOS,
+    currency: "PHP",
+    payment_method_allowed: ["gcash"],
+    description: `Lakbay booking ${bookingId}`,
+    metadata: { app: "lakbay", booking: bookingId },
+  });
+  const method = await call(`${API}/payment_methods`, { type: "gcash" });
+  const attached = await call(`${API}/payment_intents/${intent.id}/attach`, { payment_method: method.id, return_url: returnUrl });
+  const url = (attached.attributes as Intent).next_action?.redirect?.url;
+  if (!url?.startsWith("https://")) throw new PayMongoError("PayMongo did not send a GCash page.");
+  return { intentId: intent.id, image: "", channel: "gcash", payUrl: url, ...(testMode() ? { test: true as const } : {}) };
+}
+
 /** One of Lakbay's own intents. Anything else on the PayMongo account is refused. */
 async function intentOf(intentId: string): Promise<Intent> {
   const a = (await call(`${API}/payment_intents/${intentId}`)).attributes as Intent;
@@ -114,10 +133,12 @@ export async function checkQr(intentId: string, bookingId: string, now = Date.no
  * PayMongo refuses QR Ph refunds in test mode, where no money was taken anyway, so there it is only simulated.
  */
 export async function refundQr(intentId: string): Promise<{ refundId: string; claimUrl: string | null; test?: true }> {
-  const paid = paidPayment(await intentOf(intentId));
+  const intent = await intentOf(intentId);
+  const paid = paidPayment(intent);
   if (!paid) throw new PayMongoError("That code was never paid.", 409);
   if (testMode()) return { refundId: `TEST-REFUND-${intentId.slice(-6).toUpperCase()}`, claimUrl: null, test: true };
-  const refund = await call(REFUNDS, {
+  // GCash refunds go back to the wallet through the ordinary API; only QR Ph has its own host and claim page.
+  const refund = await call(intent.payment_method_allowed?.includes("gcash") ? `${API}/refunds` : REFUNDS, {
     payment_id: paid.id,
     amount: paid.attributes.amount ?? QR_CHARGE_CENTAVOS,
     reason: "others",

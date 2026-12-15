@@ -45,6 +45,8 @@ export {
   DEFAULT_FEE_PERCENT,
   LAKBAY_CUT,
   LAKBAY_GCASH,
+  REFUND_DAYS,
+  refundDueBy,
   LAKBAY_BANK,
   seatPrice,
   daysBefore,
@@ -72,6 +74,9 @@ const wrap =
   <A extends unknown[]>(fn: (s: DbState, ...a: A) => DbState) =>
   (...args: A): void =>
     commit((s) => ({ state: fn(s, ...args), result: undefined }));
+
+/** Names one sign-in. Not randomUUID: that needs https, and the demo is also opened by LAN address. */
+const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 export const repo = {
   /** Returns the new booking id. Throws RuleError with a message fit to show. */
@@ -102,8 +107,9 @@ export const repo = {
   ),
   verifyReceipt: wrap((s, input: { paymentId: string; adminId: string; amountReceived: number }) => actions.verifyReceipt(s, input)),
   rejectReceipt: wrap((s, input: { paymentId: string; adminId: string; reason: string }) => actions.rejectReceipt(s, input)),
-  startQrPayment: wrap((s, input: { bookingId: string; travelerId: string; intentId: string; image: string; test?: boolean; testUrl?: string }) => actions.startQrPayment(s, input)),
+  startQrPayment: wrap((s, input: { bookingId: string; travelerId: string; intentId: string; image: string; test?: boolean; testUrl?: string; channel?: "gcash"; payUrl?: string }) => actions.startQrPayment(s, input)),
   settleQrPayment: wrap((s, input: { bookingId: string; intentId: string; paymentId: string }) => actions.settleQrPayment(s, input)),
+  setAsideQrPayment: wrap((s, input: { bookingId: string; intentId: string }) => actions.setAsideQrPayment(s, input)),
   dropQrPayment: wrap((s, input: { bookingId: string; intentId: string }) => actions.dropQrPayment(s, input)),
   releasePayout: wrap((s, input: { adminId: string; bookingId: string }) => actions.releasePayout(s, input)),
   cancelBooking: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.cancelBooking(s, input)),
@@ -146,19 +152,22 @@ export const repo = {
 
   // Accounts (demo-level salted password hashes)
   signUp(input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string; salt: string; passwordHash: string }): string {
+    const token = newToken(); // outside commit, so a replay on newer data keeps the same one
     return commit((s) => {
-      const r = actions.signUp(s, input);
+      const r = actions.signUp(s, { ...input, token });
       return { state: r.state, result: r.userId };
     });
   },
   signIn(input: { email: string; passwordHash: string }): string {
+    const token = newToken();
     return commit((s) => {
-      const r = actions.signIn(s, input);
+      const r = actions.signIn(s, { ...input, token });
       return { state: r.state, result: r.userId };
     });
   },
   setPassword: wrap((s, input: { email: string; salt: string; passwordHash: string }) => actions.setPassword(s, input)),
   signOut: wrap((s) => actions.signOut(s)),
+  dismissSignedOut: wrap((s) => actions.dismissSignedOut(s)),
   updateProfile: wrap((s, input: { userId: string; name: string; phone: string }) => actions.updateProfile(s, input)),
 
   // Admin
