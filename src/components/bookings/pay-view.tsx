@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { currentUser, nowOf, useDb, type BookingView, type Payment } from "@/lib/db/repo";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { ButtonLink } from "@/components/ui/button";
@@ -23,6 +23,9 @@ export function PayView({ id }: { id: string }) {
   const [watched, setWatched] = useState<string>();
   const waitingQr = db?.bookings.find((x) => x.id === id)?.qr?.intentId;
   if (waitingQr && waitingQr !== watched) setWatched(waitingQr);
+  // Next keeps this page's state after you leave it, so forget the payment then: coming back to pay the balance
+  // must show the pay form, not the last "Payment received".
+  useLayoutEffect(() => () => setWatched(undefined), []);
 
   if (!db) return <FrameSkeleton label="Loading payment" />;
   const r = ownedBooking(db, id);
