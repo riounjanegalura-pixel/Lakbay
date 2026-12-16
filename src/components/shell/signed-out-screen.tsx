@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Full screen after this browser is signed out because the account signed in somewhere else.
+ * Full screen after this browser is signed out: the account signed in somewhere else, or it was left for more than 12 hours.
  * Mounted once from the root layout. Kept in the saved data, so every tab shows it, also after a reload.
  */
 import { useEffect, useRef } from "react";
@@ -13,7 +13,8 @@ import { EmptyState } from "@/components/ui/surface";
 
 export function SignedOutScreen() {
   const db = useDb();
-  const open = !!db?.signedOutElsewhere;
+  const idle = !!db?.signedOutIdle;
+  const open = !!db?.signedOutElsewhere || idle;
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
 
@@ -45,7 +46,11 @@ export function SignedOutScreen() {
           </>
         }
       >
-        <p>Your account was signed in on another browser, so this one was signed out. If that was not you, sign in again and change your password.</p>
+        {idle ? (
+          <p>You were away for more than 12 hours, so you were signed out to keep your account safe. Sign in again to carry on. Tick &quot;Keep me signed in&quot; to stay signed in on this device.</p>
+        ) : (
+          <p>Your account was signed in on another browser, so this one was signed out. If that was not you, sign in again and change your password.</p>
+        )}
       </EmptyState>
     </dialog>
   );

@@ -41,7 +41,8 @@ export type HoldReason = "receipt_upload";
 /** Why a booking ended in "cancelled". Set when it is cancelled; never parsed from text. */
 /** `late_review`: closed by an admin's decision on a payment verified after departure (the decision settled the money). */
 /** `full`: a QR payment arrived after the trip had filled, so the booking closed and the money is owed back. */
-export type CancelKind = "traveler" | "departure" | "overdue" | "refund" | "dates" | "late_review" | "full";
+/** `rebook`: the traveler moved the booking to another departure of the same trip; the money went with them. */
+export type CancelKind = "traveler" | "departure" | "overdue" | "refund" | "dates" | "late_review" | "full" | "rebook";
 /** Who opened a refund: the traveler asked, or the organizer opened it (departure cancelled, overdue cancel). */
 export type RefundOrigin = "traveler" | "organizer" | "admin";
 
@@ -206,6 +207,10 @@ export interface Booking {
   holdReason: HoldReason | null;
   reason?: string;
   cancelKind?: CancelKind;
+  /** The booking this one was made from when the traveler rebooked. A second move from here carries the processing fee. */
+  rebookedFrom?: string;
+  /** The booking the traveler moved to. Set on the closed booking. */
+  rebookedTo?: string;
   overdueNotifiedAt?: string;
   /** Birth dates (YYYY-MM-DD), same order as travelerNames. Older bookings may not have them. */
   travelerBirthdates?: string[];
@@ -459,6 +464,12 @@ export interface DbState {
   sessionBefore?: string;
   /** This browser was signed out by a sign-in elsewhere and has not moved on yet. Never shared. */
   signedOutElsewhere?: boolean;
+  /** This sign-in was made with "keep me signed in" ticked, so it has no time limit. Never shared. */
+  staySignedIn?: boolean;
+  /** When this browser last saw the signed-in person (real clock, ISO). Without "keep me signed in", 12 hours away ends the sign-in. Never shared. */
+  lastSeenAt?: string;
+  /** This browser was signed out for being away too long and has not moved on yet. Never shared. */
+  signedOutIdle?: boolean;
   /** The one sign-in each account has now, by user id. A newer one ends the older (sync.ts). */
   sessions?: Record<string, string>;
   users: User[];

@@ -130,6 +130,10 @@ export default function HelpPage() {
           <p>
             <strong>Already paid?</strong> Cancel inside the refund window and you get Lakbay credit at once: what you paid minus the processing fee, usable on any trip for 365 days.
           </p>
+          <p>
+            <strong>Can&apos;t make your date?</strong> Use <strong>Move to another date</strong> on a paid booking to switch to another departure of the same trip. What you paid goes with you. The first move has
+            no fee, and a second move carries the processing fee. It is open until the same day the refund window closes.
+          </p>
           <ul className="list-disc space-y-1.5 pl-5">
             <li>No one has to approve it. The refund terms you booked under decide what you get.</li>
             <li>If the organizer changes the trip&apos;s refund policy later, your booking keeps the terms it was made under.</li>
@@ -212,6 +216,10 @@ export default function HelpPage() {
           <p>
             You sign in with your email and a password. When you sign up, or if you cannot sign in, we also email you a 6-digit code to confirm the
             address. Lakbay also emails you about approvals, payments, cancellations and refunds.
+          </p>
+          <p>
+            <strong>Staying signed in.</strong> An account is signed in on one browser at a time: signing in on another device signs the first one out. Tick <strong>Keep me signed in on this device</strong> to stay
+            signed in there. Without it you are signed out after 12 hours away.
           </p>
           <p className="flex flex-wrap gap-x-4">
             <Link href="/login" className="inline-flex min-h-11 items-center font-semibold text-harbor">

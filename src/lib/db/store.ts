@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { reconcile, stableIds } from "./actions";
 import { migrate, parseSaved } from "./migrate";
 import { createSeed } from "./seed";
-import { createSync, markApplied, once, shared, supabaseConfig, type Op, type SyncStatus, dropLegacySession } from "./sync";
+import { SEEN_EVERY_MS, createSync, endIfIdle, markApplied, markSeen, once, shared, supabaseConfig, type Op, type SyncStatus, dropLegacySession } from "./sync";
 import { RuleError, type DbState } from "./types";
 
 const KEY = "tripmate.db.v1";
@@ -150,7 +150,9 @@ function load(): DbState {
       const saved: unknown = JSON.parse(raw);
       const migrated = migrate(saved);
       if (migrated) {
-        const parsed = dropLegacySession(migrated);
+        // A sign-in left for too long ends here; one made before the clock existed starts its clock now.
+        const now = Date.now();
+        const parsed = markSeen(endIfIdle(dropLegacySession(migrated), now), now);
         // Older saved data was upgraded or signed out: save it in the current shape.
         if (parsed !== saved) persist(parsed);
         return reconcile(parsed);
@@ -245,6 +247,27 @@ export function dismissNotice(id: number) {
   emit();
 }
 
+let lastActivity = Date.now();
+const noteActivity = () => {
+  lastActivity = Date.now();
+};
+
+/**
+ * Keeps the "last seen" time of the signed-in person while they are really here (page visible, something touched
+ * in the last couple of minutes), and ends a sign-in without "keep me signed in" that was left too long.
+ */
+function touch() {
+  const cur = ensure();
+  const now = Date.now();
+  const here = typeof document !== "undefined" && !document.hidden && now - lastActivity < 2 * SEEN_EVERY_MS;
+  const next = endIfIdle(here ? markSeen(cur, now) : cur, now);
+  if (next === cur) return;
+  state = next;
+  persist(next);
+  if (next.sessionUserId !== cur.sessionUserId) emit();
+}
+let seenTimer: ReturnType<typeof setInterval> | null = null;
+
 /** One window listener for all subscribers: attached with the first, removed with the last. */
 function onStorage(e: StorageEvent) {
   if (e.key !== KEY) return;
@@ -258,6 +281,10 @@ function onStorage(e: StorageEvent) {
 function subscribe(l: () => void) {
   if (listeners.size === 0) {
     window.addEventListener("storage", onStorage);
+    for (const e of ["pointerdown", "keydown", "focus", "visibilitychange"]) window.addEventListener(e, noteActivity, true);
+    noteActivity();
+    touch();
+    seenTimer = setInterval(touch, SEEN_EVERY_MS);
     if (remote) {
       void remote.run().finally(markSynced);
       // Offline or slow: do not keep a form waiting for the shared data forever.
@@ -272,6 +299,9 @@ function subscribe(l: () => void) {
     if (!listeners.delete(l)) return;
     if (listeners.size === 0) {
       window.removeEventListener("storage", onStorage);
+      for (const e of ["pointerdown", "keydown", "focus", "visibilitychange"]) window.removeEventListener(e, noteActivity, true);
+      if (seenTimer) clearInterval(seenTimer);
+      seenTimer = null;
       if (poll) clearInterval(poll);
       poll = null;
     }

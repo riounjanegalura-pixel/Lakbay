@@ -374,6 +374,15 @@ export function bookingRefundEligibility(b: Booking, c: PackageContent, now: Dat
   return result;
 }
 
+/**
+ * Can a traveler move a paid booking to another departure today? The window closes the day refunds do, whether or not
+ * the package is refundable: after that suppliers are paid (the adviser's one-month rule for international trips).
+ */
+export function rebookWindow(b: Booking, c: PackageContent, now: Date): RefundEligibility {
+  const own: Booking = b.refundTerms ? { ...b, refundTerms: { ...b.refundTerms, refundable: undefined } } : b;
+  return bookingRefundEligibility(own, { ...c, refundable: undefined }, now);
+}
+
 /** Refund window: empty, or a whole number of days, 0 or more. */
 export function validRefundDays(days: number | undefined | null): boolean {
   return days === undefined || days === null || (Number.isInteger(days) && days >= 0);

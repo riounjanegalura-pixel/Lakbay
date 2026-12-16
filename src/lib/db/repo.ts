@@ -17,8 +17,8 @@ export * from "./organizer-selectors";
 export * from "./phase5-selectors";
 export * from "./planning";
 export * from "./types";
-export { nowOf, graceEndsAt, refundEligibility, bookingTerms, bookingRefundEligibility, missingForPublish, needsApproval, APPROVAL_FIELDS, gcashNumber } from "./rules";
-export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal, creditCancelRefusal, swapRefusal, PHONE_ERROR } from "./actions";
+export { nowOf, graceEndsAt, refundEligibility, bookingTerms, bookingRefundEligibility, rebookWindow, missingForPublish, needsApproval, APPROVAL_FIELDS, gcashNumber } from "./rules";
+export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal, creditCancelRefusal, rebookRefusal, rebookTargets, rebookCarry, rebookQuote, swapRefusal, PHONE_ERROR } from "./actions";
 export type { ReportOutcome } from "./actions";
 export {
   HOLD_MS,
@@ -117,6 +117,13 @@ export const repo = {
   respondToDateChange: wrap((s, input: { bookingId: string; travelerId: string; accept: boolean; choice?: "refund" | "credit" }) => actions.respondToDateChange(s, input)),
   /** Cancel a paid booking inside the refund window: Lakbay credit at once, paid minus the processing fee. */
   cancelForCredit: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.cancelForCredit(s, input)),
+  /** Move a paid booking to another departure of the same trip. Returns the new booking id. */
+  rebookBooking(input: { bookingId: string; travelerId: string; toPackageId: string }): string {
+    return commit((s) => {
+      const r = actions.rebookBooking(s, input);
+      return { state: r.state, result: r.bookingId };
+    });
+  },
   /** Take money owed back as Lakbay credit instead of cash (no fee), while Lakbay still holds it. */
   takeAsCredit: wrap((s, input: { refundId: string; travelerId: string }) => actions.takeAsCredit(s, input)),
   setRefundGcash: wrap((s, input: { bookingId: string; travelerId: string; gcash: string }) => actions.setRefundGcash(s, input)),
@@ -153,15 +160,18 @@ export const repo = {
   // Accounts (demo-level salted password hashes)
   signUp(input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string; salt: string; passwordHash: string }): string {
     const token = newToken(); // outside commit, so a replay on newer data keeps the same one
+    const seenAt = new Date().toISOString();
     return commit((s) => {
-      const r = actions.signUp(s, { ...input, token });
+      const r = actions.signUp(s, { ...input, token, seenAt });
       return { state: r.state, result: r.userId };
     });
   },
-  signIn(input: { email: string; passwordHash: string }): string {
+  /** `stay`: "keep me signed in" was ticked, so this sign-in has no time limit. */
+  signIn(input: { email: string; passwordHash: string; stay?: boolean }): string {
     const token = newToken();
+    const seenAt = new Date().toISOString();
     return commit((s) => {
-      const r = actions.signIn(s, { ...input, token });
+      const r = actions.signIn(s, { ...input, token, seenAt });
       return { state: r.state, result: r.userId };
     });
   },

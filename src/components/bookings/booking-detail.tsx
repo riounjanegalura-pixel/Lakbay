@@ -11,6 +11,7 @@ import {
   dmChannel,
   nowOf,
   seatReleaseRefusal,
+  rebookRefusal,
   bookingRefundEligibility,
   repo,
   reviewOf,
@@ -117,6 +118,13 @@ function RefundOutcome({ v }: { v: BookingView }) {
         {v.booking.seatsKept
           ? `Your ${v.booking.seats === 1 ? "seat stays" : "seats stay"} empty on the trip and ${v.booking.seats === 1 ? "is" : "are"} not sold to anyone else.`
           : `Your ${v.booking.seats === 1 ? "slot went" : "slots went"} back on sale.`}
+      </p>
+    );
+  if (v.booking.cancelKind === "rebook" && v.booking.rebookedTo)
+    return (
+      <p className="mt-2 text-ink-2">
+        You moved this booking to another date, and what you paid went with it.{" "}
+        <Link href={`/bookings/${v.booking.rebookedTo}`} className="underline">See your new booking</Link>
       </p>
     );
   if (v.credit && !v.refunds.some(isOpenRefund))
@@ -347,6 +355,14 @@ export function BookingDetail({ id }: { id: string }) {
                     icon="ban"
                     label="Cancel this booking"
                     hint={`Nothing is paid yet, so it cancels right away${b.seats > 1 ? `, for all ${b.seats} joiners` : ""}`}
+                  />
+                ) : null}
+                {refundable && !v.organizerSuspended && !dateChangeOpen(v, now) && rebookRefusal(db, { bookingId: b.id, travelerId: user.id }, now) === null ? (
+                  <ManageLink
+                    href={`/bookings/${b.id}/rebook`}
+                    icon="calendar"
+                    label="Move to another date"
+                    hint="Same trip, another departure. What you paid goes with you"
                   />
                 ) : null}
                 {refundable && !v.organizerSuspended && !dateChangeOpen(v, now) ? (

@@ -32,7 +32,6 @@ export const NAV: Record<Role, NavItem[]> = {
     // travelers' questions). Packages are edited now and then, so they sit under More.
     { href: "/organizer", label: "Overview", icon: "grid", primary: true, exact: true, group: "Daily work" },
     { href: "/organizer/requests", label: "Requests", icon: "inbox", primary: true, group: "Daily work" },
-    { href: "/organizer/receipts", label: "Receipts", icon: "receipt", primary: true, group: "Daily work" },
     { href: "/organizer/messages", label: "Messages", icon: "chat", primary: true, group: "Daily work" },
     { href: "/organizer/packages", label: "Packages", icon: "package", group: "Trips" },
     { href: "/organizer/departures", label: "Departures", icon: "departures", group: "Trips" },

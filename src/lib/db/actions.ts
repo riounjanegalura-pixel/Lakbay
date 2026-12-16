@@ -51,6 +51,9 @@ import {
   QR_HOLD_MS,
   spendableCredits,
   CREDIT_DAYS,
+  rebookWindow,
+  refundAfterFee,
+  feePercent,
 } from "./rules";
 import { closeTrips } from "./selectors";
 import { formatDate, formatDateRange, formatTime } from "../format";
@@ -1147,6 +1150,157 @@ function issueCredit(s: DbState, b: Booking, amount: number, now: Date): Credit 
   return credit;
 }
 
+// ── traveler: rebook a paid booking onto another departure ────────────────
+
+const sameTrip = (a: PackageContent, b: PackageContent) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
+
+/**
+ * The first move of a booking is free. A booking that is itself the result of a move carries the processing fee
+ * on the next one, so nobody can hop between departures without limit. Returns what goes with the traveler.
+ */
+export function rebookCarry(state: DbState, bookingId: string): { held: number; percent: number; carry: number } {
+  const b = state.bookings.find((x) => x.id === bookingId);
+  const pkg = b && state.packages.find((p) => p.id === b.packageId);
+  if (!b || !pkg) return { held: 0, percent: 0, carry: 0 };
+  const held = heldAmount(b.id, state.payments, state.refunds, state.credits);
+  const percent = b.rebookedFrom ? feePercent(b, pkg.content) : 0;
+  return { held, percent, carry: refundAfterFee(held, percent) };
+}
+
+/** Departures a paid booking can move to: the same organizer's same trip, open, still ahead, with room, and not one the traveler is already on. */
+export function rebookTargets(state: DbState, bookingId: string, now = nowOf(state)): Package[] {
+  const b = state.bookings.find((x) => x.id === bookingId);
+  const from = b && state.packages.find((p) => p.id === b.packageId);
+  if (!b || !from) return [];
+  return state.packages
+    .filter(
+      (p) =>
+        p.id !== from.id &&
+        p.status === "published" &&
+        p.organizerId === from.organizerId &&
+        sameTrip(p.content, from.content) &&
+        now.getTime() < startOfDay(p.content.startDate).getTime() &&
+        slotsLeft(p, state.bookings, state.payments) >= b.seats &&
+        !liveBookingOnTrip(state.bookings, b.travelerId, p.id),
+    )
+    .sort((x, y) => x.content.startDate.localeCompare(y.content.startDate));
+}
+
+/** A down payment plan carries over only while the new departure still has a down payment and its balance date is ahead. */
+function rebookPlan(old: Booking, c: PackageContent, now: Date): PaymentPlan {
+  return old.plan === "down_plus_balance" && now.getTime() <= endOfDay(balanceDueFor(c)).getTime() && c.downPaymentPerSeat < c.pricePerSeat ? "down_plus_balance" : "full";
+}
+
+/** What moving to a departure would come to: its total, what must be paid to confirm, and what is left over as credit. */
+export function rebookQuote(state: DbState, bookingId: string, toPackageId: string, now = nowOf(state)) {
+  const old = state.bookings.find((x) => x.id === bookingId);
+  const target = state.packages.find((p) => p.id === toPackageId);
+  if (!old || !target) return null;
+  const c = target.content;
+  const agePriced = c.childPricePerSeat !== undefined || c.infantPricePerSeat !== undefined;
+  const priced = {
+    pricePerSeat: c.pricePerSeat,
+    downPaymentPerSeat: c.downPaymentPerSeat,
+    seats: old.seats,
+    ...(agePriced && old.travelerBirthdates ? { seatPrices: old.travelerBirthdates.map((d) => seatPrice(c, d)) } : {}),
+  };
+  const plan = rebookPlan(old, c, now);
+  const total = bookingTotal(priced);
+  const needed = plan === "full" ? total : bookingDown(priced);
+  const { carry } = rebookCarry(state, bookingId);
+  return { plan, total, needed, carry, toPay: Math.max(0, needed - carry), creditLeft: Math.max(0, carry - total) };
+}
+
+/** Why this paid booking can't be moved now (null = it can). The screen and the action share it. */
+export function rebookRefusal(state: DbState, input: { bookingId: string; travelerId: string }, now = nowOf(state)): string | null {
+  const b = state.bookings.find((x) => x.id === input.bookingId);
+  const pkg = b && state.packages.find((p) => p.id === b.packageId);
+  if (!b || !pkg) return "Booking not found.";
+  if (b.travelerId !== input.travelerId) return "This is not your booking.";
+  if (b.status !== "confirmed") return "Only a confirmed booking can be moved to another date.";
+  if (isSuspended(state, pkg.organizerId)) return SUSPENDED;
+  if (b.dateChange?.status === "open") return "The trip dates changed. Answer the date change on your booking page first.";
+  if (verifiedPaid(state.payments, b.id) <= 0) return "Nothing has been paid on this booking.";
+  if (state.payments.some((p) => p.bookingId === b.id && p.status === "submitted"))
+    return "Your latest receipt is still being checked. Wait for the result, then rebook.";
+  if (qrPending(b, now)) return "A payment is still open on this booking. Pay it, or wait for it to expire, then rebook.";
+  if (state.payments.some((p) => p.bookingId === b.id && p.lateReview && !p.lateReview.reviewedAt))
+    return "Lakbay is deciding on a payment verified after departure. You can rebook once it is decided.";
+  if (state.refunds.some((r) => r.bookingId === b.id && isOpenRefund(r))) return "A refund is open on this booking.";
+  if (b.release) return "The money for this booking was already released to the organizer.";
+  const window = rebookWindow(b, pkg.content, now);
+  if (window.kind !== "eligible")
+    return `Moving to another date closed${window.kind === "closed" ? ` on ${formatDate(window.deadline)}` : ""}, the same day refunds close. The suppliers are already paid after that.`;
+  if (rebookCarry(state, b.id).carry <= 0) return "The processing fee would take all of what you paid, so there is nothing to move.";
+  if (!rebookTargets(state, b.id, now).length) return "There is no other open departure of this trip with room for everyone on this booking.";
+  return null;
+}
+
+/**
+ * The traveler moves a paid booking to another departure of the same trip. What was paid goes with them as Lakbay credit
+ * that pays the new booking at once (no fee the first time). A dearer trip leaves a difference to pay; a cheaper one leaves
+ * the difference as credit. The old seats open for others. Returns the new booking.
+ */
+export function rebookBooking(
+  state: DbState,
+  input: { bookingId: string; travelerId: string; toPackageId: string },
+  now = nowOf(state),
+): { state: DbState; bookingId: string } {
+  const refusal = rebookRefusal(state, input, now);
+  if (refusal) throw new RuleError(refusal);
+  const old = state.bookings.find((x) => x.id === input.bookingId)!;
+  const from = state.packages.find((p) => p.id === old.packageId)!;
+  const target = rebookTargets(state, old.id, now).find((p) => p.id === input.toPackageId);
+  if (!target) throw new RuleError("That departure is not open for moving this booking to.");
+  if (!old.travelerBirthdates) throw new RuleError("This booking has no birth dates on it, so it can't be moved. Message the organizer.");
+  const c = target.content;
+
+  // Book the new departure first, so a refusal there leaves everything as it was.
+  const made = requestBooking(
+    state,
+    {
+      packageId: target.id,
+      travelerId: old.travelerId,
+      travelerNames: old.travelerNames,
+      travelerBirthdates: old.travelerBirthdates,
+      ...(old.emergencyContact ? { emergencyContact: old.emergencyContact } : {}),
+      ...(old.refundGcash ? { refundGcash: old.refundGcash } : {}),
+      plan: rebookPlan(old, c, now),
+      acknowledgedCloseTrips: true,
+      useCredit: false,
+    },
+    now,
+  );
+  const s = made.state;
+  const b = bookingOf(s, old.id);
+  const next = bookingOf(s, made.bookingId);
+  const { carry } = rebookCarry(s, b.id);
+  const where = `${c.name}, ${formatDateRange(c.startDate, c.endDate)}`;
+
+  b.status = "cancelled";
+  b.holdExpiresAt = null;
+  b.holdReason = null;
+  b.reason = `Moved to ${where}.`;
+  b.cancelKind = "rebook";
+  b.rebookedTo = next.id;
+  log(b, "cancelled", "traveler", now, b.reason);
+  next.rebookedFrom = b.id;
+  next.timeline[0] = { ...next.timeline[0], note: `Moved from ${formatDateRange(from.content.startDate, from.content.endDate)}.` };
+
+  const credit = issueCredit(s, b, carry, now);
+  const rest = applyCredit(s, next, [credit], now);
+  const name = c.name;
+  if (rest === 0) {
+    notify(s, b.travelerId, "Booking moved", `${name}: your booking moved to ${formatDateRange(c.startDate, c.endDate)}. What you paid went with it.`, `/bookings/${next.id}`, now);
+    if (verifiedPaid(s.payments, next.id) >= bookingTotal(next)) sendTicket(s, next, target, now);
+  } else
+    notify(s, b.travelerId, "Booking moved", `${name}: your booking moved to ${formatDateRange(c.startDate, c.endDate)}. Pay the remaining ₱${rest.toLocaleString("en-PH")} within 24 hours, by ${formatDate(next.holdExpiresAt!, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}, to keep it.`, `/bookings/${next.id}/pay`, now);
+  notify(s, from.organizerId, "A joiner moved dates", `${b.travelerNames[0]} moved from ${formatDateRange(from.content.startDate, from.content.endDate)} to ${formatDateRange(c.startDate, c.endDate)}. The ${b.seats === 1 ? "seat is" : "seats are"} open again.`, `/organizer/departures/${from.id}`, now);
+  refreshPayment(s, b);
+  refreshPayment(s, next);
+  return { state: s, bookingId: next.id };
+}
+
 /**
  * Spec 9: money owed back (organizer or Lakbay cancelled, new dates declined, …) can be taken as Lakbay credit
  * instead of cash, with no fee, while Lakbay still holds it. The refund closes as `credited`.
@@ -1811,7 +1965,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function signUp(
   state: DbState,
-  input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string; salt: string; passwordHash: string; token?: string },
+  input: { name: string; email: string; phone: string; role: "traveler" | "organizer"; brand?: string; salt: string; passwordHash: string; token?: string; seenAt?: string },
 ): { state: DbState; userId: string } {
   const s = clone(state);
   const name = input.name.trim();
@@ -1836,22 +1990,32 @@ export function signUp(
       bankDetails: "",
     });
   }
-  return { state: startSession(s, user.id, input.token), userId: user.id };
+  return { state: startSession(s, user.id, input.token, false, input.seenAt), userId: user.id };
 }
 
 /** Signs this browser in. `token` names this sign-in, so the account's older one elsewhere ends. */
-function startSession(s: DbState, userId: string, token?: string): DbState {
-  return { ...s, sessionUserId: userId, sessionToken: token, sessionBefore: s.sessions?.[userId], signedOutElsewhere: undefined, sessions: token ? { ...s.sessions, [userId]: token } : s.sessions };
+function startSession(s: DbState, userId: string, token?: string, stay?: boolean, seenAt?: string): DbState {
+  return {
+    ...s,
+    sessionUserId: userId,
+    sessionToken: token,
+    sessionBefore: s.sessions?.[userId],
+    signedOutElsewhere: undefined,
+    signedOutIdle: undefined,
+    staySignedIn: stay ? true : undefined,
+    lastSeenAt: seenAt,
+    sessions: token ? { ...s.sessions, [userId]: token } : s.sessions,
+  };
 }
 
 /** Callers hash the typed password with the account's salt; this only compares strings. */
-export function signIn(state: DbState, input: { email: string; passwordHash: string; token?: string }): { state: DbState; userId: string } {
+export function signIn(state: DbState, input: { email: string; passwordHash: string; token?: string; stay?: boolean; seenAt?: string }): { state: DbState; userId: string } {
   const email = input.email.trim().toLowerCase();
   const user = state.users.find((u) => u.email.toLowerCase() === email);
   if (!user) throw new RuleError("Email or password is wrong.");
   if (!user.passwordHash) throw new RuleError("This account has no password yet. Choose Can't sign in? to set one.");
   if (user.passwordHash !== input.passwordHash) throw new RuleError("Email or password is wrong.");
-  return { state: startSession(state, user.id, input.token), userId: user.id };
+  return { state: startSession(state, user.id, input.token, input.stay, input.seenAt), userId: user.id };
 }
 
 export const SAMPLE_PASSWORD_MESSAGE = "This account's password can't be changed. Sign up with your own email.";
@@ -1869,11 +2033,11 @@ export function setPassword(state: DbState, input: { email: string; salt: string
 }
 
 export function dismissSignedOut(state: DbState): DbState {
-  return state.signedOutElsewhere ? { ...state, signedOutElsewhere: undefined } : state;
+  return state.signedOutElsewhere || state.signedOutIdle ? { ...state, signedOutElsewhere: undefined, signedOutIdle: undefined } : state;
 }
 
 export function signOut(state: DbState): DbState {
-  return { ...state, sessionUserId: null, sessionToken: undefined, sessionBefore: undefined, signedOutElsewhere: undefined };
+  return { ...state, sessionUserId: null, sessionToken: undefined, sessionBefore: undefined, signedOutElsewhere: undefined, signedOutIdle: undefined, staySignedIn: undefined, lastSeenAt: undefined };
 }
 
 export const PHONE_ERROR = "Enter a mobile number like 0917 123 4567.";

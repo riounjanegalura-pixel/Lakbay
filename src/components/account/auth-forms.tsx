@@ -95,6 +95,7 @@ export function LoginForm() {
   const [tried, setTried] = useState(false);
   const [ruleError, setRuleError] = useState<string | null>(null);
   const [going, setGoing] = useState(false);
+  const [stay, setStay] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
   const pwRef = useRef<HTMLInputElement | null>(null);
 
@@ -115,7 +116,7 @@ export function LoginForm() {
     try {
       const known = db.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
       const passwordHash = await hashPassword(password, known?.salt ?? DUMMY_SALT);
-      const id = repo.signIn({ email, passwordHash });
+      const id = repo.signIn({ email, passwordHash, stay });
       const role = db.users.find((u) => u.id === id)?.role ?? "traveler";
       router.replace(next ?? HOME_FOR[role]);
     } catch (err) {
@@ -168,6 +169,13 @@ export function LoginForm() {
               pwRef.current = el;
             }}
           />
+          <label className="flex min-h-11 cursor-pointer items-start gap-3">
+            <input type="checkbox" name="stay" className="mt-1 size-[1.125rem] flex-none" checked={stay} onChange={(e) => setStay(e.target.checked)} />
+            <span>
+              <span className="block font-semibold">Keep me signed in on this device</span>
+              <span className="block text-sm text-ink-2">Leave it off on a shared computer. Without it you are signed out after 12 hours away.</span>
+            </span>
+          </label>
           <Button type="submit" variant="primary" block loading={going}>
             Sign in
           </Button>

@@ -68,7 +68,32 @@ export function supabaseConfig(url: string | undefined, key: string | undefined)
 
 /** The part of the data every device shares: all of it except who is signed in here. */
 export function shared(s: DbState): DbState {
-  return { ...s, sessionUserId: null, sessionToken: undefined, sessionBefore: undefined, signedOutElsewhere: undefined };
+  return { ...s, sessionUserId: null, sessionToken: undefined, sessionBefore: undefined, signedOutElsewhere: undefined, staySignedIn: undefined, lastSeenAt: undefined, signedOutIdle: undefined };
+}
+
+/** Without "keep me signed in", this long away ends a sign-in. */
+export const IDLE_MS = 12 * 3_600_000;
+/** How often the time last seen is written down while the page is open. */
+export const SEEN_EVERY_MS = 60_000;
+
+/** True when a sign-in without "keep me signed in" has been left for longer than the limit. */
+export function sessionIdle(s: DbState, nowMs: number): boolean {
+  if (!s.sessionUserId || s.staySignedIn || !s.lastSeenAt) return false;
+  return nowMs - Date.parse(s.lastSeenAt) > IDLE_MS;
+}
+
+/** Signs this browser out for being away too long. The next screen says why. */
+export function endIfIdle(s: DbState, nowMs: number): DbState {
+  return sessionIdle(s, nowMs)
+    ? { ...s, sessionUserId: null, sessionToken: undefined, sessionBefore: undefined, staySignedIn: undefined, lastSeenAt: undefined, signedOutIdle: true }
+    : s;
+}
+
+/** Notes that the signed-in person is here now (at most once a minute). A sign-in made before this existed starts its clock now. */
+export function markSeen(s: DbState, nowMs: number): DbState {
+  if (!s.sessionUserId) return s;
+  if (s.lastSeenAt && nowMs - Date.parse(s.lastSeenAt) < SEEN_EVERY_MS) return s;
+  return { ...s, lastSeenAt: new Date(nowMs).toISOString() };
 }
 
 /** True when the account has signed in somewhere else since this browser did. */
@@ -103,8 +128,8 @@ export function createSync(config: SupabaseConfig, host: Host, fetcher: typeof f
 
   /** Take the newer shared data and redo this device's unsent changes on it. */
   function adopt(data: DbState) {
-    const { sessionUserId: me, sessionToken, sessionBefore, signedOutElsewhere } = host.get();
-    const base = { ...data, sessionUserId: data.users.some((u) => u.id === me) ? me : null, sessionToken, sessionBefore, signedOutElsewhere };
+    const { sessionUserId: me, sessionToken, sessionBefore, signedOutElsewhere, staySignedIn, lastSeenAt, signedOutIdle } = host.get();
+    const base = { ...data, sessionUserId: data.users.some((u) => u.id === me) ? me : null, sessionToken, sessionBefore, signedOutElsewhere, staySignedIn, lastSeenAt, signedOutIdle };
     let next = reconcile(base);
     // Time moved something on (an expiry, a reminder): save it too, so it does not wait for someone to act.
     if (next !== base && !pending.includes(reconcile)) pending.push(reconcile);

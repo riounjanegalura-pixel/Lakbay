@@ -57,6 +57,7 @@ export const EMAILED = new Set([
   "Part payment received",
   "Payment received",
   "Booking cancelled",
+  "Booking moved",
   "Departure cancelled",
   "The trip dates changed",
   "Your account is suspended",
