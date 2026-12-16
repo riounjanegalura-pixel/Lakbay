@@ -33,7 +33,7 @@ const ASKS: Ask[] = [
   {
     ask: "Refundable po ba?",
     answer:
-      "It depends on the trip's refund terms, which you see before you book. If you cancel inside the refund window, you get what you paid minus the processing fee (10% unless the trip says otherwise), as a cash refund to your GCash or as Lakbay credit at once, your choice. Credit is usable on any trip for 365 days. If the organizer or Lakbay cancels, or you decline new dates, everything paid comes back as cash or credit, your choice.",
+      "It depends on the trip's refund terms, which you see before you book. If you cancel inside the refund window, you get what you paid minus the processing fee the organizer set for that trip, as a cash refund to your GCash or as Lakbay credit at once, your choice. Credit is usable on any trip for 365 days. If the organizer or Lakbay cancels, or you decline new dates, everything paid comes back as cash or credit, your choice.",
   },
   {
     ask: "Pwede po walk-in?",

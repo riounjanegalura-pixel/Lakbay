@@ -189,6 +189,7 @@ function problems(f: Form, opts: { full: boolean; minSlots: number }): Partial<R
   if (!whole(f.totalSlots)) e.totalSlots = "Enter a whole number of slots, like 12.";
   if (!whole(f.extraCostPerSeat)) e.extraCostPerSeat = "Enter the estimate in whole pesos, like 1500, or leave it empty.";
   if (!whole(f.processingFeePercent) || num(f.processingFeePercent) > 100) e.processingFeePercent = "Enter a whole percent from 0 to 100.";
+  else if (opts.full && !f.processingFeePercent.trim()) e.processingFeePercent = "Enter the processing fee for this trip. Type 0 for no fee.";
   const price = num(f.pricePerSeat);
   for (const k of ["childPricePerSeat", "infantPricePerSeat"] as const) {
     if (!whole(f[k])) e[k] = "Enter whole pesos, or leave it empty.";
@@ -587,7 +588,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                     {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.refundDaysBefore} onChange={(e) => set("refundDaysBefore", e.target.value)} onBlur={blur("refundDaysBefore")} />}
                   </Field>
                 ) : null}
-                <Field id="f-processingFeePercent" label="Processing fee (%)" hint="Kept from the refund when a traveler cancels. Empty means 10%." error={shown("processingFeePercent")}>
+                <Field id="f-processingFeePercent" label="Processing fee (%)" hint="Kept from the refund when a traveler cancels. You set it: type 0 for no fee." error={shown("processingFeePercent")}>
                   {(ids) => <Input {...ids} inputMode="numeric" autoComplete="off" className="font-mono tabular" value={form.processingFeePercent} onChange={(e) => set("processingFeePercent", e.target.value)} onBlur={blur("processingFeePercent")} />}
                 </Field>
                 <Field id="f-refundPolicy" label="Refund policy" hint="Plain words joiners agree to when they book. Say what happens if you cancel, too." error={shown("refundPolicy")}>
