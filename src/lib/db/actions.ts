@@ -187,8 +187,10 @@ function assertOrganizerOf(s: DbState, pkg: Package, userId: string) {
 // ── reconcile: time-driven changes (expiry, completion, overdue) ───────────
 
 export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
-  const s = clone(state);
+  let s = clone(state);
   let changed = false;
+  /** Moved bookings whose difference was not paid: they go back to the date they came from, if it still has room. */
+  const putBack: { expiredId: string; fundIds: string[] }[] = [];
 
   for (const b of s.bookings) {
     const pkg = s.packages.find((p) => p.id === b.packageId);
@@ -206,6 +208,7 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
         b.holdExpiresAt = null;
         b.holdReason = null;
         log(b, "expired", "system", now, why);
+        if (b.rebookedFrom) putBack.push({ expiredId: b.id, fundIds: s.payments.filter((p) => p.bookingId === b.id && p.method === "fund" && p.status === "verified" && p.fundId).map((p) => p.fundId!) });
         returnCredit(s, b, now);
         const owed = verifiedPaid(s.payments, b.id) > 0 ? approveFullRefund(s, b, { reason: "Booking was not completed", decisionNote: "The rest did not arrive in time." }, now) : 0;
         notify(s, b.travelerId, "Booking expired", `${pkg.content.name}: ${why}${owed > 0 ? " What you paid will be refunded in full." : ""}`, `/bookings/${b.id}`, now);
@@ -374,6 +377,13 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
     }
   }
 
+  for (const pb of putBack) {
+    try {
+      s = putBackOnOldDate(s, pb.expiredId, pb.fundIds, now);
+    } catch {
+      // The old date filled or closed meanwhile: the money stays as Lakbay credit, as the screen said.
+    }
+  }
   if (changed) for (const b of s.bookings) refreshPayment(s, b);
   return changed ? s : state;
 }
@@ -1299,6 +1309,50 @@ export function rebookBooking(
   refreshPayment(s, b);
   refreshPayment(s, next);
   return { state: s, bookingId: next.id };
+}
+
+/**
+ * A move whose difference was never paid ends and the credit comes back. The traveler had a seat before the move,
+ * so if that date still has room they are booked on it again, paid with the same credit. Throws when they cannot be.
+ */
+function putBackOnOldDate(state: DbState, expiredId: string, fundIds: string[], now: Date): DbState {
+  const exp = state.bookings.find((x) => x.id === expiredId);
+  const old = exp?.rebookedFrom ? state.bookings.find((x) => x.id === exp.rebookedFrom) : undefined;
+  if (!exp || !old || old.cancelKind !== "rebook" || !old.travelerBirthdates) throw new RuleError("Nothing to put back.");
+  const pkg = packageOf(state, old.packageId);
+  const made = requestBooking(
+    state,
+    {
+      packageId: pkg.id,
+      travelerId: old.travelerId,
+      travelerNames: old.travelerNames,
+      travelerBirthdates: old.travelerBirthdates,
+      ...(old.emergencyContact ? { emergencyContact: old.emergencyContact } : {}),
+      ...(old.refundGcash ? { refundGcash: old.refundGcash } : {}),
+      plan: rebookPlan(old, pkg.content, now),
+      acknowledgedCloseTrips: true,
+      useCredit: false,
+    },
+    now,
+  );
+  const s = made.state;
+  const back = bookingOf(s, made.bookingId);
+  back.timeline[0] = { ...back.timeline[0], note: "Put back on your first date: the difference for the move was not paid." };
+  const credits = (s.credits ?? []).filter((f) => fundIds.includes(f.id));
+  const rest = applyCredit(s, back, credits, now);
+  bookingOf(s, old.id).rebookedTo = back.id;
+  const when = formatDateRange(pkg.content.startDate, pkg.content.endDate);
+  notify(
+    s,
+    back.travelerId,
+    "Back on your first date",
+    `${pkg.content.name}: the difference for the move was not paid, so you are back on ${when}.${rest > 0 ? ` Pay the remaining ₱${rest.toLocaleString("en-PH")} within 24 hours to keep it.` : ""}`,
+    rest > 0 ? `/bookings/${back.id}/pay` : `/bookings/${back.id}`,
+    now,
+  );
+  if (rest === 0 && verifiedPaid(s.payments, back.id) >= bookingTotal(back)) sendTicket(s, back, pkg, now);
+  refreshPayment(s, back);
+  return s;
 }
 
 /**

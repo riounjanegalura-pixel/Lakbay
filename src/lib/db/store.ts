@@ -37,6 +37,7 @@ function report(next: SaveProblem | null) {
 
 /** A refused change is reported with its reason through `dropped`; "offline" clears itself once saved. */
 function onSync(status: SyncStatus) {
+  if (status === "ok") heard = true;
   if (status === "offline") report(status);
   else if (status === "ok" && problem === "offline") report(null);
 }
@@ -85,6 +86,9 @@ let poll: ReturnType<typeof setInterval> | null = null;
  * the sample data, so a form that looks an account up would say the email or password is wrong.
  */
 let synced = !remote;
+/** True once a pull from the shared data has worked. Without it, accounts made on other devices are unknown here. */
+let heard = !remote;
+export const heardFromShared = () => heard;
 function markSynced() {
   if (synced) return;
   synced = true;

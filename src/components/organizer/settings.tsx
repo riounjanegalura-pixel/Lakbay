@@ -41,7 +41,6 @@ function ProfileForm({ ctx, primary, onSaved }: { ctx: OrgCtx; primary: boolean;
   const [brand, setBrand] = useState(o.brand);
   const [bio, setBio] = useState(o.bio);
   const [gcash, setGcash] = useState(o.gcashNumber);
-  const [bank, setBank] = useState(o.bankDetails);
   const [touched, setTouched] = useState(false);
   const [tried, setTried] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +56,7 @@ function ProfileForm({ ctx, primary, onSaved }: { ctx: OrgCtx; primary: boolean;
     if (!brand.trim()) return brandRef.current?.focus();
     if (gcashErr) return document.getElementById("f-gcash")?.focus();
     try {
-      repo.updateOrganizerProfile({ organizerId: ctx.user.id, brand, bio, gcashNumber: gcash, bankDetails: bank });
+      repo.updateOrganizerProfile({ organizerId: ctx.user.id, brand, bio, gcashNumber: gcash, bankDetails: o.bankDetails });
       setError(null);
       onSaved();
     } catch (err) {
@@ -83,9 +82,6 @@ function ProfileForm({ ctx, primary, onSaved }: { ctx: OrgCtx; primary: boolean;
           {(ids) => (
             <Input {...ids} type="tel" inputMode="tel" autoComplete="tel" value={gcash} onChange={(e) => setGcash(e.target.value)} onBlur={() => setGcashTouched(true)} className="font-mono tabular" />
           )}
-        </Field>
-        <Field label="Bank transfer details (optional)" hint="Bank, account name and account number.">
-          {(ids) => <Textarea {...ids} rows={3} maxLength={300} value={bank} onChange={(e) => setBank(e.target.value)} />}
         </Field>
         {error ? (
           <div role="alert">

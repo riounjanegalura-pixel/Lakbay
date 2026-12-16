@@ -13,7 +13,7 @@ import { hashPassword, newSalt, passwordError } from "@/lib/password";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { RuleError, currentUser, repo, useDb, useSynced, type User } from "@/lib/db/repo";
+import { RuleError, currentUser, heardFromShared, repo, useDb, useSynced, type User } from "@/lib/db/repo";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Field, Input } from "@/components/ui/field";
@@ -121,7 +121,13 @@ export function LoginForm() {
       router.replace(next ?? HOME_FOR[role]);
     } catch (err) {
       setGoing(false);
-      setRuleError(err instanceof RuleError ? err.message : "Something went wrong. Try again.");
+      setRuleError(
+        !heardFromShared()
+          ? "We can't reach Lakbay right now, so we can't check your sign-in. Check your connection and try again."
+          : err instanceof RuleError
+            ? err.message
+            : "Something went wrong. Try again.",
+      );
       requestAnimationFrame(() => pwRef.current?.focus());
     }
   };

@@ -10,7 +10,7 @@ import { useReveal } from "./scroll-motion";
  * The comments every joiner has typed under a trip post, each answered by something
  * Lakbay does today. Keep every answer true to the rules: no organizer approval, and a booking takes its slots
  * only once paid (24 hours to pay); down payment + balance only (no installments); Lakbay holds every payment (recorded only)
- * and an admin checks receipts; refunds go organizer then Lakbay; a trip moved for too few joiners
+ * and PayMongo confirms it; refunds go organizer then Lakbay; a trip moved for too few joiners
  * offers cash or Lakbay credit; no walk-ins.
  */
 const ASKS: Ask[] = [
@@ -81,7 +81,7 @@ export function OrganizerBand() {
           </h2>
           <p className="mt-5 max-w-[56ch] text-lg text-harbor-wash">
             Joiners compare your trips and send requests, and you answer them from one queue. Lakbay collects each
-            payment and checks the receipt. Each booking is paid out to you once, after the full-payment date and the
+            payment through PayMongo. Each booking is paid out to you once, after the full-payment date and the
             refund window, less a 10% platform fee.
           </p>
         </div>

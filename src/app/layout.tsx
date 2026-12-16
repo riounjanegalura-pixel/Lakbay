@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://lakbay-tau.vercel.app"),
   title: { default: "Lakbay", template: "%s · Lakbay" },
   description:
-    "Find, compare, book and track group trips in the Philippines. Pay through Lakbay and keep the receipt trail in one place.",
+    "Find, compare, book and track group trips in the Philippines. Pay through Lakbay and keep every booking, payment and refund in one place.",
 };
 
 export const viewport: Viewport = {

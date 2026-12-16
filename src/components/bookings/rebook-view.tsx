@@ -127,7 +127,7 @@ function RebookForm({ db, v, userId }: { db: DbState; v: BookingView; userId: st
                   ? "Your first move has no fee. If you move this new booking again, the processing fee applies."
                   : "You already moved once, so the processing fee applies to this move."}{" "}
                 {quote.toPay > 0
-                  ? `Pay the ₱${quote.toPay.toLocaleString("en-PH")} within 24 hours with GCash, or the booking ends and your money stays with you as Lakbay credit.`
+                  ? `Pay the ₱${quote.toPay.toLocaleString("en-PH")} within 24 hours with GCash. If you don't, you go back to your first date when it still has room, and otherwise your money stays with you as Lakbay credit.`
                   : quote.creditLeft > 0
                     ? "The new date costs less, so the difference is added to your Lakbay credit."
                     : "The new booking is confirmed at once."}{" "}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rebookBooking, rebookCarry, rebookQuote, rebookRefusal, rebookTargets, requestBooking, submitReceipt, verifyReceipt } from "./actions";
+import { reconcile, rebookBooking, rebookCarry, rebookQuote, rebookRefusal, rebookTargets, requestBooking, submitReceipt, verifyReceipt } from "./actions";
 import type { RequestBookingInput } from "./actions";
 import { creditBalance, manilaDate, slotsLeft, verifiedPaid } from "./rules";
 import { createSeed } from "./seed";
@@ -180,5 +180,30 @@ describe("what a move would come to", () => {
     const q = rebookQuote(s, a, "pk_a2", NOW)!;
     const r = move(s, a, "pk_a2");
     expect(verifiedPaid(r.state.payments, r.bookingId)).toBe(q.carry);
+  });
+});
+
+describe("a move whose difference is never paid", () => {
+  it("puts the traveler back on the first date, paid with the same credit", () => {
+    const { s, a } = paid();
+    const r = move(s, a, "pk_a2");
+    const later = reconcile(r.state, at(2));
+    expect(later.bookings.find((b) => b.id === r.bookingId)!.status).toBe("expired");
+    const back = later.bookings.find((b) => b.rebookedFrom === undefined && b.travelerId === BEN && b.packageId === "pk_a" && b.status === "confirmed");
+    expect(back).toBeDefined();
+    expect(verifiedPaid(later.payments, back!.id)).toBe(3000);
+    expect(creditBalance(later, BEN, at(2))).toBe(0);
+    expect(later.notifications.some((n) => n.userId === BEN && n.title === "Back on your first date")).toBe(true);
+    expect(later.notifications.some((n) => n.userId === BEN && n.title === "Your e-ticket")).toBe(true);
+  });
+
+  it("leaves the money as credit when the first date filled up meanwhile", () => {
+    const { s, a } = paid();
+    const r = move(s, a, "pk_a2");
+    const pkg = r.state.packages.find((p) => p.id === "pk_a")!;
+    pkg.content.totalSlots = 0;
+    const later = reconcile(r.state, at(2));
+    expect(later.bookings.some((b) => b.packageId === "pk_a" && b.status === "confirmed")).toBe(false);
+    expect(creditBalance(later, BEN, at(2))).toBe(3000);
   });
 });

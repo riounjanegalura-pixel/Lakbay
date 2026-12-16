@@ -7,10 +7,10 @@
 import * as actions from "./actions";
 import { createSeed } from "./seed";
 import { publishedTrips, type TripView } from "./selectors";
-import { commit, dismissNotice, tick, useDb, useSynced, useSyncNotices } from "./store";
+import { commit, dismissNotice, heardFromShared, tick, useDb, useSynced, useSyncNotices } from "./store";
 import type { DbState, EmergencyContact, PackageContent, PaymentMethod, PaymentPlan } from "./types";
 
-export { useDb, useSynced, useSyncNotices };
+export { heardFromShared, useDb, useSynced, useSyncNotices };
 export type { SyncNotice } from "./store";
 export * from "./selectors";
 export * from "./organizer-selectors";

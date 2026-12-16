@@ -112,13 +112,12 @@ export default function HelpPage() {
 
         <Section id="holds" title="Seats and the 24 hours to pay">
           <p>
-            A booking <strong>takes its slots once your payment is in</strong>: a receipt waiting for review, a verified payment or Lakbay credit
-            credit. Until then it holds nothing, and someone who pays first can take the last slots. Trips can never be oversold: when every slot is
+            A booking <strong>takes its slots once your payment is in</strong>: a confirmed payment or Lakbay credit. Until then it holds nothing, and someone who pays first can take the last slots. Trips can never be oversold: when every slot is
             taken, the trip shows Full and can&apos;t be booked or paid for. A QR payment that arrives after the trip filled is refunded in full.
           </p>
           <ul className="list-disc space-y-1.5 pl-5">
             <li>Once you book, you have 24 hours to pay with GCash or QR.</li>
-            <li>A submitted receipt stops the clock. A rejected receipt starts a new 24 hours.</li>
+            <li>A QR payment that PayMongo is still checking keeps your slots until it is confirmed.</li>
           </ul>
           <p>If the 24 hours run out, the booking shows as expired. Nothing is charged.</p>
         </Section>
