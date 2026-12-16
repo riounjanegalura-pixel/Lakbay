@@ -2158,7 +2158,11 @@ html:has(.submit-bar) {
   body:has(.print-area) :not(:has(.print-area), .print-area, .print-area *) {
     display: none !important;
   }
+  html:has(.print-area) {
+    background: white;
+  }
   body:has(.print-area) :has(.print-area) {
+    background: white !important;
     display: block !important;
     min-height: 0 !important;
     max-width: none !important;
@@ -2181,26 +2185,66 @@ html:has(.submit-bar) {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
-  .print-report :is(button, .btn, [data-slot="tooltip-wrapper"], .recharts-tooltip-wrapper, header:not(.print-report-head)) {
-    display: none !important;
+  .report-doc {
+    font-size: 10.5pt;
+    color: #1d2a30;
   }
-  .print-report :is([data-slot="card"], li, dl > div) {
-    break-inside: avoid;
-    box-shadow: none;
+  .report-doc .report-band {
+    background: var(--color-harbor);
+    color: #fff;
+    padding: 7mm 8mm;
+    margin-bottom: 7mm;
   }
-  .print-report h2,
-  .print-report h3 {
+  .report-doc .report-brand {
+    font-size: 22pt;
+    font-weight: 700;
+  }
+  .report-doc .report-title {
+    font-size: 15pt;
+    font-weight: 700;
+    margin-bottom: 1.5mm;
+  }
+  .report-doc h2 {
+    font-size: 12pt;
+    font-weight: 700;
+    margin: 7mm 0 2mm;
     break-after: avoid;
   }
-  /* Charts keep their screen drawing and scale to the paper through the SVG viewBox,
-     so nothing is clipped even if the browser does not redraw them before printing. */
-  .print-report [data-slot="chart"] :is(.recharts-responsive-container, .recharts-responsive-container > div, .recharts-wrapper) {
-    width: 100% !important;
-    height: 100% !important;
+  .report-doc table {
+    width: 100%;
+    border-collapse: collapse;
   }
-  .print-report [data-slot="chart"] .recharts-wrapper > svg {
-    width: 100% !important;
-    height: 100% !important;
+  .report-doc th {
+    background: var(--color-harbor);
+    color: #fff;
+    text-align: left;
+    padding: 2.2mm 3mm;
+    border: 1px solid var(--color-harbor);
+    font-size: 9.5pt;
+  }
+  .report-doc td {
+    padding: 2mm 3mm;
+    border: 1px solid #c9d2d6;
+    vertical-align: top;
+  }
+  .report-doc tbody tr:nth-child(even) {
+    background: #f2f5f6;
+  }
+  .report-doc tr {
+    break-inside: avoid;
+  }
+  .manifest thead th {
+    background: var(--color-harbor);
+    color: #fff;
+  }
+  .manifest th,
+  .manifest td {
+    border: 1px solid #c9d2d6;
+  }
+  .report-doc .report-end {
+    margin-top: 8mm;
+    font-size: 9pt;
+    color: #5a6a72;
   }
 }
 

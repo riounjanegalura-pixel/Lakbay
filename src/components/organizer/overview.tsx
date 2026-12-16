@@ -17,7 +17,7 @@ import {
 import { formatDateRange, formatPeso } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
-import { PrintButton, PrintReport } from "@/components/ui/print-report";
+import { PrintButton, PrintReport, totalsTable, trendTables, type ReportTable } from "@/components/ui/print-report";
 import { cx } from "@/components/ui/cx";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
@@ -157,8 +157,19 @@ function Overview({ ctx }: { ctx: OrgCtx }) {
     },
   ];
 
+  const report: ReportTable[] = [
+    totalsTable("Money", totals.map((t): [string, string] => [t.label, formatPeso(t.amount)])),
+    { heading: "Waiting on you", columns: ["Queue", "Waiting"], rows: queues.map((q) => [q.label, q.count]) },
+    {
+      heading: "Upcoming departures",
+      columns: ["Trip", "Dates", "Seats taken", "Minimum to run"],
+      rows: seatsByDeparture(db, user.id, now).map((d) => [d.name, formatDateRange(d.startDate, d.endDate), `${d.taken} of ${d.total}`, d.min ?? "None"]),
+    },
+    ...trendTables(db, now, user.id),
+  ];
+
   return (
-    <PrintReport title="Organizer overview" audience={org.brand.trim() ? `${org.brand.trim()}, ${user.name}` : user.name} now={now}>
+    <PrintReport title="Organizer overview" audience={org.brand.trim() ? `${org.brand.trim()}, ${user.name}` : user.name} now={now} tables={report}>
       <PageHead title="Overview" action={<>{primary}<PrintButton /></>}>
         <TodayLine />
       </PageHead>

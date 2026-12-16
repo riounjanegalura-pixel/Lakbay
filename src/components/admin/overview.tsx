@@ -5,7 +5,9 @@ import { adminOverview, adminReceipts, adminRefundWork, payoutRows, pendingListi
 import { lakbayMoney } from "@/lib/db/reporting";
 import { Money } from "@/components/ui/surface";
 import { ButtonLink } from "@/components/ui/button";
-import { PrintButton, PrintReport } from "@/components/ui/print-report";
+import { PrintButton, PrintReport, totalsTable, trendTables, type ReportTable } from "@/components/ui/print-report";
+import { formatDateRange, formatPeso } from "@/lib/format";
+import { slotsTaken } from "@/lib/db/rules";
 import { Icon } from "@/components/ui/icon";
 import { Trends } from "@/components/ui/trends";
 import { PageHead } from "@/components/organizer/kit";
@@ -131,8 +133,23 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
     { key: "payouts", href: "/admin/payouts", icon: "wallet", label: "Payouts to release", count: payouts.length, baseline: null },
   ];
 
+  const report: ReportTable[] = [
+    totalsTable("Summary", [["Users", ov.users], ["Published trips", ov.publishedTrips], ["Seats held or booked", ov.seatsHeld]]),
+    totalsTable("Money", [["Held by Lakbay", formatPeso(money.held)], ["Ready to release", money.ready], ["Released this month", formatPeso(money.releasedThisMonth)], ["Fees this month", formatPeso(money.feeThisMonth)]]),
+    { heading: "Waiting on you", columns: ["Queue", "Waiting"], rows: queues.map((q) => [q.label, q.count]) },
+    ...trendTables(ctx.db, ctx.now),
+    {
+      heading: "Published trips",
+      columns: ["Trip", "Organizer", "Dates", "Seats taken"],
+      rows: ctx.db.packages
+        .filter((p) => p.status === "published")
+        .sort((a, b) => a.content.startDate.localeCompare(b.content.startDate))
+        .map((p) => [p.content.name, ctx.db.organizers.find((o) => o.userId === p.organizerId)?.brand ?? "Organizer", formatDateRange(p.content.startDate, p.content.endDate), `${slotsTaken(ctx.db.bookings, ctx.db.payments, p.id)} of ${p.content.totalSlots}`]),
+    },
+  ];
+
   return (
-    <PrintReport title="Lakbay admin overview" audience={`Lakbay administrator, ${ctx.user.name}`} now={ctx.now}>
+    <PrintReport title="Lakbay admin overview" audience={`Lakbay administrator, ${ctx.user.name}`} now={ctx.now} tables={report}>
       <PageHead title="Overview" action={<>{primary}<PrintButton /></>}>
         <TodayLine />
       </PageHead>

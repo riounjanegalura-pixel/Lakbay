@@ -58,6 +58,12 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
       <div className="print:hidden">
         <BackTo href={`/organizer/departures/${id}`} label="Departure" />
       </div>
+      <div className="report-doc hidden print:block">
+        <div className="report-band">
+          <p className="report-brand">Lakbay</p>
+          <p>Group travel bookings</p>
+        </div>
+      </div>
       <PageHead title="Passenger list">
         <span className="block font-semibold text-ink">{c.name}</span>
         <span className="block">
@@ -169,10 +175,10 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
                     {r.name !== r.bookedBy ? <span className="block font-normal text-ink-3">with {r.bookedBy}</span> : null}
                   </th>
                   <td className="px-3 py-2 font-mono tabular">{r.age ?? "—"}</td>
-                  <td className="px-3 py-2 font-mono tabular">{r.phone || "—"}</td>
+                  <td className="whitespace-nowrap px-3 py-2 font-mono tabular">{r.phone || "—"}</td>
                   <td className="px-3 py-2">
                     {r.emergencyName || "—"}
-                    {r.emergencyPhone ? <span className="block font-mono tabular">{r.emergencyPhone}</span> : null}
+                    {r.emergencyPhone ? <span className="block whitespace-nowrap font-mono tabular">{r.emergencyPhone}</span> : null}
                   </td>
                   <td className="px-3 py-2">
                     <span className="print:hidden">
