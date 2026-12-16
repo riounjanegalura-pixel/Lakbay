@@ -127,7 +127,7 @@ export default function HelpPage() {
             <strong>Nothing paid yet?</strong> You can cancel an unpaid booking at once from the booking page.
           </p>
           <p>
-            <strong>Already paid?</strong> Cancel inside the refund window and you get Lakbay credit at once: what you paid minus the processing fee, usable on any trip for 365 days.
+            <strong>Already paid?</strong> Cancel inside the refund window and you get what you paid minus the processing fee, as a cash refund to your GCash or as Lakbay credit at once, your choice. Credit is usable on any trip for 365 days. Money paid with Lakbay credit goes back as credit.
           </p>
           <p>
             <strong>Can&apos;t make your date?</strong> Use <strong>Move to another date</strong> on a paid booking to switch to another departure of the same trip. What you paid goes with you. The first move has

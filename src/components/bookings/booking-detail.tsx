@@ -369,7 +369,7 @@ export function BookingDetail({ id }: { id: string }) {
                   <ManageLink
                     href={`/bookings/${b.id}/cancel`}
                     icon={noRefund || noCredit ? "ban" : "refund"}
-                    label={openRefund ? "Refund owed back" : canRelease ? "Can't go? Give up your seat" : noRefund || noCredit ? "Cancelling this booking" : "Cancel for Lakbay credit"}
+                    label={openRefund ? "Refund owed back" : canRelease ? "Can't go? Give up your seat" : noRefund || noCredit ? "Cancelling this booking" : "Cancel this booking"}
                     hint={
                       openRefund
                         ? "See where your request stands"
@@ -379,7 +379,7 @@ export function BookingDetail({ id }: { id: string }) {
                             ? "No refund on this booking. See why and what you can do"
                             : noCredit
                               ? "The processing fee covers all you paid, so there is no credit"
-                              : "Credit is added at once, with no approval"
+                              : "Get a refund or Lakbay credit, less the processing fee"
                     }
                   />
                 ) : null}

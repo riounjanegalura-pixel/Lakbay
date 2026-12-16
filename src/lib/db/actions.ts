@@ -1145,6 +1145,53 @@ export function cancelForCredit(state: DbState, input: { bookingId: string; trav
   return s;
 }
 
+/** Why this paid booking can't be cancelled for a cash refund now (null = it can). Credit already spent on it goes back as credit, not cash. */
+export function cashCancelRefusal(state: DbState, input: { bookingId: string; travelerId: string }, now = nowOf(state)): string | null {
+  const refusal = creditCancelRefusal(state, input, now);
+  if (refusal) return refusal;
+  if (state.payments.some((p) => p.bookingId === input.bookingId && p.method === "fund" && p.status === "verified"))
+    return "Part of this booking was paid with Lakbay credit, so cancelling gives Lakbay credit back, not cash.";
+  return null;
+}
+
+/**
+ * The same cancel as `cancelForCredit`, but the money comes back as cash: everything paid minus the processing fee,
+ * sent to the traveler's GCash by Lakbay while it still holds the money. The rules promise it, so there is nothing
+ * to approve: it goes straight to Lakbay's list to send. The seats reopen and the fee stays held for the organizer.
+ */
+export function cancelForRefund(state: DbState, input: { bookingId: string; travelerId: string; reason?: string }, now = nowOf(state)): DbState {
+  const refusal = cashCancelRefusal(state, input, now);
+  if (refusal) throw new RuleError(refusal);
+  const s = clone(state);
+  const b = bookingOf(s, input.bookingId);
+  const pkg = packageOf(s, b.packageId);
+  const { credit: amount, percent } = creditPreview(b, pkg.content, s.payments, s.refunds, s.credits);
+  b.status = "cancelled";
+  b.holdExpiresAt = null;
+  b.holdReason = null;
+  b.reason = input.reason?.trim() || undefined;
+  b.cancelKind = "traveler";
+  log(b, "cancelled", "traveler", now, b.reason);
+  s.refunds.push({
+    id: nextId(s, "rf"),
+    bookingId: b.id,
+    amount,
+    reason: "Cancelled by the traveler",
+    origin: "traveler",
+    status: "approved",
+    mandatory: true,
+    decisionNote: `Refund of what you paid less the ${percent}% processing fee.`,
+    requestedAt: iso(now),
+    decidedAt: iso(now),
+  });
+  log(b, "refund_approved", "system", now, `Refund after the ${percent}% processing fee. Owed back.`);
+  notify(s, b.travelerId, "Booking cancelled", `${pkg.content.name}: ₱${amount.toLocaleString("en-PH")} will be sent back to your GCash. Lakbay sends it, then you get a notice.`, `/bookings/${b.id}`, now);
+  notify(s, pkg.organizerId, "A joiner cancelled", `${b.travelerNames[0]} cancelled ${pkg.content.name}. The ${b.seats === 1 ? "seat is" : "seats are"} open again and the processing fee stays with you.`, `/organizer/departures/${pkg.id}`, now);
+  notifyRefundSender(s, b, now);
+  refreshPayment(s, b);
+  return s;
+}
+
 /** Adds Lakbay credit made from this booking's money: usable on any trip for 365 days. */
 function issueCredit(s: DbState, b: Booking, amount: number, now: Date): Credit {
   const credit: Credit = {

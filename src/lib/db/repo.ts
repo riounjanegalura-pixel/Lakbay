@@ -18,7 +18,7 @@ export * from "./phase5-selectors";
 export * from "./planning";
 export * from "./types";
 export { nowOf, graceEndsAt, refundEligibility, bookingTerms, bookingRefundEligibility, rebookWindow, missingForPublish, needsApproval, APPROVAL_FIELDS, gcashNumber } from "./rules";
-export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal, creditCancelRefusal, rebookRefusal, rebookTargets, rebookCarry, rebookQuote, swapRefusal, PHONE_ERROR } from "./actions";
+export { emptyContent, dmChannel, groupChannel, seatReleaseRefusal, creditCancelRefusal, cashCancelRefusal, rebookRefusal, rebookTargets, rebookCarry, rebookQuote, swapRefusal, PHONE_ERROR } from "./actions";
 export type { ReportOutcome } from "./actions";
 export {
   HOLD_MS,
@@ -116,6 +116,7 @@ export const repo = {
 
   respondToDateChange: wrap((s, input: { bookingId: string; travelerId: string; accept: boolean; choice?: "refund" | "credit" }) => actions.respondToDateChange(s, input)),
   /** Cancel a paid booking inside the refund window: Lakbay credit at once, paid minus the processing fee. */
+  cancelForRefund: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.cancelForRefund(s, input)),
   cancelForCredit: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.cancelForCredit(s, input)),
   /** Move a paid booking to another departure of the same trip. Returns the new booking id. */
   rebookBooking(input: { bookingId: string; travelerId: string; toPackageId: string }): string {
