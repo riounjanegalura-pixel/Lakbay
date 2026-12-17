@@ -114,7 +114,8 @@ describe("new package and booking fields", () => {
     const input = { packageId: "pk_siargao", travelerId: "u_ben", travelerNames: ["Ben Lim"], travelerBirthdates: ["1995-04-12"], plan: "full" as const };
     const r = requestBooking(s, { ...input, emergencyContact: { name: " Lita Lim ", phone: "0917 555 0142" } });
     expect(r.state.bookings.find((b) => b.id === r.bookingId)?.emergencyContact).toEqual({ name: "Lita Lim", phone: "0917 555 0142" });
-    expect(() => requestBooking(s, { ...input, emergencyContact: { name: "Lita", phone: "12" } })).toThrow("emergency contact");
+    expect(() => requestBooking(s, { ...input, emergencyContact: { name: "L", phone: "+63 917 555 0142" } })).toThrow("emergency contact");
+    expect(() => requestBooking(s, { ...input, emergencyContact: { name: "Lita", phone: "12" } })).toThrow("mobile number");
   });
 
   it("checks call time and extra expenses before publishing", () => {

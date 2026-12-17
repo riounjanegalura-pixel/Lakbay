@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { repo } from "@/lib/db/repo";
+import { PHONE_ERROR, gcashNumber, repo } from "@/lib/db/repo";
 import { Button } from "@/components/ui/button";
 import { prepareReceipt, type Receipt } from "@/components/bookings/receipt-upload";
 import { cx } from "@/components/ui/cx";
@@ -46,7 +46,7 @@ function ProfileForm({ ctx, primary, onSaved }: { ctx: OrgCtx; primary: boolean;
   const [error, setError] = useState<string | null>(null);
   const brandRef = useRef<HTMLInputElement>(null);
   const brandErr = (touched || tried) && !brand.trim() ? "Enter your business or brand name." : undefined;
-  const gcashErr = gcash.trim() && !/^(\+?63|0)9\d{2}[\s-]?\d{3}[\s-]?\d{4}$/.test(gcash.trim()) ? "Enter a mobile number like 0917 123 4567." : undefined;
+  const gcashErr = gcash.trim() && !gcashNumber(gcash) ? PHONE_ERROR : undefined;
   const [gcashTouched, setGcashTouched] = useState(false);
 
   const submit = (e: FormEvent) => {
@@ -80,7 +80,7 @@ function ProfileForm({ ctx, primary, onSaved }: { ctx: OrgCtx; primary: boolean;
         </Field>
         <Field id="f-gcash" label="GCash number (optional)" hint="Where your released money would go. Travelers pay Lakbay, not this number." error={gcashTouched ? gcashErr : undefined}>
           {(ids) => (
-            <Input {...ids} type="tel" inputMode="tel" autoComplete="tel" value={gcash} onChange={(e) => setGcash(e.target.value)} onBlur={() => setGcashTouched(true)} className="font-mono tabular" />
+            <Input {...ids} type="tel" placeholder="+63 917 123 4567" inputMode="tel" autoComplete="tel" value={gcash} onChange={(e) => setGcash(e.target.value)} onBlur={() => setGcashTouched(true)} className="font-mono tabular" />
           )}
         </Field>
         {error ? (

@@ -62,7 +62,7 @@ export function SwapJoiner({ db, v, userId }: { db: DbState; v: BookingView; use
             )}
           </Field>
           <Field label="New joiner's full name" hint="As on a government ID.">
-            {(ids) => <Input {...ids} value={name} maxLength={80} autoComplete="off" onChange={(e) => setName(e.target.value)} />}
+            {(ids) => <Input {...ids} placeholder="Juan Dela Cruz" value={name} maxLength={80} autoComplete="off" onChange={(e) => setName(e.target.value)} />}
           </Field>
           <Field label="New joiner's birth date">{(ids) => <Input {...ids} type="date" value={birthdate} onChange={(e) => setBirthdate(e.target.value)} />}</Field>
           {error ? (

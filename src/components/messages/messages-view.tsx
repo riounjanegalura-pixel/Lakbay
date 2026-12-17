@@ -177,8 +177,9 @@ function ThreadList({ rows, userId, current }: { rows: InboxRow[]; userId: strin
       {rows.map((t) => {
         const on = t.channel === current;
         const group = t.kind === "group";
+        const last = t.last;
         const who =
-          t.last.authorId === userId ? "You: " : group && t.last.authorId !== t.trip.pkg.organizerId ? `${shortName(t.last.author.name)}: ` : "";
+          !last ? "" : last.authorId === userId ? "You: " : group && last.authorId !== t.trip.pkg.organizerId ? `${shortName(last.author.name)}: ` : "";
         return (
           <li key={t.channel}>
             <Link
@@ -193,9 +194,11 @@ function ThreadList({ rows, userId, current }: { rows: InboxRow[]; userId: strin
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="min-w-0 font-semibold text-ink">{t.trip.organizer.brand}</span>
-                  <time dateTime={t.last.createdAt} title={formatDateTime(t.last.createdAt)} className="flex-none font-mono text-xs text-ink-3 tabular">
-                    {listTime(t.last.createdAt, now)}
-                  </time>
+                  {last ? (
+                    <time dateTime={last.createdAt} title={formatDateTime(last.createdAt)} className="flex-none font-mono text-xs text-ink-3 tabular">
+                      {listTime(last.createdAt, now)}
+                    </time>
+                  ) : null}
                 </span>
                 <span className="flex items-center gap-1.5 text-sm text-ink-2">
                   {group ? <span className="flex-none rounded-sm border border-line-2 px-1 text-xs font-semibold">Group chat</span> : null}
@@ -204,9 +207,8 @@ function ThreadList({ rows, userId, current }: { rows: InboxRow[]; userId: strin
                   </span>
                 </span>
                 <span className="mt-0.5 flex items-center gap-2">
-                  <span className={cx("min-w-0 flex-1 truncate text-sm", t.unread ? "text-ink" : "text-ink-3")} title={t.last.text}>
-                    {who}
-                    {t.last.text}
+                  <span className={cx("min-w-0 flex-1 truncate text-sm", t.unread ? "text-ink" : "text-ink-3")} title={last?.text}>
+                    {last ? `${who}${last.text}` : `Say hello to ${t.trip.organizer.brand}`}
                   </span>
                   {t.unread ? <ChatBadge unread={t.unread} total={t.unread} className="flex-none" /> : null}
                 </span>

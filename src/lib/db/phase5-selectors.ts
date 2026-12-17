@@ -1,3 +1,4 @@
+import { dmChannel } from "./actions";
 import { nowOf, slotsTaken } from "./rules";
 import { organizerRating, tripView, type TripView } from "./selectors";
 import type {
@@ -101,17 +102,18 @@ export interface InboxRow {
   /** Group chats only: the booking whose group page holds the chat. */
   bookingId: string | null;
   trip: TripView;
-  last: Message & { author: User };
+  /** Undefined for a booked trip nobody has written in yet. */
+  last?: Message & { author: User };
   unread: number;
 }
 
-/** Everything a traveler can read in Messages, newest first. A group chat shows once it has a message. */
+/** Everything a traveler can read in Messages, newest first. A group chat shows once it has a message; a booked trip always has a direct row. */
 export function travelerInbox(s: DbState, userId: string): InboxRow[] {
   const rows: InboxRow[] = [];
-  const add = (kind: InboxRow["kind"], channel: string, packageId: string, bookingId: string | null, trip: TripView) => {
+  const add = (kind: InboxRow["kind"], channel: string, packageId: string, bookingId: string | null, trip: TripView, keepEmpty = false) => {
     const msgs = threadMessages(s, channel);
     const last = msgs[msgs.length - 1];
-    if (last) rows.push({ kind, channel, packageId, bookingId, trip, last, unread: chatStatus(s, userId, channel).unread });
+    if (last || keepEmpty) rows.push({ kind, channel, packageId, bookingId, trip, last, unread: chatStatus(s, userId, channel).unread });
   };
   for (const t of travelerThreads(s, userId)) add("dm", t.channel, t.packageId, null, t.trip);
   const seen = new Set<string>();
@@ -119,9 +121,16 @@ export function travelerInbox(s: DbState, userId: string): InboxRow[] {
     if (b.travelerId !== userId || (b.status !== "confirmed" && b.status !== "completed") || seen.has(b.packageId)) continue;
     seen.add(b.packageId);
     const trip = tripView(s, b.packageId);
-    if (trip) add("group", `group:${b.packageId}`, b.packageId, b.id, trip);
+    if (!trip) continue;
+    add("group", `group:${b.packageId}`, b.packageId, b.id, trip);
+    const dm = dmChannel(b.packageId, userId);
+    if (!rows.some((r) => r.channel === dm)) add("dm", dm, b.packageId, null, trip, true);
   }
-  return rows.sort((a, b) => b.last.createdAt.localeCompare(a.last.createdAt));
+  return rows.sort((a, b) => {
+    if (a.last && b.last) return b.last.createdAt.localeCompare(a.last.createdAt);
+    if (a.last || b.last) return a.last ? -1 : 1;
+    return a.trip.c.name.localeCompare(b.trip.c.name) || a.channel.localeCompare(b.channel);
+  });
 }
 
 // ── group page (/bookings/[id]/group) ──────────────────────────────────────

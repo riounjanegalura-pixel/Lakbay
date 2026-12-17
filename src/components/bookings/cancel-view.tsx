@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { RuleError, bookingTerms, creditPreview, isOpenRefund, currentUser, nowOf, bookingRefundEligibility, repo, seatReleaseRefusal, cashCancelRefusal, useDb, type BookingView } from "@/lib/db/repo";
+import { PHONE_ERROR, RuleError, bookingTerms, gcashNumber, payMongoNeedsNoNumber, creditPreview, isOpenRefund, currentUser, nowOf, bookingRefundEligibility, repo, seatReleaseRefusal, cashCancelRefusal, useDb, type BookingView } from "@/lib/db/repo";
 import { formatDate, formatDateTime, formatPeso, formatRefundWindow } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
-import { Field, Textarea } from "@/components/ui/field";
+import { Field, Input, Textarea } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
 import { Money, Notice } from "@/components/ui/surface";
@@ -16,6 +16,7 @@ import { RefundSteps } from "./refund-steps";
 import { dateChangeOpen } from "./booking-progress";
 import { refundPageWords } from "./late-review-words";
 import { RefundChoice } from "./refund-choice";
+import { ConfirmNumberDialog } from "./confirm-number-dialog";
 
 /**
  * One address for "I can't go": a plain cancel while nothing is paid, a refund
@@ -224,6 +225,10 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
   const [touched, setTouched] = useState(false);
   const [tried, setTried] = useState(false);
   const [way, setWay] = useState<"cash" | "credit">("cash");
+  const [gcash, setGcash] = useState(b.refundGcash ?? "");
+  const [numberError, setNumberError] = useState<string | undefined>();
+  const [confirming, setConfirming] = useState(false);
+  const numberRef = useRef<HTMLInputElement>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
   const { busy, error, run } = useSubmit();
   const invalid = false;
@@ -233,6 +238,14 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
   // The same function the action uses, so the figure shown is the credit issued.
   const { paid, percent, credit: back } = creditPreview(b, v.trip.c, v.payments, v.refunds, db?.credits);
   const showError = (touched || tried) && invalid;
+  // Paid wholly by test QR: Lakbay can send it back without a number, so the field may stay empty.
+  const numberOptional = payMongoNeedsNoNumber(v.payments, v.refunds);
+
+  const cancelCash = () => {
+    if (!user) return;
+    const number = gcashNumber(gcash);
+    run(() => repo.cancelForRefund({ bookingId: b.id, travelerId: user.id, reason: reason.trim() || undefined, gcash: number || undefined }), `/bookings/${b.id}`);
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -242,8 +255,17 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
       return;
     }
     if (!user) return;
-    if (cash) run(() => repo.cancelForRefund({ bookingId: b.id, travelerId: user.id, reason: reason.trim() || undefined }), `/bookings/${b.id}`);
-    else run(() => repo.cancelForCredit({ bookingId: b.id, travelerId: user.id, reason: reason.trim() || undefined }), "/wallet");
+    if (cash) {
+      const empty = gcash.trim() === "";
+      if ((empty && !numberOptional) || (!empty && !gcashNumber(gcash))) {
+        setNumberError(empty ? "Enter your GCash number for the refund, like +63 917 123 4567." : PHONE_ERROR);
+        numberRef.current?.focus();
+        return;
+      }
+      setNumberError(undefined);
+      if (empty) cancelCash();
+      else setConfirming(true);
+    } else run(() => repo.cancelForCredit({ bookingId: b.id, travelerId: user.id, reason: reason.trim() || undefined }), "/wallet");
   };
 
   return (
@@ -271,7 +293,7 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
             </dl>
             <p className="mt-3 text-sm text-ink-2">
               Covers the whole booking, {b.seats} {b.seats === 1 ? "joiner" : "joiners"}.{deadline ? ` Refunds on this package are open until ${formatDate(deadline)}.` : ""}{" "}
-              {cash ? "Lakbay sends the refund to your GCash and tells you when it is sent." : "The credit is added at once, with no approval, and works on any trip of any organizer for 365 days."} Your {b.seats === 1 ? "seat opens" : "seats open"} for others.
+              {cash ? "You confirm the GCash number here, and Lakbay tells you when the refund is sent." : "The credit is added at once, with no approval, and works on any trip of any organizer for 365 days."} Your {b.seats === 1 ? "seat opens" : "seats open"} for others.
             </p>
             <div className="mt-3 border-t border-line pt-3">
               <p className="text-sm font-semibold text-ink-3">Refund policy for this trip</p>
@@ -283,7 +305,7 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
               <legend className="mb-1 text-sm font-semibold text-ink">How do you want it back?</legend>
               {(
                 [
-                  ["cash", "Cash refund to GCash", "Lakbay sends it to your GCash number after you cancel."],
+                  ["cash", "Cash refund to GCash", "You confirm your GCash number here, then Lakbay sends it."],
                   ["credit", "Lakbay credit", "Added at once, works on any trip for 365 days."],
                 ] as const
               ).map(([id, title, hint]) => (
@@ -296,6 +318,13 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
                 </label>
               ))}
             </fieldset>
+          ) : null}
+          {cash ? (
+            <Field label={numberOptional ? "Your GCash number (optional)" : "Your GCash number for the refund"} hint={numberOptional ? "Your payment was a test QR, so Lakbay can send it back without a number." : "The cash refund is sent to this number."} error={numberError}>
+              {(ids) => (
+                <Input {...ids} ref={numberRef} type="tel" placeholder="+63 917 123 4567" inputMode="tel" autoComplete="off" maxLength={20} value={gcash} onChange={(e) => setGcash(e.target.value)} className="font-mono tabular" />
+              )}
+            </Field>
           ) : null}
           <Field label="Reason (optional)" hint="Shared with the organizer." error={showError ? "Tell the organizer why you are cancelling." : undefined}>
             {(ids) => (
@@ -330,6 +359,19 @@ function RefundForm({ v, deadline, policy }: { v: BookingView; deadline: string 
                   </div>
         <LedgerCard v={v} />
       </form>
+      <ConfirmNumberDialog
+        open={confirming}
+        number={gcashNumber(gcash) ?? ""}
+        busy={busy}
+        onYes={() => {
+          setConfirming(false);
+          cancelCash();
+        }}
+        onChange={() => {
+          setConfirming(false);
+          numberRef.current?.focus();
+        }}
+      />
     </>
   );
 }

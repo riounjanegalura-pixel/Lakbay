@@ -13,7 +13,7 @@ import { hashPassword, newSalt, passwordError } from "@/lib/password";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { RuleError, currentUser, heardFromShared, repo, useDb, useSynced, type User } from "@/lib/db/repo";
+import { PHONE_ERROR, RuleError, currentUser, gcashNumber, heardFromShared, repo, useDb, useSynced, type User } from "@/lib/db/repo";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Field, Input } from "@/components/ui/field";
@@ -208,7 +208,7 @@ function check(k: Key, v: string): string | null {
   const t = v.trim();
   if (k === "name") return t.length >= 2 ? null : "Enter your full name.";
   if (k === "email") return emailError(v);
-  if (k === "phone") return t.replace(/\D/g, "").length >= 7 ? null : "Enter a phone number like 0917 123 4567.";
+  if (k === "phone") return gcashNumber(t) ? null : PHONE_ERROR;
   return t.length >= 2 ? null : "Enter your business or brand name.";
 }
 
@@ -316,13 +316,13 @@ export function SignupForm() {
           </div>
         </fieldset>
         <Field label="Full name" error={err("name") ?? undefined} id="su-name">
-          {input("name", { autoComplete: "name", autoCapitalize: "words", maxLength: 80 })}
+          {input("name", { placeholder: "Juan Dela Cruz", autoComplete: "name", autoCapitalize: "words", maxLength: 80 })}
         </Field>
         <Field label="Email" error={err("email") ?? undefined} id="su-email" hint="You sign in with this. We'll email you a code to confirm it.">
           {input("email", { type: "email", autoComplete: "username", spellCheck: false, autoCapitalize: "none", autoCorrect: "off" })}
         </Field>
         <Field label="Mobile number" error={err("phone") ?? undefined} id="su-phone" hint="For the organizer to reach you about a trip.">
-          {input("phone", { type: "tel", inputMode: "tel", autoComplete: "tel", className: "font-mono tabular" })}
+          {input("phone", { placeholder: "+63 917 123 4567", type: "tel", inputMode: "tel", autoComplete: "tel", className: "font-mono tabular" })}
         </Field>
         <PasswordField
           label="Password"
@@ -343,7 +343,7 @@ export function SignupForm() {
         />
         {role === "organizer" ? (
           <Field label="Business or brand name" error={err("brand") ?? undefined} id="su-brand" hint="Shown to joiners on your trips.">
-            {input("brand", { autoComplete: "organization", maxLength: 60 })}
+            {input("brand", { placeholder: "Juan Trails", autoComplete: "organization", maxLength: 60 })}
           </Field>
         ) : null}
         {ruleError && !ruleError.key ? (

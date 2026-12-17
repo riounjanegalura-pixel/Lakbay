@@ -445,10 +445,10 @@ export function requestBooking(state: DbState, input: RequestBookingInput, now =
     throw new RuleError("Enter every traveler's birth date.");
   if ((ageOn(input.travelerBirthdates[0], today) ?? 0) < 18) throw new RuleError("The person booking must be 18 or older.");
   const contact = input.emergencyContact && { name: input.emergencyContact.name.trim(), phone: input.emergencyContact.phone.trim() };
-  if (contact && (contact.name.length < 2 || contact.phone.replace(/\D/g, "").length < 7))
-    throw new RuleError("Enter the emergency contact's name and phone number.");
+  if (contact && contact.name.length < 2) throw new RuleError("Enter the emergency contact's name and phone number.");
+  if (contact && !gcashNumber(contact.phone)) throw new RuleError(PHONE_ERROR);
   const refundGcash = input.refundGcash === undefined ? undefined : gcashNumber(input.refundGcash);
-  if (refundGcash === null) throw new RuleError("Enter your GCash number for refunds, like 0917 123 4567.");
+  if (refundGcash === null) throw new RuleError("Enter your GCash number for refunds, like +63 917 123 4567.");
   const free = slotsLeft(pkg, s.bookings, s.payments);
   if (free === 0) throw new RuleError("This trip is full.");
   if (seats > free) throw new RuleError(`Only ${free} slot${free === 1 ? "" : "s"} left.`);
@@ -1159,11 +1159,15 @@ export function cashCancelRefusal(state: DbState, input: { bookingId: string; tr
  * sent to the traveler's GCash by Lakbay while it still holds the money. The rules promise it, so there is nothing
  * to approve: it goes straight to Lakbay's list to send. The seats reopen and the fee stays held for the organizer.
  */
-export function cancelForRefund(state: DbState, input: { bookingId: string; travelerId: string; reason?: string }, now = nowOf(state)): DbState {
+export function cancelForRefund(state: DbState, input: { bookingId: string; travelerId: string; reason?: string; gcash?: string }, now = nowOf(state)): DbState {
   const refusal = cashCancelRefusal(state, input, now);
   if (refusal) throw new RuleError(refusal);
+  // A number given here is checked before anything changes, then saved in the same step.
+  const number = input.gcash === undefined ? undefined : gcashNumber(input.gcash);
+  if (input.gcash !== undefined && !number) throw new RuleError(PHONE_ERROR);
   const s = clone(state);
   const b = bookingOf(s, input.bookingId);
+  if (number) b.refundGcash = number;
   const pkg = packageOf(s, b.packageId);
   const { credit: amount, percent } = creditPreview(b, pkg.content, s.payments, s.refunds, s.credits);
   b.status = "cancelled";
@@ -1430,7 +1434,7 @@ export function setRefundGcash(state: DbState, input: { bookingId: string; trave
   const b = bookingOf(s, input.bookingId);
   if (b.travelerId !== input.travelerId) throw new RuleError("This is not your booking.");
   const number = gcashNumber(input.gcash);
-  if (!number) throw new RuleError("Enter your GCash number for the refund, like 0917 123 4567.");
+  if (!number) throw new RuleError("Enter your GCash number for the refund, like +63 917 123 4567.");
   if (!s.refunds.some((r) => r.bookingId === b.id && isOpenRefund(r))) throw new RuleError("No refund is waiting on this booking.");
   b.refundGcash = number;
   const pkg = packageOf(s, b.packageId);
@@ -2141,7 +2145,7 @@ export function signOut(state: DbState): DbState {
   return { ...state, sessionUserId: null, sessionToken: undefined, sessionBefore: undefined, signedOutElsewhere: undefined, signedOutIdle: undefined, staySignedIn: undefined, lastSeenAt: undefined };
 }
 
-export const PHONE_ERROR = "Enter a mobile number like 0917 123 4567.";
+export const PHONE_ERROR = "Enter a mobile number like +63 917 123 4567.";
 
 export function updateProfile(state: DbState, input: { userId: string; name: string; phone: string }): DbState {
   const s = clone(state);

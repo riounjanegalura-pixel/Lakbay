@@ -240,6 +240,14 @@ export function BookingDetail({ id }: { id: string }) {
       <BookingProgress journey={journeyOf(v, now)} />
 
       <div className="mt-4 space-y-4">
+        {["awaiting_payment", "confirmed", "completed"].includes(b.status) ? (
+          <div>
+            <ButtonLink href={threadHref(dmChannel(b.packageId, user.id))} variant="secondary" aria-label={`Message the organizer, ${v.trip.organizer.brand}`}>
+              <Icon name="chat" size={18} />
+              Message the organizer
+            </ButtonLink>
+          </div>
+        ) : null}
         {lastRefund && b.status !== "cancelled" ? (
           <section aria-label="Your refund">
             <RefundSteps refund={lastRefund} />

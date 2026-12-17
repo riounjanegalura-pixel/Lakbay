@@ -118,6 +118,7 @@ function ProfileBody({ db, user }: { db: DbState; user: User }) {
                   {...ids}
                   ref={nameRef}
                   name="name"
+                  placeholder="Juan Dela Cruz"
                   autoComplete="name"
                   autoCapitalize="words"
                   maxLength={80}
@@ -139,6 +140,7 @@ function ProfileBody({ db, user }: { db: DbState; user: User }) {
                   {...ids}
                   ref={phoneRef}
                   name="phone"
+                  placeholder="+63 917 123 4567"
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel"

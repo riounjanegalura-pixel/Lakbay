@@ -109,9 +109,9 @@ export function bookingBalance(b: Booking): number {
   return bookingTotal(b) - bookingDown(b);
 }
 
-/** A Philippine mobile number as 09XXXXXXXXX, or null. Accepts spaces, dashes and +63. */
+/** A Philippine mobile number as 09XXXXXXXXX, or null. Accepts spaces, dashes, +63 and the number without its leading 0. */
 export function gcashNumber(input: string): string | null {
-  const n = input.replace(/[\s-]/g, "").replace(/^\+?63/, "0");
+  const n = input.replace(/[\s-]/g, "").replace(/^\+?63/, "0").replace(/^9(?=\d{9}$)/, "09");
   return /^09\d{9}$/.test(n) ? n : null;
 }
 

@@ -29,6 +29,38 @@ describe("a traveler's inbox", () => {
     expect(markChatRead(s, { userId: ben, channel })).toBe(s);
   });
 
+  it("lists a booked trip as an empty dm row, after rows with messages, without duplicates", () => {
+    const b = s0.bookings.find((x) => x.status === "confirmed")!;
+    const dm = dmChannel(b.packageId, b.travelerId);
+    const noMsgs = { ...s0, messages: s0.messages.filter((m) => m.channel !== dm) };
+    const rows = travelerInbox(noMsgs, b.travelerId).filter((r) => r.channel === dm);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "dm", unread: 0 });
+    expect(rows[0].last).toBeUndefined();
+
+    const withMsg = sendMessage(noMsgs, { channel: dm, authorId: b.travelerId, text: "Hi" }, later(5));
+    const after = travelerInbox(withMsg, b.travelerId);
+    expect(after.filter((r) => r.channel === dm)).toHaveLength(1);
+    const firstEmpty = after.findIndex((r) => !r.last);
+    if (firstEmpty >= 0) expect(after.slice(firstEmpty).every((r) => !r.last)).toBe(true);
+    expect(after[0].last).toBeDefined();
+
+    const sorted = travelerInbox(noMsgs, b.travelerId);
+    const idx = sorted.findIndex((r) => !r.last);
+    if (idx >= 0) expect(sorted.slice(idx).every((r) => !r.last)).toBe(true);
+  });
+
+  it("gives no empty row for a trip with only a cancelled or unpaid booking", () => {
+    const b = s0.bookings.find((x) => x.status === "confirmed")!;
+    const dm = dmChannel(b.packageId, b.travelerId);
+    const s = {
+      ...s0,
+      messages: s0.messages.filter((m) => m.channel !== dm),
+      bookings: s0.bookings.map((x) => (x.travelerId === b.travelerId && x.packageId === b.packageId ? { ...x, status: "awaiting_payment" as const } : x)),
+    };
+    expect(travelerInbox(s, b.travelerId).some((r) => r.channel === dm)).toBe(false);
+  });
+
   it("lists a group chat only for a confirmed or completed booking, once it has a message", () => {
     const b = s0.bookings.find((x) => x.status === "confirmed")!;
     const organizer = s0.packages.find((p) => p.id === b.packageId)!.organizerId;

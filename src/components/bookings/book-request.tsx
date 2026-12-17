@@ -6,8 +6,10 @@ import { SignInGate } from "@/components/account/session";
 import { BackTo } from "./booking-frame";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
+  PHONE_ERROR,
   RuleError,
   balanceDueFor,
+  gcashNumber,
   closeTrips,
   creditBalance,
   liveBookingOnTrip,
@@ -47,7 +49,7 @@ function setAt<T>(list: T[], i: number, v: T): T[] {
 
 function contactError(field: "name" | "phone", v: string): string | null {
   if (field === "name") return v.trim().length >= 2 ? null : "Enter your emergency contact's name.";
-  return v.replace(/\D/g, "").length >= 7 ? null : "Enter your emergency contact's phone number.";
+  return gcashNumber(v) ? null : PHONE_ERROR;
 }
 
 /** Same bounds as the data layer: a real YYYY-MM-DD date, from 1900 up to today (Manila). */
@@ -322,6 +324,7 @@ function RequestForm({
                         inputs.current[i] = el;
                       }}
                       name={`joiner-${i + 1}`}
+                      placeholder="Juan Dela Cruz"
                       autoComplete={i === 0 ? "name" : "off"}
                       autoCapitalize="words"
                       enterKeyHint={i === n - 1 ? "done" : "next"}
@@ -390,6 +393,7 @@ function RequestForm({
                         contactInputs.current[f] = el;
                       }}
                       name={`emergency-${f}`}
+                      placeholder={f === "name" ? "Juan Dela Cruz" : "+63 917 123 4567"}
                       type={f === "phone" ? "tel" : "text"}
                       autoComplete="off"
                       autoCapitalize={f === "name" ? "words" : undefined}
