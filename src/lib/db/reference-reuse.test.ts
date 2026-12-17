@@ -31,11 +31,11 @@ describe("a payment reference number is used once", () => {
     expect(() => send(send(x.s, x.ben, "GC-1234 AB"), x.ana, "GC-1234 AB")).toThrow(REUSED);
   });
 
-  it("ignores case, spaces, dashes and the method", () => {
+  it("ignores case, spaces and dashes", () => {
     const x = setup();
     const s = send(x.s, x.ben, "GC-1234 AB");
     expect(() => send(s, x.ana, "gc1234ab")).toThrow(REUSED);
-    expect(() => send(s, x.ana, " g c 12-34-ab ", "bank")).toThrow(REUSED);
+    expect(() => send(s, x.ana, " g c 12-34-ab ")).toThrow(REUSED);
   });
 
   it("ignores punctuation, invisible characters and full-width forms", () => {

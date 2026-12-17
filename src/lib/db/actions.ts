@@ -421,6 +421,7 @@ export function requestBooking(state: DbState, input: RequestBookingInput, now =
   const seats = input.travelerNames.length;
   const requester = s.users.find((u) => u.id === input.travelerId);
   if (!requester || requester.role !== "traveler") throw new RuleError("Only travelers can book a seat.");
+  if (requester.suspended) throw new RuleError(TRAVELER_SUSPENDED);
 
   if (liveBookingOnTrip(s.bookings, input.travelerId, pkg.id))
     throw new RuleError("You already have a booking on this trip. To add people, cancel it and book again.");
@@ -587,7 +588,7 @@ export const transferCounted = (payments: Payment[], p: Payment) => {
 };
 
 /**
- * GCash and bank references use A-Z and 0-9 only: anything else (Cyrillic look-alikes, other digits) is refused.
+ * GCash references use A-Z and 0-9 only: anything else (Cyrillic look-alikes, other digits) is refused.
  * Checked before upper-casing, which would turn some other letters (dotless ı, ß) into A-Z.
  */
 const isPlainReference = (reference: string) => /^[A-Za-z0-9]*$/.test(referenceChars(reference));
@@ -645,13 +646,13 @@ function closeAsFull(b: Booking, now: Date) {
 // ── traveler: pay by QR ────────────────────────────────────────────────────
 
 /** Keeps the code PayMongo just made, so it survives a reload and anyone's browser can check on it. */
-export function startQrPayment(state: DbState, input: { bookingId: string; travelerId: string; intentId: string; image: string; test?: boolean; testUrl?: string; channel?: "gcash"; payUrl?: string }, now = nowOf(state)): DbState {
+export function startQrPayment(state: DbState, input: { bookingId: string; travelerId: string; intentId: string; image: string; test?: boolean; testUrl?: string }, now = nowOf(state)): DbState {
   const s = clone(reconcile(state, now));
   const b = bookingOf(s, input.bookingId);
   const next = payable(s, b, input.travelerId);
   assertRoom(s, b);
   if (qrPending(b, now)) throw new RuleError("A QR code is already waiting on this booking.");
-  b.qr = { intentId: input.intentId, kind: next.kind, amount: next.amount, image: input.image, test: input.test, testUrl: input.testUrl, createdAt: iso(now), channel: input.channel, payUrl: input.payUrl };
+  b.qr = { intentId: input.intentId, kind: next.kind, amount: next.amount, image: input.image, test: input.test, testUrl: input.testUrl, createdAt: iso(now) };
   return s;
 }
 
@@ -706,8 +707,7 @@ export function settleQrPayment(state: DbState, input: { bookingId: string; inte
     intentId: input.intentId,
     test: waiting.test,
     referenceNumber: input.paymentId,
-    channel: waiting.channel,
-    receiptName: waiting.channel ? "GCash payment" : "QR Ph payment",
+    receiptName: "GCash QR payment",
     receiptData: null,
     status: "submitted",
     submittedAt: iso(now),
@@ -742,7 +742,7 @@ export function settleQrPayment(state: DbState, input: { bookingId: string; inte
     return s;
   }
 
-  settle(s, b, pkg, p, p.amount, now, { actor: "system", note: waiting.channel ? "Paid by GCash." : "Paid by QR." });
+  settle(s, b, pkg, p, p.amount, now, { actor: "system", note: "Paid by GCash QR." });
   const extra = verifiedPaid(s.payments, b.id) - bookingTotal(b);
   if (extra > 0 && b.status === "confirmed") {
     oweBack(s, b, extra, "Paid more than the price", now, true);
@@ -995,7 +995,7 @@ export function refundRejectedPayment(state: DbState, input: { paymentId: string
   const p = must(s.payments.find((x) => x.id === input.paymentId), "Payment not found.");
   const b = bookingOf(s, p.bookingId);
   const pkg = packageOf(s, b.packageId);
-  if (p.status !== "rejected" || (p.method !== "gcash" && p.method !== "bank")) throw new RuleError("Only a rejected receipt can be refunded this way.");
+  if (p.status !== "rejected" || p.method !== "gcash") throw new RuleError("Only a rejected receipt can be refunded this way.");
   if (b.status !== "expired" && b.status !== "cancelled" && b.status !== "declined")
     throw new RuleError("This booking is still open. Refund this receipt once the booking closes.");
   if (transferCounted(s.payments, p)) throw new RuleError("A transfer with this reference number is already counted, so it is not owed again.");
@@ -1718,6 +1718,32 @@ function suspend(s: DbState, organizerId: string, reason: string, now: Date) {
   notify(s, organizerId, "Your account is suspended", `Reason: ${reason.replace(/[.\s]+$/, "")}. Your trips are hidden and take no new bookings. Confirmed bookings stay.`, "/organizer", now);
 }
 
+const TRAVELER_SUSPENDED = "Your account is suspended, so you can't make new bookings. Your current bookings stay.";
+
+/** The administrator suspends or reactivates a traveler. A suspended traveler can't book; what they already booked stays. */
+export function setTravelerSuspended(
+  state: DbState,
+  input: { adminId: string; travelerId: string; suspended: boolean; reason: string },
+  now = nowOf(state),
+): DbState {
+  const s = clone(state);
+  assertAdmin(s, input.adminId);
+  const u = must(s.users.find((x) => x.id === input.travelerId && x.role === "traveler"), "Traveler not found.");
+  const reason = input.reason.trim();
+  if (!reason) throw new RuleError("Give a reason. The traveler receives it.");
+  if (input.suspended) {
+    if (u.suspended) throw new RuleError("This traveler is already suspended.");
+    u.suspended = { at: iso(now), reason };
+    notify(s, u.id, "Your account is suspended", `Reason: ${reason.replace(/[.\s]+$/, "")}. You can't make new bookings. Your current bookings stay.`, "/bookings", now);
+  } else {
+    if (!u.suspended) throw new RuleError("This traveler is not suspended.");
+    delete u.suspended;
+    notify(s, u.id, "Your account is active again", reason, "/trips", now);
+  }
+  audit(s, input.adminId, input.suspended ? "Suspended a traveler" : "Lifted a traveler suspension", u.name, now, u.id);
+  return s;
+}
+
 export function setOrganizerSuspended(
   state: DbState,
   input: { adminId: string; organizerId: string; suspended: boolean; reason: string },
@@ -2356,18 +2382,14 @@ function assertAdmin(s: DbState, adminId: string) {
 }
 
 /** An account Lakbay sends refunds from. Only an admin manages them. */
-export function saveSendingAccount(state: DbState, input: { actorId: string; kind: "gcash" | "bank"; name: string; number: string }, now = nowOf(state)): DbState {
+export function saveSendingAccount(state: DbState, input: { actorId: string; name: string; number: string }, now = nowOf(state)): DbState {
   const s = clone(state);
   assertAdmin(s, input.actorId);
   const name = input.name.trim();
   if (!name) throw new RuleError("Give the account a name.");
-  let number = input.number.trim();
-  if (input.kind === "gcash") {
-    const n = gcashNumber(number);
-    if (!n) throw new RuleError(PHONE_ERROR);
-    number = n;
-  } else if (!number) throw new RuleError("Enter the account number.");
-  s.sendingAccounts = [...(s.sendingAccounts ?? []), { id: nextId(s, "sa"), kind: input.kind, name, number }];
+  const number = gcashNumber(input.number.trim());
+  if (!number) throw new RuleError(PHONE_ERROR);
+  s.sendingAccounts = [...(s.sendingAccounts ?? []), { id: nextId(s, "sa"), kind: "gcash", name, number }];
   audit(s, input.actorId, "Added a sending account", name, now);
   return s;
 }

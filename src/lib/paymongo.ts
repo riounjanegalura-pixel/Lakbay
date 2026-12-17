@@ -90,23 +90,6 @@ export async function createQr(bookingId: string): Promise<QrCode> {
   return made;
 }
 
-export type GcashStart = { intentId: string; image: ""; channel: "gcash"; payUrl: string; test?: true };
-
-/** Sends the payer to PayMongo's GCash page, which returns them to `returnUrl`. */
-export async function createGcash(bookingId: string, returnUrl: string): Promise<GcashStart> {
-  const intent = await call(`${API}/payment_intents`, {
-    amount: QR_CHARGE_CENTAVOS,
-    currency: "PHP",
-    payment_method_allowed: ["gcash"],
-    description: `Lakbay booking ${bookingId}`,
-    metadata: { app: "lakbay", booking: bookingId },
-  });
-  const method = await call(`${API}/payment_methods`, { type: "gcash" });
-  const attached = await call(`${API}/payment_intents/${intent.id}/attach`, { payment_method: method.id, return_url: returnUrl });
-  const url = (attached.attributes as Intent).next_action?.redirect?.url;
-  if (!url?.startsWith("https://")) throw new PayMongoError("PayMongo did not send a GCash page.");
-  return { intentId: intent.id, image: "", channel: "gcash", payUrl: url, ...(testMode() ? { test: true as const } : {}) };
-}
 
 /** One of Lakbay's own intents. Anything else on the PayMongo account is refused. */
 async function intentOf(intentId: string): Promise<Intent> {

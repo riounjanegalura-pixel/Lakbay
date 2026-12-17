@@ -191,7 +191,7 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
         <SelectField label="Send from" value={accountId ?? ""} onChange={(e) => setAccountPick(e.target.value)}>
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.name} ({a.kind === "gcash" ? "GCash" : "Bank account"} {a.number})
+              {a.name} (GCash {a.number})
             </option>
           ))}
         </SelectField>

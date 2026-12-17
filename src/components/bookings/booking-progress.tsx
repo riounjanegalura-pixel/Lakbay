@@ -12,7 +12,7 @@ import { lateClosedWords } from "./late-review-words";
  */
 export const JOURNEY_STEPS = [
   { long: "Book", short: "Book" },
-  { long: "Pay with GCash or QR", short: "Pay" },
+  { long: "Pay with GCash QR", short: "Pay" },
   { long: "Payment confirmed", short: "Check" },
   { long: "Confirmed", short: "Confirmed" },
 ] as const;

@@ -155,7 +155,7 @@ export const repo = {
   decideLatePayment: wrap((s, input: { paymentId: string; adminId: string; decision: "refund_per_policy" | "refund_full" | "no_refund"; note: string }) => actions.decideLatePayment(s, input)),
   refundRejectedPayment: wrap((s, input: { paymentId: string; adminId: string; reference: string }) => actions.refundRejectedPayment(s, input)),
   recordRefund: wrap((s, input: { refundId: string; actorId: string; reference: string; claimLinks?: string[]; payMongo?: boolean; accountId?: string }) => actions.recordRefund(s, input)),
-  saveSendingAccount: wrap((s, input: { actorId: string; kind: "gcash" | "bank"; name: string; number: string }) => actions.saveSendingAccount(s, input)),
+  saveSendingAccount: wrap((s, input: { actorId: string; name: string; number: string }) => actions.saveSendingAccount(s, input)),
   removeSendingAccount: wrap((s, input: { actorId: string; id: string }) => actions.removeSendingAccount(s, input)),
   cancelOverdueBooking: wrap((s, input: { bookingId: string; organizerId: string; reason: string }) => actions.cancelOverdueBooking(s, input)),
   postAnnouncement: wrap((s, input: { packageId: string; organizerId: string; title: string; text: string }) => actions.postAnnouncement(s, input)),
@@ -192,6 +192,7 @@ export const repo = {
   replyToReport: wrap((s, input: { reportId: string; organizerId: string; text: string }) => actions.replyToReport(s, input)),
   resolveReport: wrap((s, input: { adminId: string; reportId: string; resolution: string; outcome?: actions.ReportOutcome }) => actions.resolveReport(s, input)),
   leaveSuspendedTrip: wrap((s, input: { bookingId: string; travelerId: string }) => actions.leaveSuspendedTrip(s, input)),
+  setTravelerSuspended: wrap((s, input: { adminId: string; travelerId: string; suspended: boolean; reason: string }) => actions.setTravelerSuspended(s, input)),
   setOrganizerSuspended: wrap((s, input: { adminId: string; organizerId: string; suspended: boolean; reason: string }) => actions.setOrganizerSuspended(s, input)),
   removeTrip: wrap((s, input: { adminId: string; packageId: string; reason: string }) => actions.removeTrip(s, input)),
 

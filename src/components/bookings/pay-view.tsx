@@ -80,7 +80,7 @@ export function PayView({ id }: { id: string }) {
           <div className="space-y-4">
             <div role="status">
               <Notice tone="ok" icon="check" title={`${KIND[qrPaid.kind]} paid`}>
-                PayMongo confirmed your <Money amount={qrPaid.amount} /> {methodLabel(qrPaid) === "GCash" ? "GCash" : "QR"} payment, so nobody needs to check it. Your booking is confirmed.
+                PayMongo confirmed your <Money amount={qrPaid.amount} /> {methodLabel(qrPaid)} payment, so nobody needs to check it. Your booking is confirmed.
               </Notice>
             </div>
             <ButtonLink href={back} variant="primary">

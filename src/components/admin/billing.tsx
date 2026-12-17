@@ -4,7 +4,7 @@ import { useState } from "react";
 import { repo } from "@/lib/db/repo";
 import { lakbayMoney } from "@/lib/db/reporting";
 import { Button } from "@/components/ui/button";
-import { Field, Input, SelectField } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { Money, Notice } from "@/components/ui/surface";
 import { Facts, PageHead, errorText, useFlash } from "@/components/organizer/kit";
@@ -19,7 +19,6 @@ function Billing({ ctx }: { ctx: AdminCtx }) {
   const money = lakbayMoney(ctx.db, ctx.now);
   const accounts = ctx.db.sendingAccounts ?? [];
   const flash = useFlash();
-  const [kind, setKind] = useState<"gcash" | "bank">("gcash");
   const [name, setName] = useState("");
   const [number, setNumber] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +27,7 @@ function Billing({ ctx }: { ctx: AdminCtx }) {
     e.preventDefault();
     setError(null);
     try {
-      repo.saveSendingAccount({ actorId: ctx.user.id, kind, name, number });
+      repo.saveSendingAccount({ actorId: ctx.user.id, name, number });
       flash.show(<>Added {name.trim()}.</>);
       setName("");
       setNumber("");
@@ -54,7 +53,7 @@ function Billing({ ctx }: { ctx: AdminCtx }) {
               <span>
                 <span className="font-semibold">{a.name}</span>
                 <span className="block text-sm text-ink-2">
-                  {a.kind === "gcash" ? "GCash" : "Bank account"} <span className="font-mono tabular">{a.number}</span>
+                  GCash <span className="font-mono tabular">{a.number}</span>
                 </span>
               </span>
               <Button
@@ -80,13 +79,9 @@ function Billing({ ctx }: { ctx: AdminCtx }) {
 
       <form onSubmit={add} className="mt-6 max-w-md space-y-4" aria-label="Add a sending account">
         <h3 className="text-lg font-bold">Add an account</h3>
-        <SelectField label="Type" value={kind} onChange={(e) => setKind(e.target.value as "gcash" | "bank")}>
-          <option value="gcash">GCash</option>
-          <option value="bank">Bank account</option>
-        </SelectField>
         <Field label="Account name">{(ids) => <Input {...ids} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
-        <Field label={kind === "gcash" ? "GCash number" : "Account number"} hint={kind === "gcash" ? "A mobile number like 0917 123 4567." : undefined}>
-          {(ids) => <Input {...ids} inputMode={kind === "gcash" ? "tel" : "text"} value={number} onChange={(e) => setNumber(e.target.value)} />}
+        <Field label="GCash number" hint="A mobile number like 0917 123 4567.">
+          {(ids) => <Input {...ids} inputMode="tel" value={number} onChange={(e) => setNumber(e.target.value)} />}
         </Field>
         {error ? (
           <div role="alert">

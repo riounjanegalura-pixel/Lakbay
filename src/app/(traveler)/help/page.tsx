@@ -23,7 +23,7 @@ const SECTIONS = [
 /** Same four steps, same words, as the booking progress on every booking screen. */
 const STEPS = [
   ["Book", "Choose a trip, say how many are going and name each joiner. There is no approval to wait for, and nothing is paid yet."],
-  ["Pay", "On the pay page, choose Pay with GCash, or scan the QR code. PayMongo confirms the payment, so no one has to approve it."],
+  ["Pay", "On the pay page, show the GCash QR code and scan it with GCash. PayMongo confirms the payment, so no one has to approve it."],
   ["Payment confirmed", "PayMongo confirms your payment and your booking updates by itself. Nobody has to approve it."],
   ["Confirmed", "Your seat is yours. If you chose a down payment, the balance is due by the date on the trip."],
 ];

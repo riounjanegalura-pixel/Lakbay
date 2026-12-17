@@ -6,7 +6,7 @@
  */
 export const BOOKING_STEPS = [
   { title: "Book", body: "Say who's going and how you'll pay. There is no approval to wait for." },
-  { title: "Pay with GCash or QR", body: "Send your payment to Lakbay within 24 hours from the pay page. The payment is confirmed automatically. Your seats are taken once your payment is in." },
+  { title: "Pay with GCash QR", body: "Send your payment to Lakbay within 24 hours from the pay page. The payment is confirmed automatically. Your seats are taken once your payment is in." },
   { title: "Payment confirmed", body: "PayMongo confirms your payment by itself. Nobody has to approve it." },
   {
     title: "Confirmed",

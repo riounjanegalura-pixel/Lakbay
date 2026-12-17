@@ -30,13 +30,13 @@ test("pay by QR, then get it back through PayMongo", async ({ page }) => {
   const paymongo = await fakePayMongo(page);
   const url = await approvedTrip(page);
 
-  await page.getByRole("button", { name: "Show QR code" }).click();
-  await expect(page.getByRole("img", { name: "QR Ph code to scan" })).toBeVisible();
+  await page.getByRole("button", { name: "Show GCash QR code" }).click();
+  await expect(page.getByRole("img", { name: "GCash QR code to scan" })).toBeVisible();
   await expect(page.getByText("Test mode: do not scan this code.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Simulate payment" })).toHaveAttribute("href", "https://test.paymongo.com/simulate");
   // The code survives leaving the page, as when switching to a banking app.
   await page.reload();
-  await expect(page.getByRole("img", { name: "QR Ph code to scan" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "GCash QR code to scan" })).toBeVisible();
 
   paymongo.paid = true;
   await expect(page.getByRole("heading", { level: 1, name: "Payment received" })).toBeVisible({ timeout: 15_000 });
@@ -69,7 +69,7 @@ test("pay by QR, then get it back through PayMongo", async ({ page }) => {
 
 test("without a PayMongo key the page says so and the receipt backup still works", async ({ page }) => {
   await approvedTrip(page);
-  await page.getByRole("button", { name: "Show QR code" }).click();
+  await page.getByRole("button", { name: "Show GCash QR code" }).click();
   await expect(page.getByText("QR payment isn't set up on this site yet.")).toBeVisible();
   await page.getByRole("button", { name: "Pay another way and upload a receipt" }).click();
   await expect(page.getByLabel("Reference number")).toBeVisible();

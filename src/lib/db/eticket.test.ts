@@ -16,9 +16,9 @@ describe("e-ticket", () => {
   it("is sent once, when a GCash payment pays the booking in full", () => {
     const { state, bookingId } = booked();
     expect(tickets(state)).toHaveLength(0);
-    const waiting = startQrPayment(state, { bookingId, travelerId: "u_ben", intentId: "pi_1", image: "", channel: "gcash", payUrl: "https://x.test" });
+    const waiting = startQrPayment(state, { bookingId, travelerId: "u_ben", intentId: "pi_1", image: "" });
     const paid = settleQrPayment(waiting, { bookingId, intentId: "pi_1", paymentId: "pay_1" });
-    expect(paid.payments.at(-1)?.channel).toBe("gcash");
+    expect(paid.payments.at(-1)?.method).toBe("qr");
     expect(tickets(paid)).toHaveLength(1);
     expect(tickets(paid)[0].body).toContain(bookingId);
     expect(tickets(settleQrPayment(paid, { bookingId, intentId: "pi_1", paymentId: "pay_1" }))).toHaveLength(1);
@@ -33,7 +33,7 @@ describe("cash refunds", () => {
 });
 
 describe("changing how to pay", () => {
-  const start = (s: DbState, bookingId: string, intentId: string) => startQrPayment(s, { bookingId, travelerId: "u_ben", intentId, image: "", channel: "gcash", payUrl: "https://x.test" });
+  const start = (s: DbState, bookingId: string, intentId: string) => startQrPayment(s, { bookingId, travelerId: "u_ben", intentId, image: "" });
 
   it("still records money paid on the attempt that was set aside", () => {
     const { state, bookingId } = booked();

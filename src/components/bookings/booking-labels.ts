@@ -3,10 +3,10 @@ import { formatDate } from "@/lib/format";
 import type { Tone } from "@/components/ui/chip";
 import type { IconName } from "@/components/ui/icon";
 
-export const METHOD: Record<PaymentMethod, string> = { gcash: "GCash", bank: "Bank transfer", fund: "Lakbay credit", qr: "QR Ph" };
+export const METHOD: Record<PaymentMethod, string> = { gcash: "GCash", fund: "Lakbay credit", qr: "GCash QR" };
 
-/** How one payment was made. A GCash redirect is stored with the QR method. */
-export const methodLabel = (p: { method: PaymentMethod; channel?: "gcash" }) => (p.channel ? "GCash" : METHOD[p.method]);
+/** How one payment was made. */
+export const methodLabel = (p: { method: PaymentMethod }) => METHOD[p.method];
 
 /** The words for each booking history event. Shared by the traveler's booking page and the admin's dispute evidence. */
 export const EVENT: Record<TimelineKind, { title: string; icon: IconName; tone: Tone }> = {

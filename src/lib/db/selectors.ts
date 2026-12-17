@@ -259,7 +259,7 @@ export function bookingView(s: DbState, bookingId: string): BookingView | null {
           kind: "reupload",
           waitingOn: "traveler",
           label: "Pay again",
-          detail: "Your last receipt was rejected. Pay with GCash or QR before your hold ends.",
+          detail: "Your last receipt was rejected. Pay with the GCash QR code before your hold ends.",
           href: `${base}/pay`,
           deadline: booking.holdExpiresAt ?? undefined,
         };

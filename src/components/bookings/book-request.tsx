@@ -119,6 +119,13 @@ export function BookRequest({ id }: { id: string }) {
       </>
     );
   }
+  if (user.suspended) {
+    return (
+      <Blocked back={back} backLabel="Back to the trip" icon="ban" title="Your account is suspended" action={<ButtonLink href="/bookings" variant="primary">View your bookings</ButtonLink>}>
+        You can&apos;t make new bookings. Your current bookings stay. Reason: {user.suspended.reason}
+      </Blocked>
+    );
+  }
   if (user.role !== "traveler") {
     return (
       <Blocked back={back} backLabel="Back to the trip" icon="user" title="Booking is for travelers">

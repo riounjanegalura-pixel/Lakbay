@@ -816,7 +816,7 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
               )}
               {b.status === "declined" ? <p className="mt-2 text-ink-2">Nothing was charged, and the held slots were released.</p> : null}
               {b.status === "cancelled" ? <RefundOutcome v={v} /> : null}
-              {v.payments.some((p) => p.status === "rejected" && (p.method === "gcash" || p.method === "bank")) ? (
+              {v.payments.some((p) => p.status === "rejected" && p.method === "gcash") ? (
                 <p className="mt-2 text-ink-2">Did you send the money? Report a problem with this booking. If Lakbay received it, all of it goes back to you.</p>
               ) : null}
             </>

@@ -61,7 +61,7 @@ export function adminReceipts(s: DbState): ReceiptRow[] {
 /** Rejected receipts whose booking has closed: if the money did arrive, Lakbay still owes it back. Newest first. */
 export function closedRejectedReceipts(s: DbState): ReceiptRow[] {
   return s.payments
-    .filter((p) => p.status === "rejected" && (p.method === "gcash" || p.method === "bank") && !transferCounted(s.payments, p))
+    .filter((p) => p.status === "rejected" && p.method === "gcash" && !transferCounted(s.payments, p))
     .sort((a, b) => (b.decidedAt ?? "").localeCompare(a.decidedAt ?? ""))
     .map((payment) => ({ payment, view: bookingView(s, payment.bookingId) }))
     .filter((r): r is { payment: Payment; view: BookingView } => r.view !== null && ["expired", "cancelled", "declined"].includes(r.view.booking.status))

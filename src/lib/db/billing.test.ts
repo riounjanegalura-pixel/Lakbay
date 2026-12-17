@@ -9,25 +9,25 @@ const ADMIN = "u_admin";
 describe("sending accounts", () => {
   it("only an admin can save one", () => {
     const s = createSeed(NOW);
-    expect(() => saveSendingAccount(s, { actorId: "u_org1", kind: "gcash", name: "Lakbay", number: "0917 123 4567" })).toThrow(RuleError);
-    expect(() => saveSendingAccount(s, { actorId: "u_ana", kind: "gcash", name: "Lakbay", number: "0917 123 4567" })).toThrow(RuleError);
+    expect(() => saveSendingAccount(s, { actorId: "u_org1", name: "Lakbay", number: "0917 123 4567" })).toThrow(RuleError);
+    expect(() => saveSendingAccount(s, { actorId: "u_ana", name: "Lakbay", number: "0917 123 4567" })).toThrow(RuleError);
   });
 
   it("stores a gcash number in 09 form and refuses a bad one", () => {
-    const s = saveSendingAccount(createSeed(NOW), { actorId: ADMIN, kind: "gcash", name: "Lakbay GCash", number: "+63 917-123-4567" });
-    expect(s.sendingAccounts).toEqual([expect.objectContaining({ kind: "gcash", name: "Lakbay GCash", number: "09171234567" })]);
-    expect(() => saveSendingAccount(createSeed(NOW), { actorId: ADMIN, kind: "gcash", name: "x", number: "123" })).toThrow(RuleError);
+    const s = saveSendingAccount(createSeed(NOW), { actorId: ADMIN, name: "Lakbay GCash", number: "+63 917-123-4567" });
+    expect(s.sendingAccounts).toEqual([expect.objectContaining({ name: "Lakbay GCash", number: "09171234567" })]);
+    expect(() => saveSendingAccount(createSeed(NOW), { actorId: ADMIN, name: "x", number: "123" })).toThrow(RuleError);
   });
 
-  it("a bank account needs a name and a number", () => {
+  it("an account needs a name and a GCash number", () => {
     const s = createSeed(NOW);
-    expect(() => saveSendingAccount(s, { actorId: ADMIN, kind: "bank", name: " ", number: "0012345" })).toThrow(RuleError);
-    expect(() => saveSendingAccount(s, { actorId: ADMIN, kind: "bank", name: "BDO", number: " " })).toThrow(RuleError);
-    expect(saveSendingAccount(s, { actorId: ADMIN, kind: "bank", name: "BDO", number: "0012345" }).sendingAccounts).toHaveLength(1);
+    expect(() => saveSendingAccount(s, { actorId: ADMIN, name: " ", number: "09171234567" })).toThrow(RuleError);
+    expect(() => saveSendingAccount(s, { actorId: ADMIN, name: "Lakbay GCash", number: " " })).toThrow(RuleError);
+    expect(saveSendingAccount(s, { actorId: ADMIN, name: "Lakbay GCash", number: "09171234567" }).sendingAccounts).toHaveLength(1);
   });
 
   it("removing works, and only for an admin", () => {
-    const s = saveSendingAccount(createSeed(NOW), { actorId: ADMIN, kind: "bank", name: "BDO", number: "0012345" });
+    const s = saveSendingAccount(createSeed(NOW), { actorId: ADMIN, name: "Lakbay GCash", number: "09171234567" });
     const id = s.sendingAccounts![0].id;
     expect(() => removeSendingAccount(s, { actorId: "u_org1", id })).toThrow(RuleError);
     expect(removeSendingAccount(s, { actorId: ADMIN, id }).sendingAccounts).toEqual([]);
@@ -40,7 +40,7 @@ describe("recordRefund with a sending account", () => {
     const b = s.bookings.find((x) => x.travelerId === "u_ana" && x.status === "confirmed")!;
     b.refundGcash = "09171234567";
     s.refunds.push({ id: "rf_t7", bookingId: b.id, amount: 500, reason: "Change of plans", origin: "traveler", status: "approved", mandatory: true, requestedAt: NOW.toISOString() });
-    return saveSendingAccount(s, { actorId: ADMIN, kind: "gcash", name: "Lakbay GCash", number: "09170000000" });
+    return saveSendingAccount(s, { actorId: ADMIN, name: "Lakbay GCash", number: "09170000000" });
   };
 
   it("keeps the account on the refund", () => {

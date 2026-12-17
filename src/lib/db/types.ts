@@ -20,7 +20,7 @@ export type PaymentStatus =
 
 export type PaymentPlan = "full" | "down_plus_balance";
 export type PaymentKind = "full" | "down" | "balance";
-export type PaymentMethod = "gcash" | "bank" | "fund" | "qr";
+export type PaymentMethod = "gcash" | "fund" | "qr";
 export type ReceiptDecision = "submitted" | "verified" | "rejected";
 /**
  * `approved`: owed back and waiting to be sent (no approval steps any more). `recorded`: sent, with a reference.
@@ -59,6 +59,8 @@ export interface User {
   /** Demo-level salted hash of the password (see lib/password.ts). Never the password itself. */
   salt?: string;
   passwordHash?: string;
+  /** A traveler the administrator suspended: no new bookings. Bookings already made stay. */
+  suspended?: { at: string; reason: string };
 }
 
 export interface Organizer {
@@ -260,9 +262,6 @@ export interface QrRequest {
   test?: boolean;
   testUrl?: string;
   createdAt: string;
-  /** A GCash redirect instead of a QR code: `image` is empty and `payUrl` is PayMongo's GCash page. */
-  channel?: "gcash";
-  payUrl?: string;
 }
 
 export interface JoinerSwap {
@@ -335,8 +334,6 @@ export interface Payment {
   kind: PaymentKind;
   amount: number;
   method: PaymentMethod;
-  /** Set on a PayMongo payment made through the GCash redirect (method stays "qr": both are confirmed by PayMongo). */
-  channel?: "gcash";
   receiptName: string;
   /** Small data URL of the image or PDF; null on sample data (name only). */
   receiptData: string | null;
@@ -344,7 +341,7 @@ export interface Payment {
   rejectReason?: string;
   submittedAt: string;
   decidedAt?: string;
-  /** The GCash or bank reference number the traveler typed. Every new submission has one. */
+  /** The GCash reference number the traveler typed. Every new submission has one. */
   referenceNumber?: string;
   /** The admins were told this receipt was still unchecked on departure day. */
   staleNotifiedAt?: string;
@@ -392,7 +389,8 @@ export interface Refund {
 }
 
 /** An account Lakbay sends refunds from. */
-export type SendingAccount = { id: string; kind: "gcash" | "bank"; name: string; number: string };
+/** A GCash number Lakbay sends refunds from. GCash is the only kind. */
+export type SendingAccount = { id: string; kind: "gcash"; name: string; number: string };
 
 export interface Review {
   id: string;
