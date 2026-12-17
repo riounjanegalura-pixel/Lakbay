@@ -50,7 +50,6 @@ export {
   LAKBAY_GCASH,
   REFUND_DAYS,
   refundDueBy,
-  LAKBAY_BANK,
   seatPrice,
   daysBefore,
   BALANCE_DAYS,
@@ -160,7 +159,7 @@ export const repo = {
   removeSendingAccount: wrap((s, input: { actorId: string; id: string }) => actions.removeSendingAccount(s, input)),
   cancelOverdueBooking: wrap((s, input: { bookingId: string; organizerId: string; reason: string }) => actions.cancelOverdueBooking(s, input)),
   postAnnouncement: wrap((s, input: { packageId: string; organizerId: string; title: string; text: string }) => actions.postAnnouncement(s, input)),
-  updateOrganizerProfile: wrap((s, input: { organizerId: string; brand: string; bio: string; gcashNumber: string; bankDetails: string }) => actions.updateOrganizerProfile(s, input)),
+  updateOrganizerProfile: wrap((s, input: { organizerId: string; brand: string; bio: string; gcashNumber: string }) => actions.updateOrganizerProfile(s, input)),
   submitVerificationDocs: wrap((s, input: actions.VerificationDocsInput) => actions.submitVerificationDocs(s, input)),
 
   // Accounts (demo-level salted password hashes)

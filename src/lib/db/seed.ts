@@ -94,7 +94,6 @@ export function createSeed(now: Date = new Date()): DbState {
       idDocName: "gov-id.jpg",
       permitDocName: "business-permit.pdf",
       gcashNumber: "0917 000 0011",
-      bankDetails: "Sample Bank · 0000-1111-22 · Tabing Dagat Trips",
     },
     {
       userId: "u_org2",
@@ -104,7 +103,6 @@ export function createSeed(now: Date = new Date()): DbState {
       idDocName: "gov-id.jpg",
       permitDocName: "business-permit.pdf",
       gcashNumber: "0917 000 0012",
-      bankDetails: "Sample Bank · 0000-3333-44 · Bundok at Bayan",
     },
     {
       userId: "u_org3",
@@ -114,7 +112,6 @@ export function createSeed(now: Date = new Date()): DbState {
       idDocName: null,
       permitDocName: null,
       gcashNumber: "",
-      bankDetails: "",
     },
   ];
 

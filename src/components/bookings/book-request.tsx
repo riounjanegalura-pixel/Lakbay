@@ -34,6 +34,7 @@ import { Card, EmptyState, Loading, Money, Notice, Skeleton } from "@/components
 import { hasDownPayment, splitDestination } from "@/components/trips/trip-meta";
 import { BookingProgress, requestJourney } from "./booking-progress";
 import { BIRTH_DATE_FORMAT, BirthDateField } from "./birth-date-field";
+import { BookingTermsSheet } from "./terms-sheet";
 
 function nameError(v: string, i: number): string | null {
   if (v.trim().length >= 2) return null;
@@ -171,6 +172,7 @@ function RequestForm({
   const [plan, setPlan] = useState<PaymentPlan>(downOpen ? "down_plus_balance" : "full");
   const [ruleError, setRuleError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
   const sending = useRef(false);
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const birthInputs = useRef<(HTMLDivElement | null)[]>([]);
@@ -198,6 +200,10 @@ function RequestForm({
   const total = prices.reduce((sum, p) => sum + p, 0);
   const down = prices.reduce((sum, p) => sum + Math.min(c.downPaymentPerSeat, p), 0);
   const { place, region } = splitDestination(c.destination);
+  const refundLine =
+    c.refundable === false
+      ? "This trip is non-refundable once payment is made."
+      : `Refunds follow this trip's policy${c.refundDaysBefore !== undefined ? `: cancel at least ${c.refundDaysBefore} days before departure` : ""}.`;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -225,6 +231,11 @@ function RequestForm({
       closeRef.current?.focus();
       return;
     }
+    setTermsOpen(true);
+  };
+
+  const book = () => {
+    if (sending.current) return;
     sending.current = true;
     setBusy(true);
     try {
@@ -247,6 +258,7 @@ function RequestForm({
     } catch (err) {
       sending.current = false;
       setBusy(false);
+      setTermsOpen(false);
       setRuleError(err instanceof RuleError ? err.message : "Something went wrong. Try again.");
     }
   };
@@ -557,6 +569,16 @@ function RequestForm({
           {announce}
         </p>
       </form>
+      {/* The key gives a fresh tick every time it opens: agreeing to one booking is not agreeing to the next. */}
+      <BookingTermsSheet
+        key={termsOpen ? "open" : "closed"}
+        open={termsOpen}
+        organizer={trip.organizer.brand}
+        refundSummary={refundLine}
+        busy={busy}
+        onConfirm={book}
+        onClose={() => setTermsOpen(false)}
+      />
     </>
   );
 }

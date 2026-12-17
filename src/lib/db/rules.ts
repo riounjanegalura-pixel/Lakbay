@@ -27,7 +27,6 @@ export const SWAP_CLOSE_DAYS = 3;
 export const LAKBAY_CUT = 0.1;
 /** Demo placeholders for where travelers send money. No real account. */
 export const LAKBAY_GCASH = "0900 000 0000";
-export const LAKBAY_BANK = "Bank 0000 0000 00 · Lakbay";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Paid seats against the minimum: is the trip sure to go? A receipt still waiting for review holds a slot but does not count. */

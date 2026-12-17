@@ -78,7 +78,6 @@ export interface Organizer {
   dotDocData?: string | null;
   verificationNote?: string;
   gcashNumber: string;
-  bankDetails: string;
 }
 
 export interface ItineraryDay {

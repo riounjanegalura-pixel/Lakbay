@@ -145,7 +145,6 @@ function worstCaseTrip(): TripView {
       idDocName: null,
       permitDocName: null,
       gcashNumber: "",
-      bankDetails: "",
     },
     organizerUser: { id: "u_x", name: "X", email: "", phone: "", role: "organizer" },
     slotsLeft: 0,

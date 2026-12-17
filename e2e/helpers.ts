@@ -48,6 +48,9 @@ export async function requestSeat(page: Page, tripName: RegExp, who = "Ben Lim")
   await page.getByLabel("Contact phone").fill("0917 555 0142");
   await page.getByRole("radio", { name: /pay in full/i }).check();
   await page.getByRole("button", { name: /book for 1 joiner/i }).click();
+  const terms = page.getByRole("dialog", { name: "Before you book" });
+  await terms.getByRole("checkbox").check();
+  await terms.getByRole("button", { name: "Confirm booking" }).click();
   await expect(page).toHaveURL(/\/bookings\//);
 }
 

@@ -2031,7 +2031,7 @@ export function postAnnouncement(state: DbState, input: { packageId: string; org
 
 export function updateOrganizerProfile(
   state: DbState,
-  input: { organizerId: string; brand: string; bio: string; gcashNumber: string; bankDetails: string },
+  input: { organizerId: string; brand: string; bio: string; gcashNumber: string },
 ): DbState {
   const s = clone(state);
   const o = must(s.organizers.find((x) => x.userId === input.organizerId), "Organizer not found.");
@@ -2039,7 +2039,6 @@ export function updateOrganizerProfile(
   o.brand = input.brand.trim();
   o.bio = input.bio.trim();
   o.gcashNumber = input.gcashNumber.trim();
-  o.bankDetails = input.bankDetails.trim();
   return s;
 }
 
@@ -2099,7 +2098,6 @@ export function signUp(
       idDocName: null,
       permitDocName: null,
       gcashNumber: "",
-      bankDetails: "",
     });
   }
   return { state: startSession(s, user.id, input.token, false, input.seenAt), userId: user.id };

@@ -56,7 +56,7 @@ function ProfileForm({ ctx, primary, onSaved }: { ctx: OrgCtx; primary: boolean;
     if (!brand.trim()) return brandRef.current?.focus();
     if (gcashErr) return document.getElementById("f-gcash")?.focus();
     try {
-      repo.updateOrganizerProfile({ organizerId: ctx.user.id, brand, bio, gcashNumber: gcash, bankDetails: o.bankDetails });
+      repo.updateOrganizerProfile({ organizerId: ctx.user.id, brand, bio, gcashNumber: gcash });
       setError(null);
       onSaved();
     } catch (err) {
