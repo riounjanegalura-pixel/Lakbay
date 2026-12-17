@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEMO_PASSWORD, SEED_HASH, SEED_SALT, hashPassword, newSalt, passwordError } from "./password";
+import { DEMO_PASSWORD, SEED_HASH, SEED_SALT, hashPassword, newSalt, passwordError, passwordMatches } from "./password";
 
 const RULE = "Use 8 or more characters with a letter and a number.";
 
@@ -22,5 +22,14 @@ describe("hashPassword", () => {
   });
   it("makes distinct salts", () => {
     expect(newSalt()).not.toBe(newSalt());
+  });
+});
+
+describe("passwordMatches", () => {
+  it("accepts only the right password, and never an account without one", async () => {
+    expect(await passwordMatches(DEMO_PASSWORD, SEED_SALT, SEED_HASH)).toBe(true);
+    expect(await passwordMatches("wrong-pass1", SEED_SALT, SEED_HASH)).toBe(false);
+    expect(await passwordMatches(DEMO_PASSWORD, undefined, undefined)).toBe(false);
+    expect(await passwordMatches(DEMO_PASSWORD, SEED_SALT, "")).toBe(false);
   });
 });

@@ -20,6 +20,16 @@ export async function hashPassword(password: string, salt: string): Promise<stri
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** hashPassword(password, salt) === hash, compared in constant time. False when the account has no saved password. */
+export async function passwordMatches(password: string, salt: string | undefined, hash: string | undefined): Promise<boolean> {
+  // Hash even without a saved password, so a missing account takes about as long as a wrong password.
+  const given = new TextEncoder().encode(await hashPassword(password, salt ?? "no-account"));
+  const right = new TextEncoder().encode(hash ?? "");
+  let diff = given.length ^ right.length;
+  for (let i = 0; i < given.length; i += 1) diff |= given[i] ^ (right[i] ?? 0);
+  return !!salt && !!hash && diff === 0;
+}
+
 export function newSalt(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 }

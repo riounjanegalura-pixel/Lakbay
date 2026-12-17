@@ -33,3 +33,9 @@ export function failed(e: unknown) {
   console.error(e);
   return Response.json({ error: "PayMongo could not be reached. Try again." }, { status: 502 });
 }
+
+/** The email could not go out. Logs a short line only: never the key, the request or an attachment. */
+export function mailFailed(e: unknown) {
+  console.error(`Mail failed: ${e instanceof Error ? e.message.slice(0, 200) : "unknown error"}`);
+  return Response.json({ error: "The email could not be sent. Try again." }, { status: 502 });
+}

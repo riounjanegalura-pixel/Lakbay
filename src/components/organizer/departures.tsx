@@ -31,6 +31,7 @@ import { BlockedButton, BornOn, DateAnswerChip, Facts, MoneyOutsideNote, Organiz
 import { RefundStateChip } from "./refunds";
 import { DepartureGroupChat } from "./group-chat";
 import { SwapReview } from "./swap-review";
+import { TicketUpload } from "./ticket-upload";
 
 /* ── List ───────────────────────────────────────────────────────────────── */
 
@@ -365,7 +366,7 @@ function Detail({ ctx, id }: { ctx: OrgCtx; id: string }) {
         ) : (
           <ul className="grid gap-3 xl:grid-cols-2 xl:items-start">
             {joiners.map((j) => (
-              <JoinerCard key={j.view.booking.id} joiner={j} organizerId={ctx.user.id} now={ctx.now} onCancelOverdue={() => setOverdueFor(j)} />
+              <JoinerCard key={j.view.booking.id} ctx={ctx} joiner={j} now={ctx.now} onCancelOverdue={() => setOverdueFor(j)} />
             ))}
           </ul>
         )}
@@ -654,7 +655,8 @@ function RescheduleDialog({
   );
 }
 
-function JoinerCard({ joiner, organizerId, now, onCancelOverdue }: { joiner: Joiner; organizerId: string; now: Date; onCancelOverdue: () => void }) {
+function JoinerCard({ ctx, joiner, now, onCancelOverdue }: { ctx: OrgCtx; joiner: Joiner; now: Date; onCancelOverdue: () => void }) {
+  const organizerId = ctx.user.id;
   const v = joiner.view;
   const b = v.booking;
   const j = organizerJourneyOf(v, now);
@@ -700,6 +702,7 @@ function JoinerCard({ joiner, organizerId, now, onCancelOverdue }: { joiner: Joi
           ["Remaining", <Money key="r" amount={v.remaining} className={v.overdue ? "text-danger" : undefined} />],
         ]}
       />
+      <TicketUpload db={ctx.db} booking={b} organizerId={organizerId} organizerEmail={ctx.user.email} />
       {v.overdue && v.graceEndsAt ? (
         <div className="mt-4 rounded-md border border-danger/25 bg-danger-wash/60 p-3">
           <p className="text-sm text-ink">

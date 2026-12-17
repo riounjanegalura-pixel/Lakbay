@@ -3,6 +3,7 @@
  * https://developers.brevo.com/reference/sendtransacemail
  */
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { safeFileName } from "./ticket-file";
 
 const key = () => process.env.BREVO_API_KEY?.trim() ?? "";
 const from = () => process.env.MAIL_FROM_ADDRESS?.trim() ?? "";
@@ -13,12 +14,35 @@ export const mailReady = () => !!key() && !!from();
 /** Sample accounts use .test addresses, which can never receive mail. */
 export const isSampleEmail = (email: string) => /\.test$/i.test(email.trim());
 
-export async function sendMail({ to, subject, text, html }: { to: string; subject: string; text: string; html: string }): Promise<void> {
+/**
+ * `attachment` goes to Brevo as `attachment: [{ name, content }]`, content in base64. Brevo picks the type from the
+ * name's extension (pdf, jpg, jpeg, png are on its allowed list), so the name is cleaned but keeps its extension.
+ */
+export async function sendMail({
+  to,
+  subject,
+  text,
+  html,
+  attachment,
+}: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  attachment?: { name: string; base64: string };
+}): Promise<void> {
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     cache: "no-store",
     headers: { "api-key": key(), "Content-Type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ sender: { email: from(), name: process.env.MAIL_FROM_NAME?.trim() || "Lakbay" }, to: [{ email: to }], subject, textContent: text, htmlContent: html }),
+    body: JSON.stringify({
+      sender: { email: from(), name: process.env.MAIL_FROM_NAME?.trim() || "Lakbay" },
+      to: [{ email: to }],
+      subject,
+      textContent: text,
+      htmlContent: html,
+      ...(attachment ? { attachment: [{ name: safeFileName(attachment.name), content: attachment.base64 }] } : {}),
+    }),
   });
   if (!res.ok) throw new Error(`Brevo answered ${res.status}: ${await res.text()}`);
 }

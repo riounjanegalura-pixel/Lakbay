@@ -22,7 +22,7 @@ import {
   type TravelerReportRow,
   type BookingView,
   type NextActionKind,
-  type TimelineEvent, isOpenRefund, refundSender, creditPreview, creditUsed
+  type TimelineEvent, isOpenRefund, refundSender, creditPreview, creditUsed, SELF_SENT_TICKET
 } from "@/lib/db/repo";
 import { formatDate, formatDateTime, formatDateRange, formatPeso, formatTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -284,6 +284,15 @@ export function BookingDetail({ id }: { id: string }) {
             <p>Reason: {b.dateChange.reason}</p>
             <p>
               It was {formatDateRange(b.dateChange.oldStart, b.dateChange.oldEnd)}, now {formatDateRange(b.dateChange.newStart, b.dateChange.newEnd)}.
+            </p>
+          </Notice>
+        ) : null}
+        {b.ticket ? (
+          <Notice tone="ok" icon="ticket" title={b.ticket.fileName === SELF_SENT_TICKET ? `Your organizer sent your ticket on ${formatDate(b.ticket.sentAt)}` : `Your ticket was emailed on ${formatDate(b.ticket.sentAt)}`}>
+            <p>
+              {b.ticket.fileName === SELF_SENT_TICKET
+                ? `${v.trip.organizer.brand} sent your transport ticket outside Lakbay. Message them if you did not get it.`
+                : `${v.trip.organizer.brand} sent your transport ticket to your email as an attachment. Check your spam folder if you can't find it.`}
             </p>
           </Notice>
         ) : null}

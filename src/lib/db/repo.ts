@@ -35,6 +35,8 @@ export {
   refundSender,
   releaseDate,
   releaseRefusal,
+  ticketRefusal,
+  SELF_SENT_TICKET,
   canRelease,
   heldAmount,
   creditPreview,
@@ -211,6 +213,8 @@ export const repo = {
   requestSwap: wrap((s, input: { bookingId: string; travelerId: string; index: number; name: string; birthdate: string }) => actions.requestSwap(s, input)),
   decideSwap: wrap((s, input: { bookingId: string; organizerId: string; approve: boolean }) => actions.decideSwap(s, input)),
   setCheckIn: wrap((s, input: { bookingId: string; organizerId: string; index: number; present: boolean }) => actions.setCheckIn(s, input)),
+  markTicketSent: wrap((s, input: { bookingId: string; organizerId: string; fileName: string }) => actions.markTicketSent(s, input)),
+  markTicketClaimed: wrap((s, input: { bookingId: string; organizerId: string }) => actions.markTicketClaimed(s, input)),
 
   markNotificationsRead: wrap((s, userId: string) => ({
     ...s,

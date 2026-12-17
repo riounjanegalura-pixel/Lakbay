@@ -240,6 +240,12 @@ export interface Booking {
   remindersSent?: string[];
   /** Snapshot of the package's refund terms when the booking was made. Older bookings may not have it (they use the package's current terms). */
   refundTerms?: RefundTerms;
+  /**
+   * The transport ticket (flight, bus, ferry) the organizer booked outside Lakbay and sent to the traveler.
+   * Only a record: the file itself is emailed and never stored. `fileName` is SELF_SENT_TICKET when the organizer sent it another way.
+   * Not the Lakbay e-ticket (the "Your e-ticket" notice).
+   */
+  ticket?: { fileName: string; sentAt: string; claimedAt?: string };
   createdAt: string;
   timeline: TimelineEvent[];
 }

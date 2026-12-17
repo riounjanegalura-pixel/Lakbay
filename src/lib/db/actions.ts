@@ -48,6 +48,8 @@ import {
   payMongoNeedsNoNumber,
   creditPreview,
   releaseRefusal,
+  ticketRefusal,
+  SELF_SENT_TICKET,
   QR_HOLD_MS,
   spendableCredits,
   CREDIT_DAYS,
@@ -2309,6 +2311,43 @@ export function setCheckIn(state: DbState, input: { bookingId: string; organizer
   if (!Number.isInteger(input.index) || input.index < 0 || input.index >= b.seats) throw new RuleError("Joiner not found.");
   const others = (b.checkedIn ?? []).filter((i) => i !== input.index);
   b.checkedIn = input.present ? [...others, input.index] : others;
+  return s;
+}
+
+// ── transport tickets (booked by the organizer outside Lakbay) ─────────────
+
+/**
+ * Records that the organizer sent the traveler their transport ticket: emailed through /api/ticket, or
+ * sent another way (fileName SELF_SENT_TICKET). Sending again replaces the date and clears an earlier claim.
+ * The in-app notice has its own title, not in EMAILED: the route already emailed the ticket itself.
+ */
+export function markTicketSent(state: DbState, input: { bookingId: string; organizerId: string; fileName: string }, now = nowOf(state)): DbState {
+  const s = clone(state);
+  const refusal = ticketRefusal(s, input.bookingId, input.organizerId);
+  if (refusal) throw new RuleError(refusal);
+  const fileName = input.fileName.trim().slice(0, 120);
+  if (!fileName) throw new RuleError("Name the ticket file.");
+  const b = bookingOf(s, input.bookingId);
+  b.ticket = { fileName, sentAt: iso(now) };
+  const name = packageOf(s, b.packageId).content.name;
+  notify(
+    s,
+    b.travelerId,
+    "Transport ticket sent",
+    fileName === SELF_SENT_TICKET ? `${name}: your organizer sent your transport ticket.` : `${name}: your organizer emailed your transport ticket. Check your inbox.`,
+    `/bookings/${b.id}`,
+    now,
+  );
+  return s;
+}
+
+/** The traveler confirmed they have the ticket. Only after it was sent. */
+export function markTicketClaimed(state: DbState, input: { bookingId: string; organizerId: string }, now = nowOf(state)): DbState {
+  const s = clone(state);
+  const b = bookingOf(s, input.bookingId);
+  ownPackage(s, b.packageId, input.organizerId);
+  if (!b.ticket) throw new RuleError("Send the ticket first.");
+  b.ticket = { ...b.ticket, claimedAt: iso(now) };
   return s;
 }
 

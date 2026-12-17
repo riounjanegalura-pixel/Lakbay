@@ -507,6 +507,23 @@ export function releaseRefusal(s: DbState, bookingId: string, now: Date): string
   return null;
 }
 
+/** Stored as the ticket's file name when the organizer sent the ticket outside Lakbay. Not a file name on purpose (no extension). */
+export const SELF_SENT_TICKET = "Sent by the organizer";
+
+/**
+ * Why this organizer can't send a transport ticket for this booking (null = they can).
+ * The screen, the action and the /api/ticket route share it. A ticket needs the whole price paid.
+ */
+export function ticketRefusal(s: DbState, bookingId: string, organizerId: string): string | null {
+  const b = s.bookings.find((x) => x.id === bookingId);
+  const pkg = b && s.packages.find((p) => p.id === b.packageId);
+  if (!b || !pkg) return "Booking not found.";
+  if (pkg.organizerId !== organizerId) return "Only this trip's organizer can send its tickets.";
+  if (b.status !== "confirmed" && b.status !== "completed") return "Only a confirmed booking can get a ticket.";
+  if (b.paymentStatus !== "fully_paid") return "Ticket needs full payment.";
+  return null;
+}
+
 export function canRelease(s: DbState, bookingId: string, now: Date): boolean {
   return releaseRefusal(s, bookingId, now) === null;
 }
