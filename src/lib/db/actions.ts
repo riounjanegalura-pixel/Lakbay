@@ -1933,7 +1933,7 @@ function refundActor(s: DbState, pkg: Package, actorId: string): "organizer" | "
 }
 
 /** Whoever holds the money sent it back outside the app and records the reference here. */
-export function recordRefund(state: DbState, input: { refundId: string; actorId: string; reference: string; claimLinks?: string[]; payMongo?: boolean }, now = nowOf(state)): DbState {
+export function recordRefund(state: DbState, input: { refundId: string; actorId: string; reference: string; claimLinks?: string[]; payMongo?: boolean; accountId?: string }, now = nowOf(state)): DbState {
   const s = clone(state);
   const { r, b, pkg } = refundOf(s, input.refundId);
   const actor = refundActor(s, pkg, input.actorId);
@@ -1944,6 +1944,11 @@ export function recordRefund(state: DbState, input: { refundId: string; actorId:
   const byPayMongo = input.payMongo && actor === "admin" && payMongoNeedsNoNumber(s.payments.filter((p) => p.bookingId === b.id), s.refunds.filter((x) => x.bookingId === b.id));
   if (!b.refundGcash && !input.claimLinks?.length && !byPayMongo && r.amount > 0)
     throw new RuleError("The traveler has not given a GCash number for this refund yet.");
+  if (input.accountId !== undefined) {
+    if (actor !== "admin") throw new RuleError("Only Lakbay sends from a sending account.");
+    if (!s.sendingAccounts?.some((a) => a.id === input.accountId)) throw new RuleError("That sending account was not found.");
+    r.accountId = input.accountId;
+  }
   if (input.claimLinks?.length) r.claimLinks = input.claimLinks;
   finishRefund(s, b, r, reference, actor, now);
   notify(s, b.travelerId, "Refund sent", input.claimLinks?.length ? `${pkg.content.name}: open your booking and claim your refund within 3 days.` : `${pkg.content.name}: your refund was sent. Reference ${reference}.`, `/bookings/${b.id}`, now);
@@ -2311,6 +2316,32 @@ export function setCheckIn(state: DbState, input: { bookingId: string; organizer
 
 function assertAdmin(s: DbState, adminId: string) {
   if (s.users.find((u) => u.id === adminId)?.role !== "admin") throw new RuleError("Only an administrator can do that.");
+}
+
+/** An account Lakbay sends refunds from. Only an admin manages them. */
+export function saveSendingAccount(state: DbState, input: { actorId: string; kind: "gcash" | "bank"; name: string; number: string }, now = nowOf(state)): DbState {
+  const s = clone(state);
+  assertAdmin(s, input.actorId);
+  const name = input.name.trim();
+  if (!name) throw new RuleError("Give the account a name.");
+  let number = input.number.trim();
+  if (input.kind === "gcash") {
+    const n = gcashNumber(number);
+    if (!n) throw new RuleError(PHONE_ERROR);
+    number = n;
+  } else if (!number) throw new RuleError("Enter the account number.");
+  s.sendingAccounts = [...(s.sendingAccounts ?? []), { id: nextId(s, "sa"), kind: input.kind, name, number }];
+  audit(s, input.actorId, "Added a sending account", name, now);
+  return s;
+}
+
+export function removeSendingAccount(state: DbState, input: { actorId: string; id: string }, now = nowOf(state)): DbState {
+  const s = clone(state);
+  assertAdmin(s, input.actorId);
+  const a = must(s.sendingAccounts?.find((x) => x.id === input.id), "Account not found.");
+  s.sendingAccounts = s.sendingAccounts!.filter((x) => x.id !== input.id);
+  audit(s, input.actorId, "Removed a sending account", a.name, now);
+  return s;
 }
 
 export function reviewOrganizer(

@@ -382,7 +382,12 @@ export interface Refund {
   keepsBooking?: boolean;
   /** Older data: the part that goes back to the credit it came from instead of as cash (`amount` is the cash part). */
   fundCredit?: number;
+  /** The sending account Lakbay used for this refund (admin refunds only). */
+  accountId?: string;
 }
+
+/** An account Lakbay sends refunds from. */
+export type SendingAccount = { id: string; kind: "gcash" | "bank"; name: string; number: string };
 
 export interface Review {
   id: string;
@@ -478,6 +483,8 @@ export interface DbState {
   bookings: Booking[];
   payments: Payment[];
   refunds: Refund[];
+  /** Older saved data has none. */
+  sendingAccounts?: SendingAccount[];
   reviews: Review[];
   questions: Question[];
   messages: Message[];

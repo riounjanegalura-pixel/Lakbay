@@ -100,7 +100,7 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
         title="Record the refund as sent"
         description={sending ? `${formatPeso(sending.refund.amount)} to ${sending.view.booking.travelerNames[0]}` : undefined}
         label="Reference number"
-        hint="From the GCash or bank transfer you made."
+        hint="From the GCash transfer you made."
         missingMessage="Enter the reference number of the money you sent."
         confirmLabel="Record refund sent"
         confirmIcon="refund"
@@ -188,7 +188,7 @@ function RefundCard({
         </details>
       ) : mine ? (
         <p className="mt-4 text-ink-2">
-          Send <Money amount={rf.amount} className="font-semibold text-ink" /> to {lead} by GCash or bank transfer (
+          Send <Money amount={rf.amount} className="font-semibold text-ink" /> to {lead} by GCash (
           <span className="font-mono tabular">{b.refundGcash}</span>), then record the reference number here.
         </p>
       ) : rf.status === "rejected" || rf.status === "recorded" ? (

@@ -1,6 +1,7 @@
 "use client";
 
 import { PayMongoRefund, refundableQr } from "./paymongo-refund";
+import Link from "next/link";
 import { useState } from "react";
 import { adminRefunds, latePaymentsForAdmin, refundSender, payMongoNeedsNoNumber, repo, type LatePaymentRow, type RefundRow, refundDueBy } from "@/lib/db/repo";
 import { KIND_LABEL, METHOD } from "@/components/bookings/booking-labels";
@@ -9,6 +10,8 @@ import { formatDate, formatDateTime, formatPeso } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
+import { Sheet } from "@/components/ui/sheet";
+import { SelectField } from "@/components/ui/field";
 import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { RefundSteps } from "@/components/bookings/refund-steps";
 import { BlockedButton, Facts, PageHead, ReasonDialog, useFlash } from "@/components/organizer/kit";
@@ -27,6 +30,10 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
   const [deciding, setDeciding] = useState<{ row: LatePaymentRow; decision: LateDecision } | null>(null);
   const flash = useFlash();
   const [sending, setSending] = useState<RefundRow | null>(null);
+  const [byHand, setByHand] = useState(false);
+  const [accountPick, setAccountPick] = useState("");
+  const accounts = ctx.db.sendingAccounts ?? [];
+  const accountId = accounts.some((a) => a.id === accountPick) ? accountPick : accounts[0]?.id;
   const [error] = useState<{ id: string; text: string } | null>(null);
 
   type Row = {
@@ -156,9 +163,9 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
                     {mine && !canSend(r) ? (
                       <p className="text-sm text-ink-2">Waiting for {lead} to take it as Lakbay credit or add a GCash number for cash.</p>
                     ) : mine ? (
-                      <Button variant={"primary"} onClick={() => setSending(r)} aria-haspopup="dialog">
+                      <Button variant={"primary"} onClick={() => { setByHand(false); setSending(r); }} aria-haspopup="dialog">
                         <Icon name="refund" size={18} />
-                        Record refund sent<span className="sr-only"> to {lead}</span>
+                        Process refund<span className="sr-only"> for {lead}</span>
                       </Button>
                     ) : (
                       <p className="text-sm text-ink-2">
@@ -170,8 +177,36 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
     );
   };
 
+  const qrIds = sending ? refundableQr(sending.view.payments, sending.view.refunds) : [];
+  const viaPayMongo = qrIds.length > 0 && !byHand;
+  const refundBody = sending ? (
+    <>
+      <Facts
+        items={[
+          ["GCash number", <span key="g" className="font-mono tabular">{sending.view.booking.refundGcash ?? "Not given yet"}</span>],
+          ["Amount", <Money key="a" amount={sending.refund.amount} />],
+        ]}
+      />
+      {accounts.length ? (
+        <SelectField label="Send from" value={accountId ?? ""} onChange={(e) => setAccountPick(e.target.value)}>
+          {accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name} ({a.kind === "gcash" ? "GCash" : "Bank account"} {a.number})
+            </option>
+          ))}
+        </SelectField>
+      ) : (
+        <p className="text-sm text-ink-2">
+          No sending account yet. Adding one on <Link href="/admin/billing" className="font-semibold underline">Billing</Link> is optional but recommended. You can still record this refund without one.
+        </p>
+      )}
+      <p>{sending.refund.keepsBooking ? "Only the extra goes back. The booking stays." : "Recording cancels the booking if it is still active."}</p>
+    </>
+  ) : null;
+
   return (
     <>
+      <p className="mb-2 text-sm font-semibold text-ink-2">Test mode: no real money moves</p>
       <PageHead title="Refunds">
         Every refund here is owed back, with no approval step. While Lakbay holds the money you send it to the traveler&apos;s GCash and record the reference; after release the organizer does.
       </PageHead>
@@ -256,43 +291,56 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
       </ReasonDialog>
 
       <ReasonDialog
-        open={sending !== null}
+        open={sending !== null && !viaPayMongo}
         onClose={() => setSending(null)}
-        title="Record the refund as sent"
+        title="Process refund"
         description={sending ? `${formatPeso(sending.refund.amount)} to ${sending.view.booking.travelerNames[0]}` : undefined}
         label="Reference number"
-        hint="From the GCash or bank transfer you made."
+        hint="From the GCash transfer you made."
         missingMessage="Enter the reference number of the money you sent."
         confirmLabel="Record refund sent"
         confirmIcon="refund"
         confirmVariant="primary"
         onConfirm={(reference) => {
           if (!sending) return;
-          repo.recordRefund({ refundId: sending.refund.id, actorId: ctx.user.id, reference });
+          repo.recordRefund({ refundId: sending.refund.id, actorId: ctx.user.id, reference, accountId });
           flash.show(<>Recorded the refund to {sending.view.booking.travelerNames[0]}.</>);
           setSending(null);
         }}
       >
-        <p>{sending?.refund.keepsBooking ? "Only the extra goes back. The booking stays." : "Recording cancels the booking if it is still active."}</p>
-        {sending && refundableQr(sending.view.payments, sending.view.refunds).length ? (
-          <PayMongoRefund
-            intentIds={refundableQr(sending.view.payments, sending.view.refunds)}
-            test={sending.view.payments.some((p) => p.method === "qr" && p.test)}
-            onDone={(reference, claimLinks) => {
-              repo.recordRefund({ refundId: sending.refund.id, actorId: ctx.user.id, reference, claimLinks, payMongo: true });
-              flash.show(
-                <>
-                  {reference.startsWith("TEST-") ? "Refund simulated for" : "PayMongo is refunding"} {sending.view.booking.travelerNames[0]}.
-                </>,
-              );
-              setSending(null);
-            }}
-          />
-        ) : null}
-        <p className="font-semibold">
-          {sending && !sending.view.booking.refundGcash ? "No GCash number yet, so send this one through PayMongo." : "Sending it yourself? Record the transfer reference."}
-        </p>
+        {refundBody}
+        {sending && qrIds.length ? (
+          <Notice tone="warn" icon="alert" title="Recording by hand">
+            Nothing is sent through PayMongo. The traveler is marked as paid back, so only record this after you sent the money yourself.
+          </Notice>
+        ) : (
+          <p className="font-semibold">Send the money yourself, then enter the reference number below.</p>
+        )}
       </ReasonDialog>
+
+      <Sheet open={sending !== null && viaPayMongo} onClose={() => setSending(null)} title="Process refund" description={sending ? `${formatPeso(sending.refund.amount)} to ${sending.view.booking.travelerNames[0]}` : undefined}>
+        <div className="space-y-4 text-ink-2">
+          {refundBody}
+          {sending ? (
+            <PayMongoRefund
+              intentIds={qrIds}
+              test={sending.view.payments.some((p) => p.method === "qr" && p.test)}
+              onDone={(reference, claimLinks) => {
+                repo.recordRefund({ refundId: sending.refund.id, actorId: ctx.user.id, reference, claimLinks, payMongo: true, accountId });
+                flash.show(
+                  <>
+                    {reference.startsWith("TEST-") ? "Refund simulated for" : "PayMongo is refunding"} {sending.view.booking.travelerNames[0]}.
+                  </>,
+                );
+                setSending(null);
+              }}
+            />
+          ) : null}
+          <button type="button" className="text-sm font-semibold underline" onClick={() => setByHand(true)}>
+            PayMongo could not send it? Record it as sent by hand
+          </button>
+        </div>
+      </Sheet>
     </>
   );
 }

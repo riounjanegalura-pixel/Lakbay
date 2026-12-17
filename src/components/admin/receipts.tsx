@@ -125,7 +125,7 @@ function Receipts({ ctx }: { ctx: AdminCtx }) {
         title="Refund the money received"
         description={returning ? `${formatPeso(returning.payment.amount)} to ${lead(returning)}` : undefined}
         label="Reference number"
-        hint="From the GCash or bank transfer you made."
+        hint="From the GCash transfer you made."
         missingMessage="Enter the reference number of the money you sent."
         confirmLabel="Record refund sent"
         confirmIcon="refund"
@@ -164,7 +164,7 @@ function Receipts({ ctx }: { ctx: AdminCtx }) {
           flash.show(<>Rejected. {r.view.booking.travelerNames[0]} can see your reason and pay again.</>);
         }}
       >
-        <p>Check the GCash or bank account first. If the money arrived, verify it even when the picture is not clear. Reject only when nothing arrived.</p>
+        <p>Check your GCash account first. If the money arrived, verify it even when the picture is not clear. Reject only when nothing arrived.</p>
       </ReasonDialog>
     </>
   );
