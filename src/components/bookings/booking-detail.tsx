@@ -310,7 +310,8 @@ export function BookingDetail({ id }: { id: string }) {
           <NextActionCard v={v} review={review} />
         )}
         {/* Every booking with money owed back answers it here, whatever its status. */}
-        {openRefund ? (
+        {/* Once the traveler has given a GCash number (at cancel time) there is nothing left to choose here. */}
+        {openRefund && !b.refundGcash ? (
           <section id="refund" aria-label="Get your money back" className="scroll-mt-4">
             <RefundChoice booking={b} refund={openRefund} />
           </section>

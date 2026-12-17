@@ -72,7 +72,7 @@ export function CancelView({ id }: { id: string }) {
               <p className="text-sm text-ink-3">
                 {open.origin === "traveler" ? "Sent" : "Opened"} <span className="tabular">{formatDateTime(open.requestedAt)}</span>. {words.line}
               </p>
-              <RefundChoice booking={b} refund={open} />
+              {b.refundGcash ? null : <RefundChoice booking={b} refund={open} />}
               <div className="flex flex-wrap gap-2">
                 <ButtonLink href={back} variant="secondary">
                   Back to booking details
