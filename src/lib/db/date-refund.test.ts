@@ -96,3 +96,18 @@ describe("the refund window stays on the old date after a move", () => {
     expect(n.credits.some((c) => c.sourceBookingId === m.id)).toBe(true);
   });
 });
+
+describe("declining new dates and taking cash", () => {
+  it("saves the GCash number given in the same step, so nothing is asked again after cancelling", () => {
+    const m = moved({ refundable: false });
+    const n = respondToDateChange(m.s, { bookingId: m.id, travelerId: "u_ana", accept: false, choice: "refund", refundGcash: "0917 123 4567" }, NOW);
+    expect(n.bookings.find((b) => b.id === m.id)?.refundGcash).toBe("09171234567");
+    expect(n.refunds.find((r) => r.bookingId === m.id)?.status).toBe("approved");
+  });
+
+  it("refuses a number that is not a GCash number and leaves the booking as it was", () => {
+    const m = moved({ refundable: false });
+    expect(() => respondToDateChange(m.s, { bookingId: m.id, travelerId: "u_ana", accept: false, choice: "refund", refundGcash: "123" }, NOW)).toThrow(/number/i);
+    expect(m.s.bookings.find((b) => b.id === m.id)?.status).toBe("confirmed");
+  });
+});

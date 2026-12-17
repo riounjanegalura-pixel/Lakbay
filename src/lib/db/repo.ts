@@ -116,7 +116,7 @@ export const repo = {
   releasePayout: wrap((s, input: { adminId: string; bookingId: string }) => actions.releasePayout(s, input)),
   cancelBooking: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.cancelBooking(s, input)),
 
-  respondToDateChange: wrap((s, input: { bookingId: string; travelerId: string; accept: boolean; choice?: "refund" | "credit" }) => actions.respondToDateChange(s, input)),
+  respondToDateChange: wrap((s, input: { bookingId: string; travelerId: string; accept: boolean; choice?: "refund" | "credit"; refundGcash?: string }) => actions.respondToDateChange(s, input)),
   /** Cancel a paid booking inside the refund window: Lakbay credit at once, paid minus the processing fee. */
   cancelForRefund: wrap((s, input: { bookingId: string; travelerId: string; reason?: string; gcash?: string }) => actions.cancelForRefund(s, input)),
   cancelForCredit: wrap((s, input: { bookingId: string; travelerId: string; reason?: string }) => actions.cancelForCredit(s, input)),

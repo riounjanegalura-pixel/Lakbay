@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
- 
+  PHONE_ERROR,
+  REFUND_DAYS,
+  gcashNumber,
   bookingView,
   chatStatus,
   currentUser,
@@ -27,6 +29,8 @@ import {
 import { formatDate, formatDateTime, formatDateRange, formatPeso, formatTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { Field, Input } from "@/components/ui/field";
+import { ConfirmNumberDialog } from "./confirm-number-dialog";
 import { errorText } from "@/components/organizer/kit";
 import { StatusChip, Chip } from "@/components/ui/chip";
 import { Countdown } from "@/components/ui/countdown";
@@ -147,7 +151,7 @@ function RefundOutcome({ v }: { v: BookingView }) {
           <Money amount={r.amount} className="text-lg font-semibold" />
           {r.amount < v.paid ? <span className="text-sm text-ink-3"> of {formatPeso(v.paid)} paid</span> : null}
         </span>
-        <RefundChip status={r.status} />
+        {isOpenRefund(r) ? null : <RefundChip status={r.status} />}
       </p>
       <RefundSteps refund={r} className="mt-2" />
       <p className="mt-1 text-sm text-ink-2">
@@ -156,7 +160,9 @@ function RefundOutcome({ v }: { v: BookingView }) {
             Recorded as sent on <span className="tabular">{formatDateTime(r.recordedAt)}</span>{r.reference ? <>, reference <span className="font-mono">{r.reference}</span></> : null}.
           </>
         ) : r.status === "approved" ? (
-          `${refundSender(v.booking) === "organizer" ? org : "Lakbay"} sends it to you, then records it here.`
+          v.booking.refundGcash
+            ? `${refundSender(v.booking) === "organizer" ? org : "Lakbay"} sends it to ${v.booking.refundGcash}, then records it here.`
+            : "Choose below how you want it."
         ) : (
           m.detail
         )}
@@ -533,6 +539,9 @@ function SuspendedChoice({ v, userId }: { v: BookingView; userId: string }) {
 function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: Date }) {
   const [confirming, setConfirming] = useState(false);
   const [choice, setChoice] = useState<"refund" | "credit">("refund");
+  const [gcash, setGcash] = useState(v.booking.refundGcash ?? "");
+  const [numberError, setNumberError] = useState<string | null>(null);
+  const [confirmingNumber, setConfirmingNumber] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ kind: "accepted" | "declined"; paid: number; refund: boolean } | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -578,7 +587,9 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
                   ? `${formatPeso(v.credit.total)} is now Lakbay credit for any trip, usable until ${formatDate(v.credit.expiresOn)}.`
                   : done.refund
                   ? approved
-                    ? `A full refund of ${formatPeso(approved.amount)} is owed back to you. Choose Lakbay credit or add your GCash number on this page.`
+                    ? v.booking.refundGcash
+                      ? `A full refund of ${formatPeso(approved.amount)} will be sent to ${v.booking.refundGcash} within ${REFUND_DAYS} days.`
+                      : `A full refund of ${formatPeso(approved.amount)} is owed back to you. Choose how you want it on this page.`
                     : "Everything you paid was already refunded, so there is nothing more to send back."
                   : "Nothing more to send back."}
             </Notice>
@@ -608,13 +619,34 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
     const paid = v.paid;
     const refund = v.dateRefund;
     try {
-      repo.respondToDateChange({ bookingId: b.id, travelerId: userId, accept, ...(!accept && offerFund ? { choice } : {}) });
+      repo.respondToDateChange({
+        bookingId: b.id,
+        travelerId: userId,
+        accept,
+        ...(!accept && offerFund ? { choice } : {}),
+        ...(!accept && wantsNumber ? { refundGcash: gcash } : {}),
+      });
       setConfirming(false);
+      setConfirmingNumber(false);
       setDone({ kind: accept ? "accepted" : "declined", paid, refund: refund && !(offerFund && choice === "credit") });
     } catch (err) {
       setConfirming(false);
+      setConfirmingNumber(false);
       setError(errorText(err));
     }
+  };
+
+  // Cash is asked for its number here, in the same step as the cancel, so nothing is left to choose afterwards.
+  const takesCash = !(offerFund && choice === "credit");
+  const wantsNumber = takesCash && refundDue > 0;
+  const cancelNow = () => {
+    if (!wantsNumber) return answer(false);
+    if (!gcashNumber(gcash)) {
+      setNumberError(PHONE_ERROR);
+      return;
+    }
+    setNumberError(null);
+    setConfirmingNumber(true);
   };
 
   const waitingReceipt = v.payments.some((p) => p.status === "submitted");
@@ -702,17 +734,25 @@ function DateAnswer({ v, userId, now }: { v: BookingView; userId: string; now: D
               A receipt still being checked is not counted and is closed. If you sent that money, message {org} about it.
             </p>
           ) : null}
+          {wantsNumber ? (
+            <Field label="Your GCash number for the refund" hint="Cash is sent to this number. You can correct it until it is sent." error={numberError ?? undefined}>
+              {(ids) => (
+                <Input {...ids} type="tel" placeholder="+63 917 123 4567" inputMode="tel" autoComplete="off" maxLength={20} value={gcash} onChange={(e) => setGcash(e.target.value)} className="font-mono tabular" />
+              )}
+            </Field>
+          ) : null}
           <p className="text-sm text-ink-3">This can&apos;t be undone.</p>
         </div>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={() => setConfirming(false)}>
             Keep my booking
           </Button>
-          <Button variant="danger" onClick={() => answer(false)}>
+          <Button variant="danger" onClick={cancelNow}>
             {cancelLabel}
           </Button>
         </div>
       </Sheet>
+      <ConfirmNumberDialog open={confirmingNumber} number={gcashNumber(gcash) ?? ""} onYes={() => answer(false)} onChange={() => setConfirmingNumber(false)} />
     </section>
   );
 }
@@ -776,7 +816,8 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
   const rejected = [...v.payments].reverse().find((p) => p.status === "rejected");
   const icon: IconName = terminal ? "info" : waiting ? "clock" : yours ? "arrow-right" : "check";
   // A closed booking's refund is shown in the card itself; its cancel page has nothing to do.
-  const href = a.kind === "refund_pending" ? (yours ? "#refund" : undefined) : a.href;
+  // The refund choice sits right below this card, so there is no button to it.
+  const href = a.kind === "refund_pending" ? undefined : a.href;
   const cta = href ? (CTA[a.kind] ?? a.label) : null;
 
   return (
