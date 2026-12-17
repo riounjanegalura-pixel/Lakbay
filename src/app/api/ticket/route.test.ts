@@ -82,12 +82,14 @@ describe("POST /api/ticket", () => {
     expect(brevo()).toHaveLength(0);
   });
 
-  it("refuses another organizer and a booking that is not fully paid", async () => {
-    const { brevo } = shared();
+  it("refuses another organizer and a booking that is not confirmed", async () => {
+    const { brevo } = shared((s) => {
+      s.bookings.find((b) => b.id === "bk_103")!.status = "cancelled";
+    });
     const other = await POST(form({ email: "liza@example.test" }));
     expect(other.status).toBe(409);
     const down = await POST(form({ bookingId: "bk_103" }));
-    expect((await down.json()).error).toBe("Ticket needs full payment.");
+    expect((await down.json()).error).toMatch(/confirmed booking/);
     expect(brevo()).toHaveLength(0);
   });
 

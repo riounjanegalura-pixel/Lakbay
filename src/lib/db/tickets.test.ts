@@ -21,10 +21,10 @@ describe("ticketRefusal", () => {
     expect(ticketRefusal(s, "bk_107", "u_org1")).toBeNull();
   });
 
-  it("refuses a booking with only the down payment", () => {
+  it("allows a booking with only the down payment", () => {
     const s = fresh();
     expect(booking(s, "bk_103").paymentStatus).toBe("partially_paid");
-    expect(ticketRefusal(s, "bk_103", "u_org1")).toBe("Ticket needs full payment.");
+    expect(ticketRefusal(s, "bk_103", "u_org1")).toBeNull();
   });
 
   it("refuses a cancelled booking even if it was fully paid", () => {
@@ -65,9 +65,11 @@ describe("markTicketSent", () => {
     expect(SELF_SENT_TICKET).not.toMatch(/\.[a-z]{3,4}$/i);
   });
 
-  it("refuses anyone but the trip's organizer, and bookings that are not fully paid", () => {
+  it("refuses anyone but the trip's organizer, and bookings that are not confirmed", () => {
     expect(() => markTicketSent(fresh(), { bookingId: "bk_107", organizerId: "u_org2", fileName: "a.pdf" }, NOW)).toThrow(/organizer/);
-    expect(() => markTicketSent(fresh(), { bookingId: "bk_103", organizerId: "u_org1", fileName: "a.pdf" }, NOW)).toThrow("Ticket needs full payment.");
+    const s = fresh();
+    booking(s, "bk_103").status = "cancelled";
+    expect(() => markTicketSent(s, { bookingId: "bk_103", organizerId: "u_org1", fileName: "a.pdf" }, NOW)).toThrow(/confirmed booking/);
   });
 
   it("needs a file name", () => {
