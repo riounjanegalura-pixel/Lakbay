@@ -1,6 +1,7 @@
 /**
  * Checks for a transport ticket file. The organizer's screen and the /api/ticket route use the same ones.
- * The file is only passed on to the email: it is never stored.
+ * A file chosen when emailing a ticket is only passed on to the email: it is never stored.
+ * A file attached to a package is kept with the package, so it has a smaller limit.
  */
 
 /** 4 MB. Leaves room under the platform's ~4.5 MB request body limit for the rest of the form. */
@@ -43,4 +44,30 @@ export function safeFileName(name: string): string {
   const stem = (ext ? clean.slice(0, -(ext.length + 1)) : clean).replace(/^\.+/, "").trim();
   const tail = ext ? clean.slice(-(ext.length + 1)) : "";
   return `${(stem || "ticket").slice(0, 100 - tail.length)}${tail}`;
+}
+
+/** 500 KB. A package's ticket file lives in the shared record, so it stays small. */
+export const PACKAGE_TICKET_MAX_BYTES = 500 * 1024;
+
+/** What is wrong with a file meant to be attached to a package (null = fine). */
+export function packageTicketProblem(file: { name: string; type: string; size: number }): string | null {
+  const base = ticketFileProblem(file);
+  if (base) return base;
+  if (file.size > PACKAGE_TICKET_MAX_BYTES) return "That file is over 500 KB. Attach a smaller file, or email the ticket file by hand later.";
+  return null;
+}
+
+export function readAsDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error("The file could not be read."));
+    r.readAsDataURL(file);
+  });
+}
+
+/** The File for a data URL saved on a package. */
+export async function fileFromDataUrl(name: string, type: string, data: string): Promise<File> {
+  const blob = await (await fetch(data)).blob();
+  return new File([blob], name, { type });
 }

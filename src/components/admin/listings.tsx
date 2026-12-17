@@ -544,6 +544,7 @@ export const FIELD_LABEL: Record<keyof PackageContent, string> = {
   refundable: "Refundable",
   refundDaysBefore: "Refund window",
   photos: "Photos",
+  ticketFile: "Ticket file",
 };
 
 function Changes({ row }: { row: ListingRow }) {
@@ -667,6 +668,8 @@ function FieldValue({ field, value }: { field: keyof PackageContent; value: Pack
       return <ItemList items={value as string[]} empty="None" />;
     case "photos":
       return <Photos photos={value as string[]} />;
+    case "ticketFile":
+      return <span className="[overflow-wrap:anywhere]">{value ? (value as { name: string }).name : "None"}</span>;
     default:
       return <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{(value as string) || "—"}</span>;
   }

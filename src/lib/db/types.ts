@@ -129,6 +129,20 @@ export interface PackageContent {
   /** Refund requests are accepted until this many days before departure. Unset = until the day before departure (refunds close at 00:00 Manila on the start day). */
   refundDaysBefore?: number;
   photos: string[];
+  /**
+   * The transport ticket the organizer attached when making the package. It is kept in the shared record (so keep it small
+   * and free of personal details) and is only sent when the organizer chooses to email it to a booking.
+   */
+  ticketFile?: PackageTicketFile;
+}
+
+export interface PackageTicketFile {
+  name: string;
+  /** image/jpeg, image/png or application/pdf. */
+  type: string;
+  size: number;
+  /** The file as a data URL. */
+  data: string;
 }
 
 /** One package = one dated departure. Duplicate it to repeat a trip. */
@@ -244,7 +258,7 @@ export interface Booking {
   /**
    * The transport ticket (flight, bus, ferry) the organizer booked outside Lakbay and sent to the traveler.
    * Only a record: the file itself is emailed and never stored. `fileName` is SELF_SENT_TICKET when the organizer sent it another way.
-   * Not the Lakbay e-ticket (the "Your e-ticket" notice).
+   * Lakbay never sends a ticket by itself: the organizer chooses when to email it.
    */
   ticket?: { fileName: string; sentAt: string; claimedAt?: string };
   createdAt: string;

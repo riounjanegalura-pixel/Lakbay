@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { repo, ticketRefusal, SELF_SENT_TICKET, type Booking, type DbState } from "@/lib/db/repo";
+import { repo, ticketRefusal, SELF_SENT_TICKET, type Booking, type DbState, type PackageTicketFile } from "@/lib/db/repo";
 import { formatDate } from "@/lib/format";
-import { TICKET_ACCEPT, safeFileName, ticketFileProblem } from "@/lib/ticket-file";
+import { TICKET_ACCEPT, fileFromDataUrl, safeFileName, ticketFileProblem } from "@/lib/ticket-file";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Field, Input } from "@/components/ui/field";
@@ -23,6 +23,7 @@ export function TicketUpload({ db, booking, organizerId, organizerEmail }: { db:
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const refusal = ticketRefusal(db, booking.id, organizerId);
+  const attached = db.packages.find((p) => p.id === booking.packageId)?.content.ticketFile;
   const t = booking.ticket;
   // Cancelled or never confirmed: nothing to say about a ticket.
   if (!t && booking.status !== "confirmed" && booking.status !== "completed") return null;
@@ -76,7 +77,7 @@ export function TicketUpload({ db, booking, organizerId, organizerEmail }: { db:
         <div className="mt-2 flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" onClick={() => setOpen(true)} aria-haspopup="dialog">
             <Icon name="upload" size={16} />
-            {t ? "Send again" : "Upload ticket"}
+            {t ? "Send again" : attached ? "Send the ticket" : "Upload ticket"}
           </Button>
           {t && !t.claimedAt ? (
             <Button variant="quiet" size="sm" onClick={() => run(() => repo.markTicketClaimed({ bookingId: booking.id, organizerId }), "Marked claimed.")}>
@@ -95,10 +96,11 @@ export function TicketUpload({ db, booking, organizerId, organizerEmail }: { db:
           ) : null}
         </div>
       ) : null}
-      <Sheet open={open} onClose={() => setOpen(false)} title={t ? "Send the ticket again" : "Upload ticket"} description={`${booking.travelerNames[0]} · ${booking.id}`} dismiss="closerequest">
+      <Sheet open={open} onClose={() => setOpen(false)} title={t ? "Send the ticket again" : attached ? "Send the ticket" : "Upload ticket"} description={`${booking.travelerNames[0]} · ${booking.id}`} dismiss="closerequest">
         {open ? (
           <TicketForm
             bookingId={booking.id}
+            attached={attached}
             organizerEmail={organizerEmail}
             onSent={(fileName) => {
               setOpen(false);
@@ -112,8 +114,10 @@ export function TicketUpload({ db, booking, organizerId, organizerEmail }: { db:
   );
 }
 
-function TicketForm({ bookingId, organizerEmail, onSent, onCancel }: { bookingId: string; organizerEmail: string; onSent: (fileName: string) => void; onCancel: () => void }) {
+function TicketForm({ bookingId, attached, organizerEmail, onSent, onCancel }: { bookingId: string; attached?: PackageTicketFile; organizerEmail: string; onSent: (fileName: string) => void; onCancel: () => void }) {
   const [file, setFile] = useState<File | null>(null);
+  // The file attached to the package is used unless the organizer picks another one here.
+  const [useAttached, setUseAttached] = useState(!!attached);
   const [password, setPassword] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -122,8 +126,18 @@ function TicketForm({ bookingId, organizerEmail, onSent, onCancel }: { bookingId
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    const problem = file ? ticketFileProblem(file) : "Choose the ticket file.";
-    if (problem || !file) {
+    let send: File | null = file;
+    if (useAttached && attached) {
+      try {
+        send = await fileFromDataUrl(attached.name, attached.type, attached.data);
+      } catch {
+        setError("The attached ticket could not be read. Choose the file again.");
+        setUseAttached(false);
+        return;
+      }
+    }
+    const problem = send ? ticketFileProblem(send) : "Choose the ticket file.";
+    if (problem || !send) {
       setFileError(problem);
       return;
     }
@@ -137,10 +151,10 @@ function TicketForm({ bookingId, organizerEmail, onSent, onCancel }: { bookingId
       body.set("bookingId", bookingId);
       body.set("email", organizerEmail);
       body.set("password", password);
-      body.set("file", file);
+      body.set("file", send);
       const res = await fetch("/api/ticket", { method: "POST", body });
       const json = (await res.json().catch(() => null)) as { sent?: boolean; reason?: string; error?: string } | null;
-      if (json?.sent === true) onSent(safeFileName(file.name));
+      if (json?.sent === true) onSent(safeFileName(send.name));
       else setError(json?.reason ?? json?.error ?? "The ticket could not be sent. Try again.");
     } catch {
       setError("The ticket could not be sent. Check your connection and try again.");
@@ -151,8 +165,18 @@ function TicketForm({ bookingId, organizerEmail, onSent, onCancel }: { bookingId
 
   return (
     <form noValidate onSubmit={submit} className="space-y-4">
-      <p className="text-ink-2">Lakbay emails the file to the person who booked. The file is not kept in Lakbay.</p>
-      <Field label="Ticket file" hint="PDF, JPG or PNG, up to 4 MB." error={fileError ?? undefined}>
+      <p className="text-ink-2">Lakbay emails the file to the person who booked. Nothing is sent until you choose Email the ticket.</p>
+      {useAttached && attached ? (
+        <p className="flex flex-wrap items-center gap-2 rounded-md bg-harbor-wash px-3 py-2.5 text-harbor-ink">
+          <Icon name="ticket" size={18} />
+          <span className="font-semibold [overflow-wrap:anywhere]">{attached.name}</span>
+          <span className="text-sm">from the package</span>
+          <Button type="button" variant="quiet" size="sm" onClick={() => setUseAttached(false)} disabled={busy}>
+            Choose a different file
+          </Button>
+        </p>
+      ) : null}
+      {useAttached && attached ? null : <Field label="Ticket file" hint="PDF, JPG or PNG, up to 4 MB." error={fileError ?? undefined}>
         {(ids) => (
           <Input
             {...ids}
@@ -166,7 +190,7 @@ function TicketForm({ bookingId, organizerEmail, onSent, onCancel }: { bookingId
             }}
           />
         )}
-      </Field>
+      </Field>}
       <Field label="Your password" hint={`For ${organizerEmail}. Asked each time a ticket is emailed.`}>
         {(ids) => <Input {...ids} type="password" autoComplete="current-password" value={password} disabled={busy} onChange={(e) => setPassword(e.target.value)} />}
       </Field>

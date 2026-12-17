@@ -1,6 +1,7 @@
 "use client";
 
 import { PhotoPicker } from "./photo-picker";
+import { TicketAttach } from "./ticket-attach";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -12,6 +13,7 @@ import {
   type Organizer,
   type Package,
   type PackageContent,
+  type PackageTicketFile,
   BALANCE_DAYS,
   daysBefore,
 } from "@/lib/db/repo";
@@ -96,7 +98,7 @@ function fromContent(c: PackageContent): Form {
 const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
 const num = (s: string) => (s.trim() === "" ? 0 : Number(s.replace(/[,\s₱]/g, "")));
 
-function toContent(f: Form, photos: string[]): PackageContent {
+function toContent(f: Form, photos: string[], ticketFile?: PackageTicketFile): PackageContent {
   return {
     name: f.name.trim(),
     destination: f.destination.trim(),
@@ -125,6 +127,7 @@ function toContent(f: Form, photos: string[]): PackageContent {
     // Unset means refundable with no window, so an untouched package compares equal.
     ...(!f.refundable ? { refundable: false } : f.refundDaysBefore.trim() ? { refundable: true, refundDaysBefore: num(f.refundDaysBefore) } : {}),
     photos,
+    ...(ticketFile ? { ticketFile } : {}),
   };
 }
 
@@ -154,6 +157,7 @@ const LABEL: Record<keyof PackageContent, string> = {
   refundable: "Refundable",
   refundDaysBefore: "Refund window",
   photos: "Photos",
+  ticketFile: "Ticket file",
 };
 
 /** DOM order, for "focus the first problem". */
@@ -256,8 +260,9 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
   const org = ctx.org;
   const [form, setForm] = useState<Form>(() => fromContent(base));
   const [photos, setPhotos] = useState<string[]>(base.photos);
+  const [ticketFile, setTicketFile] = useState<PackageTicketFile | undefined>(base.ticketFile);
   // Run through the form once, so what is stored in another shape (key order) doesn't read as unsaved.
-  const [saved, setSaved] = useState<PackageContent>(() => toContent(fromContent(base), base.photos));
+  const [saved, setSaved] = useState<PackageContent>(() => toContent(fromContent(base), base.photos, base.ticketFile));
   const [savedHere, setSavedHere] = useState(false);
   const [touched, setTouched] = useState<Partial<Record<Key, boolean>>>({});
   const [tried, setTried] = useState<"save" | "full" | null>(null);
@@ -274,7 +279,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
   const canSubmit = pkg.status === "draft" || pkg.status === "rejected";
   const verified = org.verification === "verified";
 
-  const content = toContent(form, photos);
+  const content = toContent(form, photos, ticketFile);
   const dirty = JSON.stringify(content) !== JSON.stringify(saved);
   const missing = missingForPublish(content);
   const done = CHECKLIST.filter((c) => !checklistMissing(missing, c.item)).length;
@@ -508,6 +513,10 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
 
               <Section title="Photos (optional)" note="The first photo is the cover on trip cards. Others open from the trip page.">
                 <PhotoPicker photos={photos} onChange={(p) => { setPhotos(p); setError(null); }} readOnly={readOnly} />
+              </Section>
+
+              <Section title="Transport ticket (optional)" note="Attach the ticket file now. Lakbay never sends it by itself: you email it to each traveler when the time comes, usually 3 to 5 days before departure.">
+                <TicketAttach file={ticketFile} onChange={(f) => { setTicketFile(f); setError(null); }} readOnly={readOnly} />
               </Section>
 
               <Section title="Day-by-day itinerary" note={published ? "Itinerary changes need admin approval." : undefined}>

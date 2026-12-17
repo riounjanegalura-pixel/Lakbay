@@ -494,7 +494,6 @@ export function requestBooking(state: DbState, input: RequestBookingInput, now =
   if (rest === 0) {
     notify(s, b.travelerId, "Booking confirmed", `${c.name}: your Lakbay credit covered the first payment.`, `/bookings/${b.id}`, now);
     notify(s, pkg.organizerId, "Joiner confirmed", `${c.name}: ${b.travelerNames[0]} paid with Lakbay credit.`, "/organizer/departures", now);
-    if (verifiedPaid(s.payments, b.id) >= bookingTotal(b)) sendTicket(s, b, pkg, now);
   } else if (rest !== null)
     notify(s, b.travelerId, "Pay the rest within 24 hours", `${c.name}: your Lakbay credit paid part of it. Pay the remaining ₱${rest.toLocaleString("en-PH")} within 24 hours, by ${formatDate(b.holdExpiresAt!, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`, `/bookings/${b.id}/pay`, now);
   refreshPayment(s, b);
@@ -609,12 +608,6 @@ function payable(s: DbState, b: Booking, travelerId: string) {
   if (!next) throw new RuleError("Nothing left to pay on this booking.");
   if (payments.some((p) => p.status === "submitted")) throw new RuleError("A receipt is already waiting for review.");
   return next;
-}
-
-/** The traveler's e-ticket: sent by whatever takes the booking to fully paid. */
-function sendTicket(s: DbState, b: Booking, pkg: Package, now: Date) {
-  const c = pkg.content;
-  notify(s, b.travelerId, "Your e-ticket", `${c.name}: booking ${b.id}, fully paid. ${formatDateRange(c.startDate, c.endDate)}. Meet at ${c.meetingPoint}. ${c.callTime ? `Call time ${formatTime(c.callTime)}. ` : ""}Joiners: ${b.travelerNames.join(", ")}. Show this at the meeting point.`, `/bookings/${b.id}`, now);
 }
 
 /** A booking takes its seats only when money comes in. Null when its seats fit (or it already holds them), else the free seats. */
@@ -885,12 +878,6 @@ function settle(s: DbState, b: Booking, pkg: Package, p: Payment, got: number, n
     `/bookings/${b.id}`,
     now,
   );
-  // Sent once: only the payment that takes the booking to fully paid.
-  const total = bookingTotal(b);
-  const paidNow = verifiedPaid(s.payments, b.id);
-  if (b.status === "confirmed" && !underReview && paidNow >= total && paidNow - got < total) {
-    sendTicket(s, b, pkg, now);
-  }
   if (confirms) notify(s, pkg.organizerId, "Joiner confirmed", `${pkg.content.name}: ${b.travelerNames[0]}'s payment was verified.`, "/organizer/departures", now);
 }
 
@@ -1355,7 +1342,6 @@ export function rebookBooking(
   const name = c.name;
   if (rest === 0) {
     notify(s, b.travelerId, "Booking moved", `${name}: your booking moved to ${formatDateRange(c.startDate, c.endDate)}. What you paid went with it.`, `/bookings/${next.id}`, now);
-    if (verifiedPaid(s.payments, next.id) >= bookingTotal(next)) sendTicket(s, next, target, now);
   } else
     notify(s, b.travelerId, "Booking moved", `${name}: your booking moved to ${formatDateRange(c.startDate, c.endDate)}. Pay the remaining ₱${rest.toLocaleString("en-PH")} within 24 hours, by ${formatDate(next.holdExpiresAt!, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}, to keep it.`, `/bookings/${next.id}/pay`, now);
   notify(s, from.organizerId, "A joiner moved dates", `${b.travelerNames[0]} moved from ${formatDateRange(from.content.startDate, from.content.endDate)} to ${formatDateRange(c.startDate, c.endDate)}. The ${b.seats === 1 ? "seat is" : "seats are"} open again.`, `/organizer/departures/${from.id}`, now);
@@ -1403,7 +1389,6 @@ function putBackOnOldDate(state: DbState, expiredId: string, fundIds: string[], 
     rest > 0 ? `/bookings/${back.id}/pay` : `/bookings/${back.id}`,
     now,
   );
-  if (rest === 0 && verifiedPaid(s.payments, back.id) >= bookingTotal(back)) sendTicket(s, back, pkg, now);
   refreshPayment(s, back);
   return s;
 }
@@ -1879,7 +1864,7 @@ function cancelTrip(s: DbState, pkg: Package, reason: string, actor: "organizer"
 /** After the organizer moved the dates: accept them, or cancel. Cancelling gives back everything paid. */
 export function respondToDateChange(
   state: DbState,
-  input: { bookingId: string; travelerId: string; accept: boolean; choice?: "refund" | "credit" },
+  input: { bookingId: string; travelerId: string; accept: boolean; choice?: "refund" | "credit"; refundGcash?: string },
   now = nowOf(state),
 ): DbState {
   const s = clone(reconcile(state, now));
@@ -1913,6 +1898,12 @@ export function respondToDateChange(
 
   const toCredit = input.choice === "credit";
   if (toCredit && b.release) throw new RuleError("The money was released to the organizer, so this refund comes back as cash.");
+  // Cash goes to the number given right here, so the traveler is not asked again after cancelling.
+  if (!toCredit && input.refundGcash !== undefined) {
+    const number = gcashNumber(input.refundGcash);
+    if (!number) throw new RuleError(PHONE_ERROR);
+    b.refundGcash = number;
+  }
   dc.status = "declined";
   const reason = "Declined the new trip dates";
   const paid = verifiedPaid(s.payments, b.id);

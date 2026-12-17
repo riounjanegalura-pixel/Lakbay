@@ -93,7 +93,7 @@ describe("rebooking a paid booking", () => {
     expect(next.status).toBe("confirmed");
     expect(verifiedPaid(r.state.payments, next.id)).toBe(2500);
     expect(creditBalance(r.state, BEN, NOW)).toBe(500);
-    expect(r.state.notifications.some((n) => n.userId === BEN && n.title === "Your e-ticket")).toBe(true);
+    expect(r.state.notifications.some((n) => n.userId === BEN && n.title === "Your e-ticket")).toBe(false);
   });
 
   it("carries the processing fee on a second move, never on the first", () => {
@@ -194,7 +194,7 @@ describe("a move whose difference is never paid", () => {
     expect(verifiedPaid(later.payments, back!.id)).toBe(3000);
     expect(creditBalance(later, BEN, at(2))).toBe(0);
     expect(later.notifications.some((n) => n.userId === BEN && n.title === "Back on your first date")).toBe(true);
-    expect(later.notifications.some((n) => n.userId === BEN && n.title === "Your e-ticket")).toBe(true);
+    expect(later.notifications.some((n) => n.userId === BEN && n.title === "Your e-ticket")).toBe(false);
   });
 
   it("leaves the money as credit when the first date filled up meanwhile", () => {

@@ -75,7 +75,6 @@ export function checkCode(email: string, code: string, token: string, now = Date
 
 /** The notices worth an email. Everything else stays inside the app. */
 export const EMAILED = new Set([
-  "Your e-ticket",
   "Booking confirmed",
   "Payment verified",
   "Part payment received",
