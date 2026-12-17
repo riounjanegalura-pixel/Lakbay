@@ -22,7 +22,7 @@ import {
   type TravelerReportRow,
   type BookingView,
   type NextActionKind,
-  type TimelineEvent, isOpenRefund, refundSender, creditPreview
+  type TimelineEvent, isOpenRefund, refundSender, creditPreview, creditUsed
 } from "@/lib/db/repo";
 import { formatDate, formatDateTime, formatDateRange, formatPeso, formatTime } from "@/lib/format";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -970,6 +970,7 @@ function timelineItems(v: BookingView): TimelineItem[] {
 function Ledger({ v }: { v: BookingView }) {
   const b = v.booking;
   const split = b.plan === "down_plus_balance";
+  const credit = creditUsed(v.payments, b.id);
   // A booking the decision closed already says the decision and Lakbay's reason in its card above: not a third time here.
   const lateWords = b.cancelKind === "late_review" ? null : lateReviewWords(v.payments, b.status === "awaiting_payment");
   return (
@@ -988,12 +989,19 @@ function Ledger({ v }: { v: BookingView }) {
               <LedgerRow term="Down payment">
                 <Money amount={v.down} />
               </LedgerRow>
-              <LedgerRow term={`Balance, due ${formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}`}>
-                <Money amount={v.balance} />
-              </LedgerRow>
+              {v.remaining > 0 ? (
+                <LedgerRow term={`Balance, due ${formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}`}>
+                  <Money amount={v.balance} />
+                </LedgerRow>
+              ) : null}
             </>
           ) : null}
-          <LedgerRow term="Paid and verified" className="border-t border-line pt-2">
+          {credit > 0 ? (
+            <LedgerRow term="Lakbay credit used" className="border-t border-line pt-2">
+              −<Money amount={credit} />
+            </LedgerRow>
+          ) : null}
+          <LedgerRow term="Paid and verified" className={credit > 0 ? undefined : "border-t border-line pt-2"}>
             <Money amount={v.paid} />
           </LedgerRow>
           {v.seatGivenUp ? (
@@ -1019,12 +1027,12 @@ function Ledger({ v }: { v: BookingView }) {
             {v.payments.map((p) => (
               <li key={p.id} className="rounded-md border border-line bg-paper px-3.5 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold">{KIND_LABEL[p.kind]}</span>
+                  <span className="font-semibold">{p.method === "fund" ? methodLabel(p) : KIND_LABEL[p.kind]}</span>
                   <StatusChip kind="receipt" status={p.status} />
                 </div>
                 <p className="mt-1 text-sm text-ink-2">
-                  <Money amount={p.amount} className="font-semibold text-ink" /> · {methodLabel(p)} ·
-                  uploaded <span className="tabular">{formatDateTime(p.submittedAt)}</span>
+                  <Money amount={p.amount} className="font-semibold text-ink" /> ·{" "}
+                  {p.method === "fund" ? "used" : `${methodLabel(p)} · uploaded`} <span className="tabular">{formatDateTime(p.submittedAt)}</span>
                 </p>
                 {p.status === "rejected" && p.rejectReason ? (
                   <p className="mt-1.5 text-sm text-danger">Rejected: {p.rejectReason}</p>

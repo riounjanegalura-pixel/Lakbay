@@ -5,7 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   adminOverview,
+  creditBalance,
   currentUser,
+  nowOf,
   adminReceipts,
   adminRefundWork,
   organizerRefundTurns,
@@ -31,7 +33,7 @@ import { PublicHeader } from "./public-header";
 import { AppSidebar } from "./app-sidebar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { InitialsTile } from "./account-menu";
-import { accountLine, isVerifiedOrganizer } from "./account-menu-model";
+import { accountLine, creditLine, isVerifiedOrganizer } from "./account-menu-model";
 import { SidebarProvider } from "@/components/shadcn/sidebar";
 import { RAIL_KEY, RAIL_WIDE_QUERY } from "./shell-boot";
 import { LogoMark, Wordmark } from "./wordmark";
@@ -86,6 +88,7 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
         verified: isVerifiedOrganizer(user.role, organizer),
       }
     : null;
+  const credit = db && user ? creditLine(user.role, creditBalance(db, user.id, nowOf(db))) : null;
   const openBell = () => setBellOpen(true);
   const router = useRouter();
   const signOut = () => {
@@ -110,6 +113,7 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
           home={home}
           user={user}
           organizer={organizer}
+          credit={credit}
           onSignOut={signOut}
           onOpenNotifications={openBell}
         />
@@ -169,8 +173,8 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
       </Suspense>
       {mode !== "public" ? (
         <div className="app-only contents">
-          <Suspense fallback={<TabBar items={items} pathname={null} unread={unread} onSignOut={signOut} account={account} />}>
-            <TabBarLive items={items} unread={unread} onSignOut={signOut} account={account} />
+          <Suspense fallback={<TabBar items={items} pathname={null} unread={unread} onSignOut={signOut} account={account} credit={credit} />}>
+            <TabBarLive items={items} unread={unread} onSignOut={signOut} account={account} credit={credit} />
           </Suspense>
         </div>
       ) : null}
@@ -273,13 +277,13 @@ function RouteFocus() {
   return null;
 }
 
-type TabBarProps = { items: NavItem[]; unread: Badges; account: Account | null; onSignOut: () => void };
+type TabBarProps = { items: NavItem[]; unread: Badges; account: Account | null; credit: string | null; onSignOut: () => void };
 
 function TabBarLive(props: TabBarProps) {
   return <TabBar {...props} pathname={usePathname()} />;
 }
 
-function TabBar({ items, pathname, unread, account, onSignOut }: TabBarProps & { pathname: string | null }) {
+function TabBar({ items, pathname, unread, account, credit, onSignOut }: TabBarProps & { pathname: string | null }) {
   const signedIn = account !== null;
   const [moreOpen, setMoreOpen] = useState(false);
   const { tabs, more } = splitForTabs(items);
@@ -376,6 +380,16 @@ function TabBar({ items, pathname, unread, account, onSignOut }: TabBarProps & {
                 </span>
                 <span className="sr-only">, open your profile</span>
               </span>
+              <Icon name="chevron-right" size={18} className="flex-none text-ink-3" />
+            </Link>
+          ) : null}
+          {credit ? (
+            <Link
+              href="/wallet"
+              onClick={() => setMoreOpen(false)}
+              className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-x-2 rounded-lg border border-line bg-card px-3 py-2 font-semibold text-ink no-underline"
+            >
+              <span className="min-w-0">{credit}</span>
               <Icon name="chevron-right" size={18} className="flex-none text-ink-3" />
             </Link>
           ) : null}

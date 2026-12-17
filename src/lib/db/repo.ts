@@ -38,6 +38,7 @@ export {
   canRelease,
   heldAmount,
   creditPreview,
+  creditUsed,
   payMongoNeedsNoNumber,
   creditBalance,
   spendableCredits,

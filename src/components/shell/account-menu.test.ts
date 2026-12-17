@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Organizer } from "@/lib/db/repo";
 import { NAV } from "./nav";
-import { accountLabel, accountLine, accountMenuItems, isVerifiedOrganizer } from "./account-menu-model";
+import { creditLine, accountLabel, accountLine, accountMenuItems, isVerifiedOrganizer } from "./account-menu-model";
 
 const org = (verification: Organizer["verification"]): Pick<Organizer, "brand" | "verification"> => ({
   brand: "Tabing Dagat Trips",
@@ -80,5 +80,20 @@ describe("accountLabel (accessible name of the account button)", () => {
 
   it("uses the role word for travelers", () => {
     expect(accountLabel("Ana Reyes", "traveler", null)).toBe("Account menu for Ana Reyes, Traveler");
+  });
+});
+
+describe("creditLine (Lakbay credit in the sidebar and More sheet)", () => {
+  it("shows the balance for a traveler with credit", () => {
+    expect(creditLine("traveler", 1500)).toBe("Lakbay credit ₱1,500");
+  });
+  it("hides at zero, for negative or odd balances", () => {
+    expect(creditLine("traveler", 0)).toBeNull();
+    expect(creditLine("traveler", -5)).toBeNull();
+    expect(creditLine("traveler", Number.NaN)).toBeNull();
+  });
+  it("hides for organizers and admins", () => {
+    expect(creditLine("organizer", 1500)).toBeNull();
+    expect(creditLine("admin", 1500)).toBeNull();
   });
 });

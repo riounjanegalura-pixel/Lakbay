@@ -161,7 +161,7 @@ function RequestForm({
   const [contactTouched, setContactTouched] = useState({ name: false, phone: false });
   const contactInputs = useRef<{ name: HTMLInputElement | null; phone: HTMLInputElement | null }>({ name: null, phone: null });
   const [seenClose, setSeenClose] = useState(false);
-  const [useFund, setUseFund] = useState(true);
+  const [useFund, setUseFund] = useState(false);
   const closeRef = useRef<HTMLInputElement>(null);
   const closeError = close.length > 0 && !seenClose;
   const balanceDue = balanceDueFor(c);
@@ -416,6 +416,19 @@ function RequestForm({
           <fieldset className="space-y-3">
             <legend className="text-xl font-bold">How you&apos;ll pay</legend>
             <p className="text-sm text-ink-3">You pay Lakbay within 24 hours of booking, with GCash or a QR code. Your seats are taken once your payment is in.</p>
+            {credit > 0 ? (
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-card p-4">
+                <input type="checkbox" className="mt-1 size-[1.125rem] flex-none" checked={useFund} onChange={(e) => setUseFund(e.target.checked)} />
+                <span>
+                  <span className="block font-semibold">
+                    Use my Lakbay credit of <Money amount={credit} />
+                  </span>
+                  <span className="text-sm text-ink-2">
+                    Applied as soon as you book, oldest first, up to the total. What is left stays as credit{creditEnds ? `; the oldest part ends ${formatDate(creditEnds)}` : ""}.
+                  </span>
+                </span>
+              </label>
+            ) : null}
             {downOpen ? (
               <PlanOption
                 checked={plan === "down_plus_balance"}
@@ -455,19 +468,6 @@ function RequestForm({
             />
             {hasDownPayment(c) && !downOpen ? (
               <p className="text-sm text-ink-3">The down-payment option closed on {formatDate(balanceDue)}, the balance due date.</p>
-            ) : null}
-            {credit > 0 ? (
-              <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-card p-4">
-                <input type="checkbox" className="mt-1 size-[1.125rem] flex-none" checked={useFund} onChange={(e) => setUseFund(e.target.checked)} />
-                <span>
-                  <span className="block font-semibold">
-                    Use my Lakbay credit of <Money amount={credit} />
-                  </span>
-                  <span className="text-sm text-ink-2">
-                    Applied as soon as you book, oldest first, up to the total. What is left stays as credit{creditEnds ? `; the oldest part ends ${formatDate(creditEnds)}` : ""}.
-                  </span>
-                </span>
-              </label>
             ) : null}
           </fieldset>
 

@@ -132,9 +132,11 @@ export function LedgerCard({ v, className }: { v: BookingView; className?: strin
               <Line term="Down payment">
                 <Money amount={v.down} />
               </Line>
-              <Line term={`Balance, due ${formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}`}>
-                <Money amount={v.balance} />
-              </Line>
+              {v.remaining > 0 ? (
+                <Line term={`Balance, due ${formatDate(b.balanceDueDate, { month: "short", day: "numeric" })}`}>
+                  <Money amount={v.balance} />
+                </Line>
+              ) : null}
             </>
           ) : (
             <Line term="Plan">Pay in full</Line>

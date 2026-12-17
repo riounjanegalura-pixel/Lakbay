@@ -1,5 +1,6 @@
 import type { IconName } from "@/components/ui/icon";
 import type { Organizer, Role } from "@/lib/db/repo";
+import { formatPeso } from "@/lib/format";
 import { ROLE_LABEL } from "./nav";
 
 /** The only organizer fields the account button reads. */
@@ -40,4 +41,10 @@ export function accountLabel(name: string, role: Role, organizer: AccountOrganiz
   const parts = [name, accountLine(role, organizer)];
   if (isVerifiedOrganizer(role, organizer)) parts.push("Verified organizer");
   return `Account menu for ${parts.join(", ")}`;
+}
+
+/** "Lakbay credit ₱X" for a traveler holding credit; null (shown nowhere) at zero or for other roles. */
+export function creditLine(role: Role, balance: number): string | null {
+  if (role !== "traveler" || !(balance > 0)) return null;
+  return `Lakbay credit ${formatPeso(balance)}`;
 }

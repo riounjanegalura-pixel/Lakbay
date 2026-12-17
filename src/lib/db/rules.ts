@@ -160,6 +160,11 @@ export function verifiedPaid(payments: Payment[], bookingId: string): number {
     .reduce((n, p) => n + p.amount, 0);
 }
 
+/** The part of a booking's verified payments that came from Lakbay credit. */
+export function creditUsed(payments: Payment[], bookingId: string): number {
+  return verifiedPaid(payments.filter((p) => p.method === "fund"), bookingId);
+}
+
 /** Derive the payment status from the ledger and refunds. Never set by hand. */
 export function derivePaymentStatus(
   booking: Booking,
