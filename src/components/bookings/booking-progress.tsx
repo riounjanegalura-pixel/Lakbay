@@ -140,7 +140,7 @@ function stepsOf(v: BookingView, now: Date): Journey {
         waitingOn: "you",
         now:
           b.paymentStatus === "receipt_rejected"
-            ? "Your turn: your receipt was rejected. Pay again with GCash or QR."
+            ? "Your turn: your receipt was rejected. Pay again with a GCash QR code."
             : `Your turn: send ${v.nextRequired ? formatPeso(v.nextRequired.amount) : "the payment"} to Lakbay.`,
         next: "Your seats are taken once your payment is in. Then PayMongo confirms it and you're confirmed.",
       };

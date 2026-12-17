@@ -835,7 +835,7 @@ function NextActionCard({ v, review }: { v: BookingView; review: Review | null }
             <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
               <span className="text-ink-2">{KIND_LABEL[v.nextRequired.kind]} to send:</span>
               <Money amount={v.nextRequired.amount} className="text-xl font-semibold" />
-              <span className="text-sm text-ink-3">with GCash or QR, confirmed automatically</span>
+              <span className="text-sm text-ink-3">with a GCash QR code, confirmed automatically</span>
             </p>
           ) : null}
 

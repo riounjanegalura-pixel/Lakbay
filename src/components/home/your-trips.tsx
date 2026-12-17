@@ -195,7 +195,7 @@ function NextUp({ v, now }: { v: BookingView; now: Date }) {
               <dd>
                 <Money amount={v.nextRequired.amount} className="text-2xl font-semibold tracking-[-0.02em] sm:text-[2rem]" />
               </dd>
-              <dd className="hidden text-sm text-ink-3 sm:block">{AMOUNT_LABEL[v.nextRequired.kind]}, with GCash or QR</dd>
+              <dd className="hidden text-sm text-ink-3 sm:block">{AMOUNT_LABEL[v.nextRequired.kind]}, with a GCash QR code</dd>
             </div>
           ) : null}
           {a.deadline ? (

@@ -438,7 +438,7 @@ function RequestForm({
 
           <fieldset className="space-y-3">
             <legend className="text-xl font-bold">How you&apos;ll pay</legend>
-            <p className="text-sm text-ink-3">You pay Lakbay within 24 hours of booking, with GCash or a QR code. Your seats are taken once your payment is in.</p>
+            <p className="text-sm text-ink-3">You pay Lakbay within 24 hours of booking, with a GCash QR code. Your seats are taken once your payment is in.</p>
             {credit > 0 ? (
               <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-card p-4">
                 <input type="checkbox" className="mt-1 size-[1.125rem] flex-none" checked={useFund} onChange={(e) => setUseFund(e.target.checked)} />

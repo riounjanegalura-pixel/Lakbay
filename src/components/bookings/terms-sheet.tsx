@@ -51,7 +51,7 @@ export function BookingTermsSheet({
             Lakbay terms
           </h3>
           <p className="mt-2 max-h-48 overflow-y-auto rounded-md border border-line bg-surface-2 p-3 text-sm text-ink-2" tabIndex={0}>
-            By completing this booking, I agree that Lakbay is a marketplace that connects travelers with independent trip organizers. Lakbay is not responsible for the conduct, acts, or omissions of organizers. I confirm that I and everyone in this booking are 18 years old or older. {refundSummary}
+            By completing this booking, I agree that Lakbay is a marketplace that connects travelers with independent trip organizers. Lakbay is not responsible for the conduct, acts, or omissions of organizers. I confirm that I am 18 years old or older. {refundSummary}
           </p>
         </section>
         <section aria-labelledby="organizer-waiver">
@@ -64,7 +64,7 @@ export function BookingTermsSheet({
         </section>
         <label className="flex items-start gap-3 text-[0.9375rem]">
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1 size-5 shrink-0 accent-harbor" />
-          <span>I have read and agree to the Lakbay terms and the organizer waiver above, and everyone in this booking is 18 or older.</span>
+          <span>I have read and agree to the Lakbay terms and the organizer waiver above, and that I am 18 or older.</span>
         </label>
       </div>
     </Sheet>

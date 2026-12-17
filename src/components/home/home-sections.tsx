@@ -28,7 +28,7 @@ const ASKS: Ask[] = [
   },
   {
     ask: "Na-receive niyo na po bayad ko?",
-    answer: "You pay Lakbay with GCash or a QR code and your booking confirms by itself, with no approval to wait for.",
+    answer: "You pay Lakbay with a GCash QR code and your booking confirms by itself, with no approval to wait for.",
   },
   {
     ask: "Refundable po ba?",

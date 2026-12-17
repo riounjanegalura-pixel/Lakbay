@@ -92,7 +92,7 @@ export default function HelpPage() {
 
         <Section id="paying" title="Paying">
           <p>
-            <strong>Lakbay holds your payment.</strong> You pay it to Lakbay with GCash or a QR code, and Lakbay releases the money to the organizer later.
+            <strong>Lakbay holds your payment.</strong> You pay it to Lakbay with a GCash QR code, and Lakbay releases the money to the organizer later.
           </p>
           <p>
             PayMongo confirms each payment, so your booking is confirmed by itself. There is no receipt to upload and no approval to wait for.
@@ -116,7 +116,7 @@ export default function HelpPage() {
             taken, the trip shows Full and can&apos;t be booked or paid for. A QR payment that arrives after the trip filled is refunded in full.
           </p>
           <ul className="list-disc space-y-1.5 pl-5">
-            <li>Once you book, you have 24 hours to pay with GCash or QR.</li>
+            <li>Once you book, you have 24 hours to pay with a GCash QR code.</li>
             <li>A QR payment that PayMongo is still checking keeps your slots until it is confirmed.</li>
           </ul>
           <p>If the 24 hours run out, the booking shows as expired. Nothing is charged.</p>
