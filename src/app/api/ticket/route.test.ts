@@ -16,8 +16,18 @@ function form(fields: Partial<Record<"bookingId" | "email" | "password", string>
   return new Request("http://localhost/api/ticket", { method: "POST", headers: { "x-forwarded-for": `9.9.9.${ip}` }, body: f });
 }
 
-function shared(edit: (s: DbState) => void = () => {}) {
+function singlePassengerSeed() {
   const s = createSeed();
+  for (const b of s.bookings) {
+    if (b.id !== "bk_107" && b.id !== "bk_109") continue;
+    b.travelerNames = b.travelerNames.slice(0, 1);
+    b.seats = 1;
+  }
+  return s;
+}
+
+function shared(edit: (s: DbState) => void = () => {}) {
+  const s = singlePassengerSeed();
   s.users = s.users.map((u) => (u.id === "u_ben" ? { ...u, email: "ben@gmail.com" } : u));
   edit(s);
   const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => (String(url).includes("lakbay_state") ? Response.json([{ data: s }]) : new Response("{}", { status: 201 })));
@@ -53,6 +63,33 @@ describe("POST /api/ticket", () => {
     expect((await send()).ok).toBe(true);
     data.append("file", new File(["x"], "extra.pdf", { type: "application/pdf" }));
     expect(await (await send()).json()).toMatchObject({ error: expect.stringContaining("4 MB") });
+    expect(brevo()).toHaveLength(1);
+  });
+
+  it("requires distinct tickets in roster order and sends one labeled email to the booker", async () => {
+    const { brevo } = shared((s) => {
+      const b = s.bookings.find((b) => b.id === "bk_107")!;
+      b.travelerNames = ["Ben", "Ana"];
+      b.seats = 2;
+    });
+    const data = await form({}).formData();
+    const send = () => POST(new Request("http://localhost/api/ticket", { method: "POST", body: data }));
+    expect((await send()).status).toBe(409);
+    data.append("passenger", "Ben");
+    data.append("passenger", "Ana");
+    data.append("file", new File([PDF], "ferry.pdf", { type: "application/pdf" }));
+    expect((await send()).ok).toBe(false);
+    expect(brevo()).toHaveLength(0);
+    data.delete("file");
+    for (const suffix of ["A", "B"]) data.append("file", new File([PDF, suffix], "ferry.pdf", { type: "application/pdf" }));
+    expect((await send()).ok).toBe(true);
+    expect(brevo()).toHaveLength(1);
+    const mail = JSON.parse(String(brevo()[0][1]?.body));
+    expect(mail.to).toEqual([{ email: "ben@gmail.com" }]);
+    expect(mail.attachment.map((a: { name: string }) => a.name)).toEqual(["1-Ben-ferry.pdf", "2-Ana-ferry.pdf"]);
+    data.set("passenger", "Changed");
+    data.append("passenger", "Ana");
+    expect((await send()).status).toBe(409);
     expect(brevo()).toHaveLength(1);
   });
 
@@ -141,7 +178,7 @@ describe("POST /api/ticket", () => {
   });
 
   it("says the email failed, not PayMongo, and leaks no details", async () => {
-    const s = createSeed();
+    const s = singlePassengerSeed();
     s.users = s.users.map((u) => (u.id === "u_ben" ? { ...u, email: "ben@gmail.com" } : u));
     vi.stubGlobal("fetch", vi.fn(async (url: string) => (String(url).includes("lakbay_state") ? Response.json([{ data: s }]) : new Response("secret detail", { status: 400 }))));
     const res = await POST(form({}));
@@ -228,7 +265,7 @@ describe("POST /api/ticket", () => {
 
     it("keeps going when one email fails and leaks no details", async () => {
       const [a, b] = [traveler("bk_107"), traveler("bk_109")];
-      const s = createSeed();
+      const s = singlePassengerSeed();
       real(a, b)(s);
       vi.stubGlobal(
         "fetch",

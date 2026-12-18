@@ -17,19 +17,25 @@ import { inBatches, mergeResults, peopleText, resultsFor, type SendResult } from
  */
 export function TicketSend({
   bookingIds,
+  passengers,
   organizerId,
   organizerEmail,
   attached,
+  mixedGroup,
+  booker,
   onSent,
   onFinished,
 }: {
   /** The selected bookings, in list order. */
   bookingIds: string[];
+  passengers: string[];
   organizerId: string;
   organizerEmail: string;
   /** The ticket attached to the package: sent unless the organizer picks another file. */
   attached?: PackageTicketFile;
   /** Some bookings were emailed and recorded: drop them from the selection now, so a retry sends only the rest. */
+  mixedGroup: boolean;
+  booker: string;
   onSent: (results: SendResult[]) => void;
   /** The sheet closed: every result of this round, for the status line. */
   onFinished: (results: SendResult[]) => void;
@@ -52,17 +58,20 @@ export function TicketSend({
 
   return (
     <>
-      <Button variant="primary" size="sm" disabled={count === 0 || busy} onClick={() => setOpen(true)} aria-haspopup="dialog">
+      {mixedGroup && <p role="status">Select one group booking at a time to assign individual tickets.</p>}
+      <Button variant="primary" size="sm" disabled={count === 0 || mixedGroup || busy} onClick={() => setOpen(true)} aria-haspopup="dialog">
         <Icon name="upload" size={16} />
-        {count > 0 ? `Send ticket (${count})` : "Send ticket"}
+        {passengers.length > 1 ? `Assign tickets (${passengers.length})` : count > 0 ? `Send ticket (${count})` : "Send ticket"}
       </Button>
-      <Sheet open={open} onClose={close} title="Send the ticket" description={`To ${peopleText(count)} who booked`} dismiss="closerequest" locked={busy}>
+      <Sheet open={open} onClose={close} title={passengers.length > 1 ? "Assign passenger tickets" : "Send the ticket"} description={count === 1 ? "One email to " + booker : `To ${peopleText(count)} who booked`} dismiss="closerequest" locked={busy}>
         {open ? (
           <TicketForm
+            key={JSON.stringify([bookingIds, passengers])}
+            passengers={passengers}
             bookingIds={bookingIds}
             organizerId={organizerId}
             organizerEmail={organizerEmail}
-            attached={attached}
+            attached={passengers.length > 1 ? undefined : attached}
             busy={busy}
             setBusy={setBusy}
             onProgress={(results) => {
@@ -107,6 +116,7 @@ function selectionProblem(files: File[]) {
 
 function TicketForm({
   bookingIds,
+  passengers,
   organizerId,
   organizerEmail,
   attached,
@@ -117,6 +127,7 @@ function TicketForm({
   onCancel,
 }: {
   bookingIds: string[];
+  passengers: string[];
   organizerId: string;
   organizerEmail: string;
   attached?: PackageTicketFile;
@@ -126,6 +137,8 @@ function TicketForm({
   onDone: (results: SendResult[]) => void;
   onCancel: () => void;
 }) {
+  const group = passengers.length > 1;
+  const [assigned, setAssigned] = useState<Record<number, File>>({});
   const [files, setFiles] = useState<File[]>([]);
   // The file attached to the package is used unless the organizer picks another one here.
   const [useAttached, setUseAttached] = useState(!!attached);
@@ -137,7 +150,11 @@ function TicketForm({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    let send = files;
+    if (group && passengers.some((_, i) => !assigned[i])) {
+      setFileError("Choose a ticket for every passenger.");
+      return;
+    }
+    let send = group ? passengers.map((_, i) => assigned[i]) : files;
     if (useAttached && attached) {
       try {
         send = [await fileFromDataUrl(attached.name, attached.type, attached.data)];
@@ -171,6 +188,7 @@ function TicketForm({
         try {
           const body = new FormData();
           for (const id of batch) body.append("bookingId", id);
+          if (group) for (const name of passengers) body.append("passenger", name);
           body.set("email", organizerEmail);
           body.set("password", password);
           for (const file of send) body.append("file", file);
@@ -184,6 +202,7 @@ function TicketForm({
           throw err instanceof BatchError ? err : new BatchError("The ticket could not be sent. Check your connection and try again.");
         }
         const recorded = record(results, organizerId, fileName);
+        if (group && recorded[0]?.sent) recorded[0].ticketCount = passengers.length;
         done.push(...recorded);
         // A later batch may still fail: take these off the selection now so a retry sends only the rest.
         if (i < batches.length - 1) onProgress(recorded);
@@ -203,7 +222,39 @@ function TicketForm({
       <p className="text-ink-2">
         {n === 1 ? "All selected tickets will go to the person who booked in one email." : `All ${n} bookers will receive the same file. For individual tickets, select one booking at a time.`}
       </p>
-      {useAttached && attached ? (
+      {group ? (
+        <div className="space-y-3">
+          <p className="text-sm text-ink-2">{Object.keys(assigned).length} of {passengers.length} tickets selected · PDF, JPG or PNG · 4 MB total</p>
+          {passengers.map((name, i) => (
+            <div key={i} className="space-y-1 border-t border-line pt-3">
+              <label className="font-semibold" htmlFor={"ticket-" + i}>{i + 1}. {name}</label>
+              {assigned[i] ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{assigned[i].name}</span>
+                  <button type="button" disabled={busy} className="text-harbor underline" aria-label={"Change ticket for " + name}
+                    onClick={() => {
+                      const next = { ...assigned };
+                      delete next[i];
+                      setError(null);
+                      setAssigned(next);
+                      setFileError(null);
+                    }}>Change</button>
+                </div>
+              ) : (
+                <Input id={"ticket-" + i} type="file" accept={TICKET_ACCEPT} disabled={busy}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const next = { ...assigned, [i]: file };
+                    setAssigned(next);
+                    setFileError(selectionProblem(Object.values(next)));
+                  }} />
+              )}
+            </div>
+          ))}
+          {fileError && <p role="alert" className="text-danger">{fileError}</p>}
+        </div>
+      ) : useAttached && attached ? (
         <p className="flex flex-wrap items-center gap-2 rounded-md bg-harbor-wash px-3 py-2.5 text-harbor-ink">
           <Icon name="ticket" size={18} />
           <span className="font-semibold [overflow-wrap:anywhere]">{attached.name}</span>
@@ -250,7 +301,7 @@ function TicketForm({
       <div className="flex flex-wrap gap-2 max-sm:flex-col">
         <Button type="submit" variant="primary" loading={busy}>
           {busy ? null : <Icon name="upload" size={18} />}
-          {files.length > 1 ? "Email the tickets" : "Email the ticket"}
+          {group ? "Email all tickets" : files.length > 1 ? "Email the tickets" : "Email the ticket"}
         </Button>
         <Button type="button" variant="quiet" onClick={onCancel} disabled={busy}>
           Cancel

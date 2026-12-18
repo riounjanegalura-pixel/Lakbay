@@ -6,6 +6,7 @@ export const TICKET_BATCH = 25;
 export interface SendResult {
   bookingId: string;
   sent: boolean;
+  ticketCount?: number;
   reason?: string;
 }
 

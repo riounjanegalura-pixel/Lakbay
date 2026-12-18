@@ -193,6 +193,9 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
             </Button>
             <TicketSend
               bookingIds={chosenIds}
+              passengers={chosenIds.length === 1 ? bookingOf(chosenIds[0])?.travelerNames ?? [] : []}
+              mixedGroup={chosenIds.length > 1 && chosenIds.some((id) => (bookingOf(id)?.travelerNames.length ?? 0) > 1)}
+              booker={chosenIds.length === 1 ? nameOfBooking(chosenIds[0]) : ""}
               organizerId={ctx.user.id}
               organizerEmail={ctx.user.email}
               attached={c.ticketFile}
@@ -211,7 +214,7 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
         <div className="mb-4 space-y-3 print:hidden">
           {sentCount(outcome) ? (
             <p role="status" className="text-sm font-semibold text-ok">
-              Ticket emailed to {peopleText(sentCount(outcome))}.
+              {outcome.length === 1 && outcome[0].ticketCount ? `${outcome[0].ticketCount} tickets emailed together to ${nameOfBooking(outcome[0].bookingId)}.` : `Ticket emailed to ${peopleText(sentCount(outcome))}.`}
             </p>
           ) : null}
           {sentCount(outcome) < outcome.length ? (

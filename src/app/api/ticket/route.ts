@@ -44,12 +44,13 @@ export async function POST(request: Request) {
   const email = form.get("email");
   const password = form.get("password");
   const files = form.getAll("file");
+  const passengers = form.getAll("passenger");
   if (!ids.length || !ids.every((id): id is string => typeof id === "string" && BOOKING_ID.test(id))) return bad();
   const bookingIds = [...new Set(ids)];
   if (bookingIds.length > MAX_BOOKINGS) return refuse(`Choose up to ${MAX_BOOKINGS} bookings at a time.`);
   if (typeof email !== "string" || typeof password !== "string" || !email || !password) return bad();
   if (!files.length) return refuse("Choose the ticket file.");
-  if (files.length > 1 && bookingIds.length > 1) return refuse("Select one booking for multiple tickets.");
+  if ((files.length > 1 || passengers.length) && bookingIds.length > 1) return refuse("Select one booking for multiple tickets.");
   const attachments = [];
   let total = 0;
   for (const file of files) {
@@ -99,19 +100,35 @@ export async function POST(request: Request) {
       continue;
     }
     const booking = data.bookings.find((b) => b.id === bookingId)!;
+    const roster = booking.travelerNames;
+    const group = roster.length > 1;
+    if ((group || passengers.length) && (!single || passengers.length !== roster.length ||
+        attachments.length !== roster.length || roster.some((name, i) => name !== passengers[i]))) {
+      const reason = "Select this booking alone and attach one ticket for each current passenger.";
+      if (single) return refuse(reason, 409);
+      done(bookingId, reason);
+      continue;
+    }
+    if (group && new Set(attachments.map((file) => file.base64)).size !== attachments.length) {
+      return refuse("Two passengers have the same ticket. Choose a different file for each passenger.");
+    }
+    const tickets = group ? attachments.map((file, i) => ({
+      ...file,
+      name: safeFileName((i + 1) + "-" + safeFileName(roster[i]) + "-" + file.name),
+    })) : attachments;
     const trip = data.packages.find((p) => p.id === booking.packageId)!.content.name;
     try {
       await sendMail({
         to: booker.email,
         ...noticeMail({
           name: booker.name,
-          title: "Your transport ticket",
+          title: group ? "Your transport tickets" : "Your transport ticket",
           body: attachments.length > 1 ? `Your transport tickets for ${trip} are attached. Keep them with you on the trip.` : `${brand} booked your transport for ${trip} and sent you the ticket. It is attached to this email as ${name}. Keep it with you on the trip.`,
           url: `${origin}/bookings/${bookingId}`,
           cta: "Open your booking",
-          rows: [["Booking", bookingId]],
+          rows: [["Booking", bookingId], ...(group ? roster.map((passenger, i): [string, string] => ["Ticket " + (i + 1), passenger]) : [])],
         }),
-        attachment: attachments,
+        attachment: tickets,
       });
       done(bookingId);
     } catch (e) {
