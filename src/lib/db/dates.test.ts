@@ -61,7 +61,7 @@ describe("an open date change pauses the overdue balance", () => {
     expect(canOrganizerCancelOverdue(b, payments, justBefore)).toBe(false);
 
     expect(isOverdue(b, payments, newStart)).toBe(true);
-    expect(graceEndsAt(b).getTime()).toBe(endOfDay(ana.balanceDueDate).getTime() + GRACE_MS);
+    expect(graceEndsAt(b).getTime()).toBe(endOfDay(b.balanceDueDate).getTime() + GRACE_MS);
     expect(canOrganizerCancelOverdue(b, payments, newStart)).toBe(true);
     const r = reconcile(s, newStart);
     expect(bookingOf(r, ana.id).overdueNotifiedAt).toBe(newStart.toISOString());
@@ -85,10 +85,11 @@ describe("an open date change pauses the overdue balance", () => {
 });
 
 describe("accepting new dates", () => {
-  it("takes the package's new balance due date", () => {
+  it("moves the balance immediately and retains it on acceptance", () => {
     let s = fresh();
     const ana = anaOn(s, "pk_siargao");
     s = move(s, "pk_siargao", 30);
+    expect(bookingOf(s, ana.id).balanceDueDate).toBe(plus(ana.balanceDueDate, 30));
     s = answer(s, ana, true);
     expect(bookingOf(s, ana.id).balanceDueDate).toBe(pkgOf(s, "pk_siargao").content.balanceDueDate);
   });
@@ -337,8 +338,10 @@ describe("a date edit closes when the trip starts", () => {
     const other = { ...structuredClone(pkgOf(s, "pk_siargao").content), meetingPoint: "Sayak Airport arrivals" };
     const ok = savePackage(s, { packageId: "pk_siargao", organizerId: "u_org1", content: other }, start);
     expect(pkgOf(ok, "pk_siargao").content.meetingPoint).toBe("Sayak Airport arrivals");
-    const before = savePackage(s, { packageId: "pk_siargao", organizerId: "u_org1", content: edited(s, 10) }, new Date(start.getTime() - 1));
-    expect(pkgOf(before, "pk_siargao").pendingEdit?.startDate).toBe(plus(pkgOf(s, "pk_siargao").content.startDate, 10));
+    const justBefore = new Date(start.getTime() - 1);
+    expect(() => savePackage(s, { packageId: "pk_siargao", organizerId: "u_org1", content: edited(s, 10) }, justBefore)).toThrow(/30 days/);
+    const before = savePackage(s, { packageId: "pk_siargao", organizerId: "u_org1", content: edited(s, 40) }, justBefore);
+    expect(pkgOf(before, "pk_siargao").pendingEdit?.startDate).toBe(plus(pkgOf(s, "pk_siargao").content.startDate, 40));
   });
 
   it("approvePackage refuses a waiting date change once the trip has started", () => {

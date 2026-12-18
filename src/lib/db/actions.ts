@@ -1566,8 +1566,11 @@ export function savePackage(state: DbState, input: { packageId: string; organize
   if (pkg.status === "cancelled") throw new RuleError("A cancelled departure cannot be edited.");
   if (!validRefundDays(c.refundDaysBefore))
     throw new RuleError("The refund window must be a whole number of days, 0 or more, or left empty.");
+  const checkSchedule = pkg.status !== "published" || c.startDate !== pkg.content.startDate || c.balanceDueDate !== pkg.content.balanceDueDate;
+  if (pkg.status !== "published" && c.balanceDueDate && c.balanceDueDate < manilaDate(now))
+    throw new RuleError("The balance due date cannot be in the past.");
   if (pkg.status === "pending_review") {
-    const incomplete = missingForPublish(c);
+    const incomplete = missingForPublish(c, now);
     if (incomplete.length) throw new RuleError(`This package is waiting for approval, so it must stay complete. Missing or invalid: ${incomplete.join(", ")}.`);
   }
   if (pkg.status === "draft" || pkg.status === "rejected" || pkg.status === "pending_review") {
@@ -1582,7 +1585,7 @@ export function savePackage(state: DbState, input: { packageId: string; organize
     throw new RuleError("The new start date must be in the future.");
   if (c.totalSlots < slotsTaken(s.bookings, s.payments, pkg.id))
     throw new RuleError(`${slotsTaken(s.bookings, s.payments, pkg.id)} slots are already booked. Total slots cannot go below that.`);
-  const missing = missingForPublish(c);
+  const missing = missingForPublish(c, checkSchedule ? now : undefined);
   if (missing.length) throw new RuleError(`Missing or invalid: ${missing.join(", ")}.`);
   if (needsApproval(pkg.content, c)) pkg.pendingEdit = c; // public version stays until admin approves
   else {
@@ -1899,13 +1902,7 @@ export function respondToDateChange(
 
   if (input.accept) {
     dc.status = "accepted";
-    // The new due date, never one already behind the traveler.
-    const today = manilaDate(now);
-    const due = balanceDueFor(pkg.content);
-    b.balanceDueDate = due < today ? today : due;
-    // Overdue notice and balance reminder were about the old due date: let them go out again for the new one.
-    b.overdueNotifiedAt = undefined;
-    if (b.remindersSent) b.remindersSent = b.remindersSent.filter((r) => r !== "balance-3d");
+    updateMovedBalance(b, pkg, now);
     // A paused hold gets a fresh 24 hours from the answer.
     if (b.holdExpiresAt) b.holdExpiresAt = iso(new Date(now.getTime() + HOLD_MS));
     log(b, "dates_accepted", "traveler", now, `${dc.newStart} to ${dc.newEnd}`);
@@ -2456,10 +2453,21 @@ function noticeMeetingChange(s: DbState, pkg: Package, before: PackageContent, n
     notify(s, b.travelerId, "Meeting details changed", `${c.name}: meet at ${c.meetingPoint}${c.callTime ? `, call time ${formatTime(c.callTime)}` : ""}.`, `/bookings/${b.id}`, now);
 }
 
+function updateMovedBalance(b: Booking, pkg: Package, now: Date) {
+  // The new due date, never one already behind the traveler.
+  const today = manilaDate(now);
+  const due = balanceDueFor(pkg.content);
+  b.balanceDueDate = due < today ? today : due;
+  // Overdue notice and balance reminder were about the old due date: let them go out again for the new one.
+  b.overdueNotifiedAt = undefined;
+  if (b.remindersSent) b.remindersSent = b.remindersSent.filter((r) => r !== "balance-3d");
+}
+
 /** People who already booked did not agree to new dates: they accept, or cancel for a full refund. */
 function offerDateChange(s: DbState, pkg: Package, before: PackageContent, now: Date, reason?: string, cause?: "minimum" | "calamity") {
   pkg.minAlertAt = undefined;
   for (const b of s.bookings.filter((x) => x.packageId === pkg.id && (x.status === "awaiting_payment" || x.status === "confirmed"))) {
+    updateMovedBalance(b, pkg, now);
     // A move on top of an unanswered one: the traveler still agreed only to the first dates.
     const prev = b.dateChange?.status === "open" ? b.dateChange : null;
     b.dateChange = {
@@ -2569,9 +2577,9 @@ export function approvePackage(state: DbState, input: { adminId: string; package
   if (pkg.status === "published" && pkg.pendingEdit) {
     if (pkg.pendingEdit.totalSlots < slotsTaken(s.bookings, s.payments, pkg.id))
       throw new RuleError(`${slotsTaken(s.bookings, s.payments, pkg.id)} slots are now booked, more than this edit allows (${pkg.pendingEdit.totalSlots}). Send it back with a note.`);
-    const incomplete = missingForPublish(pkg.pendingEdit, datesChanged(pkg.content, pkg.pendingEdit) ? now : undefined);
-    if (incomplete.length) throw new RuleError(`This edit is incomplete (${incomplete.join(", ")}). Send it back with a note.`);
     if (datesLocked(pkg, pkg.pendingEdit, now)) throw new RuleError(`${STARTED_DATES} Send this edit back with a note.`);
+    const incomplete = missingForPublish(pkg.pendingEdit, pkg.content.startDate !== pkg.pendingEdit.startDate || pkg.content.balanceDueDate !== pkg.pendingEdit.balanceDueDate ? now : undefined);
+    if (incomplete.length) throw new RuleError(`This edit is incomplete (${incomplete.join(", ")}). Send it back with a note.`);
     const before = pkg.content;
     pkg.content = pkg.pendingEdit; // existing bookings keep their snapshots
     pkg.pendingEdit = null;

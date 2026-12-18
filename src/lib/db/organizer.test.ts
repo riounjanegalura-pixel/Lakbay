@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  approvePackage,
   cancelBooking,
   cancelForCredit,
   cancelDeparture,
@@ -24,6 +25,25 @@ const fresh = () => createSeed(NOW);
 const ORG1 = "u_org1"; // verified, owns Siargao, El Nido, Moalboal, Coron, Bohol (in review)
 const siargao = (s: DbState) => s.packages.find((p) => p.id === "pk_siargao")!;
 const anaConfirmed = (s: DbState) => s.bookings.find((b) => b.travelerId === "u_ana" && b.status === "confirmed")!;
+
+describe("listing deadlines in Manila", () => {
+  it("blocks past due dates and rechecks a pending listing at approval", () => {
+    const s = fresh();
+    const pkg = siargao(s);
+    pkg.status = "draft";
+    const input = { packageId: pkg.id, organizerId: ORG1 };
+    pkg.content.balanceDueDate = "2026-11-30";
+    expect(() => savePackage(s, { ...input, content: pkg.content }, NOW)).toThrow(/past/);
+    expect(() => submitPackageForReview(s, input, NOW)).toThrow(/balance due date/);
+    Object.assign(pkg.content, { startDate: "2026-12-30", endDate: "2027-01-02", balanceDueDate: "2026-12-01" });
+    expect(() => submitPackageForReview(s, input, NOW)).toThrow(/30 days/);
+    pkg.content.startDate = "2026-12-31";
+    const pending = submitPackageForReview(s, input, NOW);
+    const review = { adminId: "u_admin", packageId: pkg.id };
+    expect(siargao(approvePackage(pending, review, NOW)).status).toBe("published");
+    expect(() => approvePackage(pending, review, new Date("2026-12-01T16:00:00Z"))).toThrow(/balance due date/);
+  });
+});
 
 describe("refunds", () => {
   /** The organizer cancels Siargao: Ana's money is owed back, with no approval step. */

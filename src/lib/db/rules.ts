@@ -363,19 +363,9 @@ export function bookingTerms(b: Booking, c: PackageContent): PackageContent {
   return { ...c, refundable: t.refundable, refundDaysBefore: t.refundDaysBefore, refundPolicy: t.refundPolicy, processingFeePercent: t.processingFeePercent };
 }
 
-/**
- * `refundEligibility` for an existing booking. After a move, a day-limited window still counts from the date
- * before the move: suppliers may already be paid, so moving the trip never pushes the deadline later.
- * With no day limit, refunds stay open until the trip actually starts.
- */
+/** Keep the booked refund terms, counting back from the current departure. */
 export function bookingRefundEligibility(b: Booking, c: PackageContent, now: Date): RefundEligibility {
-  const terms = bookingTerms(b, c);
-  const limited = terms.refundDaysBefore !== undefined && terms.refundDaysBefore !== null;
-  const result = refundEligibility(limited && b.dateChange ? { ...terms, startDate: b.dateChange.oldStart } : terms, now);
-  // A trip moved earlier must not keep refunds open past its real start: once the current dates begin, the window is shut.
-  if (result.kind === "eligible" && c.startDate && now.getTime() >= startOfDay(c.startDate).getTime())
-    return { kind: "closed", deadline: daysBefore(c.startDate, 1) };
-  return result;
+  return refundEligibility(bookingTerms(b, c), now);
 }
 
 /**
@@ -405,6 +395,7 @@ export function missingForPublish(c: PackageContent, now?: Date): string[] {
   if (!c.startDate || !c.endDate) missing.push("dates");
   else if (c.endDate < c.startDate) missing.push("an end date on or after the start date");
   else if (now && startOfDay(c.startDate).getTime() <= now.getTime()) missing.push("a start date in the future");
+  else if (now && c.startDate < daysBefore(manilaDate(now), -BALANCE_DAYS)) missing.push("a start date at least 30 days from today");
   if (!c.meetingPoint.trim()) missing.push("meeting point");
   if (c.itinerary.length === 0 || c.itinerary.some((d) => !d.title.trim() || !d.details.trim()))
     missing.push("day-by-day itinerary");
@@ -417,6 +408,7 @@ export function missingForPublish(c: PackageContent, now?: Date): string[] {
   for (const [price, label] of [[c.childPricePerSeat, "child"], [c.infantPricePerSeat, "infant"]] as const)
     if (price !== undefined && !(Number.isInteger(price) && price >= 0 && price <= c.pricePerSeat)) missing.push(`${label} price (whole pesos, up to the adult price)`);
   if (!c.balanceDueDate) missing.push("balance due date");
+  else if (now && c.balanceDueDate < manilaDate(now)) missing.push("balance due date today or later");
   else if (c.startDate && c.balanceDueDate > daysBefore(c.startDate, BALANCE_DAYS)) missing.push("balance due date at least 30 days before departure");
   if (!c.refundPolicy.trim()) missing.push("refund policy");
   const fee = c.processingFeePercent;
@@ -435,9 +427,7 @@ export function releaseDate(b: Booking, c: PackageContent): string {
   if (terms.refundable === false) return blockedThrough;
   const days = terms.refundDaysBefore;
   const limited = days !== undefined && days !== null;
-  // After a move a day-limited window still counts from the old date, like bookingRefundEligibility.
-  const start = limited && b.dateChange ? b.dateChange.oldStart : terms.startDate;
-  const windowEnd = daysBefore(start, limited ? Math.max(days, 1) : 1);
+  const windowEnd = daysBefore(terms.startDate, limited ? Math.max(days, 1) : 1);
   return windowEnd > blockedThrough ? windowEnd : blockedThrough;
 }
 

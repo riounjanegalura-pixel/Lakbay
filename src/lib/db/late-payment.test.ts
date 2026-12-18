@@ -217,12 +217,12 @@ describe("the start-day boundary and date changes", () => {
     expect(lateReview(b, c, mk(NOW), new Date(start.getTime() - 1)).late).toBe(false);
   });
 
-  it("judges a day-limited window from the date before a date change", () => {
+  it("judges a day-limited window from the rescheduled date", () => {
     const x = setup({ refundDaysBefore: 7 });
     const b = { ...book(x, x.st), dateChange: { status: "accepted", oldStart: day(10), oldEnd: day(12), newStart: day(60), newEnd: day(62) } } as never;
     const c = x.st.packages.find((p) => p.id === PKG)!.content;
     const p = { ...pay(x, x.st), submittedAt: at(5).toISOString() };
-    expect(lateReview(b, c, p, at(61)).policy.kind).toBe("closed");
+    expect(lateReview(b, c, p, at(61)).policy.kind).toBe("eligible");
     expect(lateReview(book(x, x.st), c, p, at(61)).policy.kind).toBe("eligible");
   });
 });

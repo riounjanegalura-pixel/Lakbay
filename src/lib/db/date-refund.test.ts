@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cancelForCredit, releaseSeat, rescheduleDeparture, respondToDateChange } from "./actions";
+import { cancelForCredit, rescheduleDeparture, respondToDateChange } from "./actions";
+import { bookingRefundEligibility, endOfDay } from "./rules";
 import { createSeed } from "./seed";
 import { bookingView } from "./selectors";
 import type { DbState, Package } from "./types";
@@ -56,7 +57,7 @@ describe.each([
 });
 
 // The client's rule: the window counts from the date the traveler booked, because suppliers may already be paid.
-describe("the refund window stays on the old date after a move", () => {
+describe("the refund window follows the new departure", () => {
   // Old date 2027-01-24 less 60 days has passed on NOW; the new date, 100 days later, would reopen it.
   function movedFar(refundDaysBefore: number | undefined) {
     const s: DbState = createSeed(NOW);
@@ -80,12 +81,17 @@ describe("the refund window stays on the old date after a move", () => {
     expect(answer(m, false).refunds.find((r) => r.bookingId === m.id)).toMatchObject({ amount: paid });
   });
 
-  it("accepting first does not reopen the window", () => {
+  it("reopens a closed window immediately and keeps the new deadline after acceptance", () => {
     const m = movedFar(60);
-    const accepted = answer(m, true);
-    expect(() => cancelForCredit(accepted, { bookingId: m.id, travelerId: "u_ana", reason: "Cannot go" }, NOW)).toThrow(/window .* closed/i);
-    const released = releaseSeat(accepted, { bookingId: m.id, travelerId: "u_ana" }, NOW);
-    expect(released.bookings.find((b) => b.id === m.id)!.status).toBe("cancelled");
+    const deadline = plus(m.oldStart, 40);
+    for (const state of [m.s, answer(m, true)]) {
+      const b = state.bookings.find((b) => b.id === m.id)!;
+      const c = state.packages.find((p) => p.id === b.packageId)!.content;
+      expect(bookingRefundEligibility(b, c, endOfDay(deadline))).toEqual({ kind: "eligible", deadline });
+      expect(bookingRefundEligibility(b, c, new Date(endOfDay(deadline).getTime() + 1))).toEqual({ kind: "closed", deadline });
+    }
+    const n = cancelForCredit(answer(m, true), { bookingId: m.id, travelerId: "u_ana", reason: "Cannot go" }, NOW);
+    expect(n.credits.some((c) => c.sourceBookingId === m.id)).toBe(true);
   });
 
   it("with no day limit, a refund stays open until the trip actually starts", () => {

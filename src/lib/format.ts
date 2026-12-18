@@ -59,7 +59,7 @@ export function tripDays(start: string, end: string): number {
  * A refund window of `days` days, as a phrase ("up to 14 days before departure").
  * Refunds always close on the start day, so a 0-day window, or no set window (undefined or null),
  * ends the day before departure.
- * `from` names the date the window counts from (after a move: "the original departure date").
+ * `from` names the date the window counts from.
  */
 export function formatRefundWindow(days: number | null | undefined, from = "departure"): string {
   if (days === undefined || days === null || days <= 0) return `until the day before ${from}`;

@@ -178,13 +178,13 @@ const CHECKLIST: { item: string; key: Key; label: string }[] = [
   { item: "refund policy", key: "refundPolicy", label: "Refund policy" },
 ];
 const checklistMissing = (missing: string[], item: string) =>
-  missing.includes(item) || (item === "balance due date" && missing.includes("balance due date at least 30 days before departure"));
+  missing.includes(item) || (item === "balance due date" && missing.some((m) => m.startsWith("balance due date"))) || (item === "dates" && missing.some((m) => m.startsWith("a start date")));
 
 /**
  * Problems with what was typed. `full` adds the "required to publish" checks
  * (submit for review, or saving a published package, which must stay complete).
  */
-function problems(f: Form, opts: { full: boolean; minSlots: number }): Partial<Record<Key, string>> {
+function problems(f: Form, opts: { today?: string; full: boolean; minSlots: number }): Partial<Record<Key, string>> {
   const e: Partial<Record<Key, string>> = {};
   const whole = (s: string) => s.trim() === "" || /^\d[\d,\s]*$/.test(s.trim().replace(/^₱/, ""));
   if (!whole(f.pricePerSeat)) e.pricePerSeat = "Enter the price in whole pesos, like 9800.";
@@ -208,8 +208,11 @@ function problems(f: Form, opts: { full: boolean; minSlots: number }): Partial<R
   const min = num(f.minSlots);
   if (!e.minSlots && f.minSlots.trim() && min < 1) e.minSlots = "Enter at least 1, or leave it empty for no minimum.";
   else if (!e.minSlots && !e.totalSlots && f.minSlots.trim() && slots > 0 && min > slots) e.minSlots = `The minimum can't be more than the total slots (${slots}).`;
+  if (opts.today && f.startDate && f.startDate < daysBefore(opts.today, -BALANCE_DAYS))
+    e.startDate = "Choose a departure at least 30 days from today.";
   if (f.startDate && f.endDate && f.endDate < f.startDate) e.endDate = "The end date can't be before the start date.";
-  if (f.balanceDueDate && f.startDate && f.balanceDueDate > daysBefore(f.startDate, BALANCE_DAYS)) e.balanceDueDate = `The balance is due at least ${BALANCE_DAYS} days before departure.`;
+  if (opts.today && f.balanceDueDate && f.balanceDueDate < opts.today) e.balanceDueDate = "Choose today or a later date.";
+  else if (f.balanceDueDate && f.startDate && f.balanceDueDate > daysBefore(f.startDate, BALANCE_DAYS)) e.balanceDueDate = `The balance is due at least ${BALANCE_DAYS} days before departure.`;
 
   if (opts.full) {
     const need = (k: Key, ok: boolean, msg: string) => {
@@ -280,10 +283,12 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
 
   const content = toContent(form, photos, ticketFile);
   const dirty = JSON.stringify(content) !== JSON.stringify(saved);
-  const missing = missingForPublish(content);
+  const checkSchedule = !published || form.startDate !== pkg.content.startDate || form.balanceDueDate !== pkg.content.balanceDueDate;
+  const earliestStart = daysBefore(today, -BALANCE_DAYS);
+  const missing = missingForPublish(content, checkSchedule ? ctx.now : undefined);
   const done = CHECKLIST.filter((c) => !checklistMissing(missing, c.item)).length;
   const fullCheck = published || tried === "full";
-  const errs = problems(form, { full: fullCheck, minSlots: published ? taken : 0 });
+  const errs = problems(form, { today: checkSchedule ? today : undefined, full: fullCheck, minSlots: published ? taken : 0 });
   const shown = (k: Key) => (touched[k] || tried ? errs[k] : undefined);
 
   // What changed against the public version, for published packages.
@@ -321,7 +326,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
   };
   const blur = (k: Key) => () => {
     setTouched((t) => ({ ...t, [k]: true }));
-    const msg = problems(form, { full: fullCheck, minSlots: published ? taken : 0 })[k];
+    const msg = problems(form, { today: checkSchedule ? today : undefined, full: fullCheck, minSlots: published ? taken : 0 })[k];
     if (msg) setLive(`${LABEL[k as keyof PackageContent] ?? k}: ${msg}`);
   };
 
@@ -334,7 +339,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
   const save = (mode: "save" | "submit") => {
     const full = mode === "submit" || published;
     setTried(full ? "full" : "save");
-    const e = problems(form, { full, minSlots: published ? taken : 0 });
+    const e = problems(form, { today: checkSchedule ? today : undefined, full, minSlots: published ? taken : 0 });
     if (focusFirst(e)) {
       flash.clear();
       setLive(`${Object.keys(e).length} ${Object.keys(e).length === 1 ? "field needs" : "fields need"} attention. The first one is focused.`);
@@ -494,7 +499,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
               <Section title="Dates" note={started ? "This trip has started, so the start and end dates can't change." : published ? "Date changes need admin approval. Once approved, people who already booked are asked to accept the new dates or cancel (cancelling gets back everything they paid)." : undefined}>
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field id="f-startDate" label="Start date" error={shown("startDate")}>
-                    {(ids) => <Input {...ids} type="date" disabled={started} min={today} value={form.startDate} onChange={(e) => set("startDate", e.target.value)} onBlur={blur("startDate")} />}
+                    {(ids) => <Input {...ids} type="date" disabled={started} min={earliestStart} value={form.startDate} onChange={(e) => set("startDate", e.target.value)} onBlur={blur("startDate")} />}
                   </Field>
                   <Field id="f-endDate" label="End date" error={shown("endDate")}>
                     {(ids) => <Input {...ids} type="date" disabled={started} min={form.startDate || undefined} value={form.endDate} onChange={(e) => set("endDate", e.target.value)} onBlur={blur("endDate")} />}
@@ -503,10 +508,10 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 <Field
                   id="f-balanceDueDate"
                   label="Balance due date"
-                  hint={form.startDate ? `Before departure on ${formatDate(form.startDate)}. Joiners who pay a down payment settle the rest by this date.` : "Before departure. Joiners who pay a down payment settle the rest by this date."}
+                  hint="Choose today or later, at least 30 days before departure."
                   error={shown("balanceDueDate")}
                 >
-                  {(ids) => <Input {...ids} type="date" max={form.startDate || undefined} value={form.balanceDueDate} onChange={(e) => set("balanceDueDate", e.target.value)} onBlur={blur("balanceDueDate")} />}
+                  {(ids) => <Input {...ids} type="date" min={today} max={form.startDate ? daysBefore(form.startDate, BALANCE_DAYS) : undefined} value={form.balanceDueDate} onChange={(e) => set("balanceDueDate", e.target.value)} onBlur={blur("balanceDueDate")} />}
                 </Field>
               </Section>
 

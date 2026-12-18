@@ -88,11 +88,11 @@ describe("release to the organizer", () => {
     expect(at({ refundable: false })).toBe(day(52));
   });
 
-  it("moves the seven-day payout cutoff with the departure but keeps the original refund deadline", () => {
+  it("moves the seven-day payout cutoff with the departure and the refund deadline", () => {
     const x = setup({ refundDaysBefore: 14 });
     const b = booking(x, x.s);
     const content = x.s.packages.find((p) => p.id === PKG)!.content;
-    for (const [start, blockedThrough] of [[75, 67], [50, 46]]) {
+    for (const [start, blockedThrough] of [[75, 67], [50, 42]]) {
       const dateChange = {
         oldStart: day(60), oldEnd: day(63), newStart: day(start), newEnd: day(start + 3),
         offeredAt: NOW.toISOString(), status: "accepted" as const,

@@ -88,7 +88,7 @@ export function CancelView({ id }: { id: string }) {
     const terms = bookingTerms(b, v.trip.c);
     const eligible = bookingRefundEligibility(b, v.trip.c, nowOf(db));
     if (eligible.kind !== "eligible") {
-      const window = terms.refundDaysBefore !== undefined && terms.refundDaysBefore !== null ? ` (${formatRefundWindow(terms.refundDaysBefore, b.dateChange ? "the original departure date" : "departure")})` : " (until the trip started)";
+      const window = terms.refundDaysBefore !== undefined && terms.refundDaysBefore !== null ? ` (${formatRefundWindow(terms.refundDaysBefore)})` : " (until the trip started)";
       const user = currentUser(db);
       const refusal = user ? seatReleaseRefusal(db, { bookingId: b.id, travelerId: user.id }) : "Sign in again to continue.";
       return (
