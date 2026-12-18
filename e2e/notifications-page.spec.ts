@@ -7,7 +7,7 @@ test("a traveler's notifications are a table that flags what still needs paying"
   await page.goto("/notifications");
   const table = page.getByRole("table", { name: "Notifications" });
   expect(await table.locator("tbody tr").count()).toBeLessThanOrEqual(10);
-  await expect(table.getByRole("button", { name: /Request approved.*Payment needed/ })).toBeVisible();
+  await expect(table.getByRole("button", { name: /Pay within 24 hours.*Payment needed/ })).toBeVisible();
   // The client asked for the bell at the top as well as in the tab bar.
   await expect(page.getByRole("banner").getByRole("button", { name: /^Notifications/ })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Notifications/ })).toBeVisible();

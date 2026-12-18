@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 const SECTIONS = [
   "How booking works",
   "Paying",
-  "The 24-hour holds",
+  "Seats and the 24 hours to pay",
   "Cancelling and refunds",
   "Date changes",
   "Minimum joiners",

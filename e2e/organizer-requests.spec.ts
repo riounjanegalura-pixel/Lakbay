@@ -1,19 +1,16 @@
 import { expect, test } from "@playwright/test";
-import { EMAILS, signInAs } from "./helpers";
+import { EMAILS, requestJoinerChange, signInAs } from "./helpers";
 
-test("on a phone a request row opens full screen with Approve in reach", async ({ page }) => {
+test("on a phone the organizer reviews and approves a joiner change", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
-  await signInAs(page, EMAILS.liza);
+  await requestJoinerChange(page);
+  await signInAs(page, EMAILS.marco);
   await page.goto("/organizer/requests");
-  const table = page.getByRole("table", { name: "Booking requests" });
-  await expect(table.locator("tbody tr")).not.toHaveCount(0);
-  expect(await table.locator("tbody tr").count()).toBeLessThanOrEqual(10);
-  await expect(page.getByRole("navigation", { name: "requests pages" })).toHaveCount(0);
-  await table.locator("tbody tr").filter({ hasText: "Ana Reyes" }).getByRole("button", { name: /Ana Reyes/ }).first().click();
-  const dialog = page.getByRole("dialog", { name: "Ana Reyes's request" });
-  const approve = dialog.getByRole("button", { name: "Approve Ana Reyes" });
-  await expect(approve).toBeInViewport();
-  await page.screenshot({ path: "test-results/requests-phone.png" });
-  await approve.click();
-  await expect(page.getByText("Their 24-hour clock to pay has started")).toBeVisible();
+  const table = page.getByRole("table", { name: "Joiner requests" });
+  const row = table.locator("tbody tr").filter({ hasText: "Ana Reyes" });
+  await row.getByRole("button").first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/Leo Tan/).first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Approve change" }).click();
+  await expect(row).toHaveCount(0);
 });

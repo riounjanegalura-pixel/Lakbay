@@ -1,18 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { approveRequest, EMAILS, requestSeat, signInAs, slotsLeft, uploadReceipt, verifyReceipt } from "./helpers";
+import { EMAILS, requestSeat, signInAs, slotsLeft, payByQr } from "./helpers";
 
 test("a paid traveler on a non-refundable package gives up the seat", async ({ page }) => {
   // Batanes is the seeded non-refundable package (Liza).
   await signInAs(page, EMAILS.ben);
   await requestSeat(page, /Batanes/i);
   const bookingUrl = page.url();
-  await approveRequest(page, EMAILS.liza);
-
-  await signInAs(page, EMAILS.ben);
   await page.goto(bookingUrl + "/pay");
-  await uploadReceipt(page);
-
-  await verifyReceipt(page);
+  await payByQr(page);
 
   await signInAs(page, EMAILS.ben);
   await page.goto(bookingUrl);

@@ -5,6 +5,12 @@ test("a live package opens unchanged, and a small edit goes live without the adm
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 360, height: 780 });
   await signInAs(page, EMAILS.marco);
+  // A live trip with a fee already set lets us isolate a meeting-point-only edit.
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem("tripmate.db.v1")!);
+    state.packages.find((p: { id: string }) => p.id === "pk_siargao").content.processingFeePercent = 0;
+    localStorage.setItem("tripmate.db.v1", JSON.stringify(state));
+  });
   await page.goto("/organizer/packages/pk_siargao");
   const main = page.getByRole("main");
   await expect(main.getByText("No changes")).toBeVisible();

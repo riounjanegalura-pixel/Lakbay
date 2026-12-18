@@ -1,21 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { EMAILS, signInAs } from "./helpers";
+import { EMAILS, requestJoinerChange, signInAs } from "./helpers";
 
 test("joiner change and check-in", async ({ page }, info) => {
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
   const noSideScroll = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 360, height: 780 });
 
-  // Traveler asks to change a joiner.
-  await signInAs(page, EMAILS.ana);
-  await page.goto("/bookings/bk_103");
-  await page.getByRole("button", { name: "Someone else going instead?" }).click();
-  const swap = page.getByRole("dialog");
-  await swap.getByLabel("Who can't go?").selectOption("1");
-  await swap.getByLabel("New joiner's full name").fill("Leo Tan");
-  await swap.getByLabel("New joiner's birth date").fill("1999-02-03");
-  await swap.getByRole("button", { name: "Ask the organizer" }).click();
-  await expect(page.getByText(/Waiting for .* to approve: Mark Reyes to Leo Tan/)).toBeVisible();
+  await requestJoinerChange(page);
   await noSideScroll();
 
   // Organizer approves it.

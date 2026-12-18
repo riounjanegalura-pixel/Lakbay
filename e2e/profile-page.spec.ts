@@ -6,12 +6,12 @@ test("a traveler's profile links to what the tab bar lacks and checks the mobile
   await signInAs(page, EMAILS.ana);
   await page.goto("/profile");
   const links = page.getByRole("navigation", { name: "Go to" });
-  await expect(links.getByRole("link")).toHaveText([/Travel fund/, /Saved trips/, /Help/]);
+  await expect(links.getByRole("link")).toHaveText([/Lakbay credit/, /Saved trips/, /Help/]);
 
   const phone = page.getByLabel("Mobile number");
   await phone.fill("12345");
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Enter a mobile number like 0917 123 4567.")).toBeVisible();
+  await expect(page.getByText("Enter a mobile number like +63 917 123 4567.")).toBeVisible();
   await expect(phone).toBeFocused();
   await page.screenshot({ path: "test-results/profile-phone-error.png" });
   await phone.fill("0917 555 0142");

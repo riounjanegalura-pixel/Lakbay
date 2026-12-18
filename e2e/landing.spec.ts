@@ -29,11 +29,11 @@ test.describe("landing page, signed out", () => {
     await expect(page.getByText("You pay Lakbay.")).toBeVisible();
     const how = page.locator("section", { has: page.getByRole("heading", { name: "How booking works" }) });
     await expect(how.getByText(/keeps 10% as its platform fee/)).toBeVisible();
-    for (const step of ["Request", "Organizer approves", "Pay by QR or receipt", "Lakbay verifies", "Confirmed"])
+    for (const step of ["Book", "Pay with GCash QR", "Payment confirmed", "Confirmed"])
       await expect(how.getByRole("heading", { level: 3, name: step, exact: true })).toBeVisible();
     await expect(page.getByText("Refundable po ba?")).toBeVisible();
-    await expect(page.getByText(/full refund or a travel fund with the same organizer/)).toBeVisible();
-    await expect(page.getByText(/less a 10% platform fee/)).toBeVisible();
+    await expect(page.getByText(/Credit is usable on any trip for 365 days/)).toBeVisible();
+    await expect(page.getByText(/minus the processing fee the organizer set/)).toBeVisible();
     await expect(page.getByText(/never takes your money|straight to the organizer/i)).toHaveCount(0);
   });
 
@@ -89,17 +89,17 @@ test.describe("landing page, signed out", () => {
     const current = journey.locator('[aria-current="step"] h3');
 
     await scrollJourneyTo(page, 0);
-    await expect(current).toHaveText("Request");
+    await expect(current).toHaveText("Book");
     await scrollJourneyTo(page, 0.5);
-    await expect(current).toHaveText("Pay by QR or receipt");
+    await expect(current).toHaveText("Payment confirmed");
     await scrollJourneyTo(page, 1);
     await expect(current).toHaveText("Confirmed");
     // The stage stays on screen while pinned, and the reached stops follow (scene or not).
     await expect(page.getByRole("heading", { name: "How booking works" })).toBeInViewport();
-    await expect(journey.locator(".rt-stop[data-reached]")).toHaveCount(5, { timeout: 5_000 });
+    await expect(journey.locator(".rt-stop[data-reached]")).toHaveCount(4, { timeout: 5_000 });
     // Back up: it rewinds.
     await scrollJourneyTo(page, 0.25);
-    await expect(current).toHaveText("Organizer approves");
+    await expect(current).toHaveText("Pay with GCash QR");
   });
 
   test("the questions carousel holds every question and moves with the buttons", async ({ page }) => {
@@ -125,11 +125,11 @@ test.describe("landing page, signed out", () => {
     await journey.scrollIntoViewIfNeeded();
     await expect(journey).not.toHaveAttribute("data-pinned", "");
     await expect(journey.locator(".journey-stage")).toHaveCSS("position", "static");
-    // All five steps are shown at once, each in its own place (a grid), not stacked in one cell.
+    // All four steps are shown at once, each in its own place (a grid), not stacked in one cell.
     const spots = await journey
       .locator(".route-step")
       .evaluateAll((els) => els.map((e) => `${Math.round(e.getBoundingClientRect().top)},${Math.round(e.getBoundingClientRect().left)}`));
-    expect(new Set(spots).size).toBe(5);
+    expect(new Set(spots).size).toBe(4);
     for (const el of await journey.locator(".route-step").all()) await expect(el).toHaveCSS("opacity", "1");
     await expect(page.locator("canvas")).toHaveCount(0);
   });

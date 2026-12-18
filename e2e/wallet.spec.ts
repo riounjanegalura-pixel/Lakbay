@@ -5,7 +5,7 @@ test("a traveler sees the wallet page, empty at first, on a phone", async ({ pag
   await page.setViewportSize({ width: 360, height: 780 });
   await signInAs(page, EMAILS.ana);
   await page.goto("/wallet");
-  await expect(page.getByRole("heading", { name: "Travel fund wallet" })).toBeVisible();
-  await expect(page.getByText("No travel funds")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lakbay credit", exact: true })).toBeVisible();
+  await expect(page.getByText("No Lakbay credit")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });

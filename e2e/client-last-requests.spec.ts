@@ -10,8 +10,8 @@ test("admin sees charts and the audit log; organizer sees charts", async ({ page
   await page.screenshot({ path: "test-results/admin-charts.png", fullPage: true });
   await page.goto("/admin/audit");
   await expect(main.getByRole("heading", { name: "Audit log" }).filter({ visible: true })).toBeVisible();
-  await main.getByLabel("Search the log").fill("Request sent");
-  await expect(main.getByRole("row").filter({ hasText: "Request sent" }).first()).toBeVisible();
+  await main.getByLabel("Search the log").fill("payment");
+  await expect(main.getByRole("row").filter({ hasText: "payment" }).first()).toBeVisible();
   await page.screenshot({ path: "test-results/admin-audit.png" });
 
   await signInAs(page, EMAILS.liza);

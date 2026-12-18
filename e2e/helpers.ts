@@ -54,44 +54,31 @@ export async function requestSeat(page: Page, tripName: RegExp, who = "Ben Lim")
   await expect(page).toHaveURL(/\/bookings\//);
 }
 
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
-  "base64",
-);
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-/** Upload a receipt on the open pay page and send it. */
-export async function uploadReceipt(page: Page) {
-  // QR is the main way to pay; the receipt form opens from here.
-  await page.getByRole("button", { name: "Pay another way and upload a receipt" }).click();
-  await page.getByLabel("Reference number").fill("REF-12345");
-  await page.getByLabel(/^receipt/i).setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: PNG });
-  // The photo is shrunk in the browser first; sending before that finishes does nothing.
-  await expect(page.getByText(/ready to send/)).toBeVisible();
-  await page.getByRole("button", { name: "Send receipt to Lakbay" }).click();
-  await expect(page.getByText("Receipt sent")).toBeVisible();
+/** Stands in for PayMongo: tests never move real money. */
+export async function fakePayMongo(page: Page) {
+  const fake = { paid: false, refunded: [] as string[] };
+  await page.route("**/api/qr", (r) => r.fulfill({ json: { intentId: "pi_test12345", image: PNG, test: true, testUrl: "https://test.paymongo.com/simulate" } }));
+  await page.route("**/api/qr/check", (r) => r.fulfill({ json: fake.paid ? { state: "paid", paymentId: "pay_test1" } : { state: "waiting" } }));
+  await page.route("**/api/refund", (r) => {
+    fake.refunded.push(r.request().postDataJSON().intentId);
+    return r.fulfill({ json: { refundId: "TEST-REFUND-T12345", claimUrl: null, test: true } });
+  });
+  return fake;
+}
+
+/** Complete an isolated QR payment and wait for the confirmed booking. */
+export async function payByQr(page: Page) {
+  const payment = await fakePayMongo(page);
+  payment.paid = true;
+  await page.getByRole("button", { name: "Show GCash QR code" }).click();
+  await expect(page.getByRole("heading", { name: "Payment received" })).toBeVisible({ timeout: 15000 });
 }
 
 /** Opens the first table row that mentions `who`. */
 export async function openRecord(page: Page, who: string | RegExp) {
   await page.getByRole("table").locator("tbody tr").filter({ hasText: who }).first().locator("button").first().click();
-}
-
-/** The organizer approves Ben's pending request on /organizer/requests. */
-export async function approveRequest(page: Page, organizerEmail: string, who = "Ben Lim") {
-  await signInAs(page, organizerEmail);
-  await page.goto("/organizer/requests");
-  await openRecord(page, who);
-  await page.getByRole("dialog").getByRole("button", { name: /^Approve/ }).click();
-  await expect(page.getByText(new RegExp(`Approved ${who}`))).toBeVisible();
-}
-
-/** The admin verifies the named traveler's receipt for the full amount asked. */
-export async function verifyReceipt(page: Page, who = "Ben Lim") {
-  await signInAs(page, EMAILS.admin);
-  await page.goto("/admin/receipts");
-  await openRecord(page, who);
-  await page.getByRole("dialog").getByRole("button", { name: /^Verify/ }).click();
-  await expect(page.getByRole("table").locator("tbody tr").filter({ hasText: who })).toHaveCount(0);
 }
 
 /** "May 1" for a YYYY-MM-DD string, as the app prints the start of a date range. */
@@ -143,4 +130,18 @@ export async function signOutViaLogin(page: Page) {
   await expect(out.or(email)).toBeVisible();
   if (await out.isVisible()) await out.click();
   await expect(email).toBeVisible();
+}
+
+export async function requestJoinerChange(page: Page) {
+  // Traveler asks to change a joiner.
+  await signInAs(page, EMAILS.ana);
+  await page.goto("/bookings/bk_103");
+  await page.getByRole("button", { name: "Someone else going instead?" }).click();
+  const swap = page.getByRole("dialog");
+  await swap.getByLabel("Who can't go?").selectOption("1");
+  await swap.getByLabel("New joiner's full name").fill("Leo Tan");
+  await swap.getByLabel("New joiner's birth date").fill("1999-02-03");
+  await swap.locator('input[type="file"]').setInputFiles({ name: "id.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF") });
+  await swap.getByRole("button", { name: "Ask the organizer" }).click();
+  await expect(page.getByText(/Waiting for .* to approve: Mark Reyes to Leo Tan/)).toBeVisible();
 }

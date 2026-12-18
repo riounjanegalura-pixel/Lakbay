@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { EMAILS, signInAs } from "./helpers";
+import { EMAILS, requestJoinerChange, signInAs } from "./helpers";
 
-for (const who of ["liza", "admin"] as const) {
+for (const who of ["marco", "admin"] as const) {
   test(`the count badges sit in the middle of their sidebar rows (${who})`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
+    if (who === "marco") await requestJoinerChange(page);
     await signInAs(page, EMAILS[who]);
     const badges = page.locator('.app-sidebar [data-sidebar="menu-badge"]');
     await expect(badges.first()).toBeVisible();

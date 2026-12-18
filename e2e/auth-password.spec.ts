@@ -19,7 +19,7 @@ for (const width of [360, 1280]) {
   test(`sign in with a password at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 780 });
     await signedOutAt(page, "/login");
-    await expect(page.getByText("lakbay-demo").first()).toBeVisible();
+    await expect(page.getByText("lakbay-demo")).toHaveCount(0);
     expect(await sideways(page)).toBeLessThanOrEqual(0);
     await page.getByLabel("Email").fill(EMAILS.ana);
     await pw(page, "Password").fill("wrong-pass1");
@@ -64,11 +64,11 @@ test("sign up: weak password refused, strong reaches the code step, account made
   await page.waitForURL((u) => !u.pathname.startsWith("/signup"));
 });
 
-test("forgot: a sample account is refused with the demo-password message", async ({ page }) => {
+test("forgot: a sample account is refused with the account restriction message", async ({ page }) => {
   await page.goto("/forgot");
   await page.getByLabel("Email").fill(EMAILS.ben);
   await page.getByRole("button", { name: "Send code" }).click();
-  await expect(page.getByText("Sample accounts keep the demo password lakbay-demo. Sign up with a real email to choose your own.")).toBeVisible();
+  await expect(page.getByText("This account's password can't be changed. Sign up with your own email.")).toBeVisible();
 });
 
 test("forgot: email, code, new password, then signed in", async ({ page }) => {
@@ -97,7 +97,7 @@ test("profile: a sample account sees why it cannot change its password", async (
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
   await page.goto("/profile");
-  await expect(page.getByText("Sample accounts keep the demo password lakbay-demo.")).toBeVisible();
+  await expect(page.getByText("This account's password can't be changed. Sign up with your own email.")).toBeVisible();
   await expect(page.getByRole("button", { name: /change password/i })).toHaveCount(0);
 });
 

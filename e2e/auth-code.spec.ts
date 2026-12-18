@@ -47,7 +47,7 @@ test("can't sign in: the code step, then a new password signs in", async ({ page
   await page.screenshot({ path: info.outputPath("forgot.png"), fullPage: true });
   await page.getByLabel("Email").fill(EMAILS.ben);
   await page.getByRole("button", { name: "Send code" }).click();
-  await expect(page.getByText("Sample accounts keep the demo password lakbay-demo.")).toBeVisible();
+  await expect(page.getByText("This account's password can't be changed. Sign up with your own email.")).toBeVisible();
   const email = await signUpReal(page);
   await signOutViaLogin(page);
   await page.goto("/forgot");

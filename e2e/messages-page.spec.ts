@@ -25,7 +25,7 @@ test("a reply shows as unread in Messages, and opening it lands on the newest me
   await page.goto("/messages");
   const tabs = page.getByRole("navigation", { name: "Main" });
   await expect(tabs.getByRole("link", { name: /Messages ?, 4 unread/ })).toBeVisible();
-  const row = page.getByRole("listitem").filter({ hasText: "Bundok at Bayan" });
+  const row = page.getByRole("listitem").filter({ hasText: "Mt. Pulag" });
   await expect(row.getByText("4 unread")).toBeVisible();
   await page.screenshot({ path: "test-results/messages-list.png" });
 
@@ -37,7 +37,7 @@ test("a reply shows as unread in Messages, and opening it lands on the newest me
 
   // Nothing new on the second visit: the newest message is on screen, clear of the composer.
   await page.getByRole("link", { name: "All conversations" }).click();
-  await page.getByRole("listitem").filter({ hasText: "Bundok at Bayan" }).getByRole("link").click();
+  await page.getByRole("listitem").filter({ hasText: "Mt. Pulag" }).getByRole("link").click();
   const newest = page.getByRole("log").getByText("The last one to read.");
   await expect(newest).toBeInViewport();
   const composer = page.getByPlaceholder("Write a message");

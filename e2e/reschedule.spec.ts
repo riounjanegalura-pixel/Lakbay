@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { approveRequest, dateIn, EMAILS, monthDay, requestSeat, signInAs, openRecord } from "./helpers";
+import { dateIn, EMAILS, monthDay, requestSeat, signInAs, openRecord, payByQr } from "./helpers";
 
 test("organizer reschedules, traveler accepts, admin sees it listed", async ({ page }) => {
   await signInAs(page, EMAILS.ben);
   await requestSeat(page, /Mt\. Pulag/i);
   const bookingUrl = page.url();
-  await approveRequest(page, EMAILS.liza);
+  await page.goto(bookingUrl + "/pay");
+  await payByQr(page);
+  await signInAs(page, EMAILS.liza);
 
   await page.goto("/organizer/departures");
   await openRecord(page, /Mt\. Pulag/i);
@@ -18,7 +20,7 @@ test("organizer reschedules, traveler accepts, admin sees it listed", async ({ p
   await expect(dialog).toBeHidden();
 
   await signInAs(page, EMAILS.ben);
-  await page.goto("/bookings?tab=pending");
+  await page.goto("/bookings?tab=upcoming");
   await expect(page.getByText(/Rescheduled by .*: Typhoon warning/).first()).toBeVisible();
   await page.goto("/trips");
   await page.getByRole("link", { name: /Mt. Pulag/i }).first().click();

@@ -1,16 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { EMAILS, approveRequest, requestSeat, signInAs, uploadReceipt, verifyReceipt, openRecord } from "./helpers";
+import { EMAILS, requestSeat, signInAs, payByQr, openRecord } from "./helpers";
 
 test("a confirmed traveler sees the meet-up card, and the group chat count goes from red to grey", async ({ page }) => {
   test.setTimeout(180_000);
   await signInAs(page, EMAILS.ben);
   await requestSeat(page, /Mt\. Pulag/i);
   const url = page.url();
-  await approveRequest(page, EMAILS.liza);
-  await signInAs(page, EMAILS.ben);
   await page.goto(`${url}/pay`);
-  await uploadReceipt(page);
-  await verifyReceipt(page);
+  await payByQr(page);
 
   // The organizer says something in the group chat.
   await signInAs(page, EMAILS.liza);
@@ -56,6 +53,6 @@ test("a confirmed traveler sees the meet-up card, and the group chat count goes 
   await expect(page.getByRole("link", { name: "View booking" })).toHaveAttribute("href", /\/bookings\/[^/]+\/group$/);
   await expect(page.getByRole("log", { name: "Group chat" }).getByText("Bring a jacket")).toBeInViewport();
   await page.goto(url);
-  await page.getByRole("link", { name: /Message the organizer/ }).click();
+  await page.getByRole("link", { name: /^Message the organizer,/ }).click();
   await expect(page.getByRole("heading", { name: "Bundok at Bayan" })).toBeVisible();
 });
