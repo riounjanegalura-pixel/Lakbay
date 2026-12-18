@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { repo, type PackageTicketFile } from "@/lib/db/repo";
-import { TICKET_ACCEPT, fileFromDataUrl, safeFileName, ticketFileProblem } from "@/lib/ticket-file";
+import { TICKET_ACCEPT, TICKET_MAX_BYTES, fileFromDataUrl, safeFileName, ticketFileProblem } from "@/lib/ticket-file";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
@@ -97,6 +97,14 @@ function record(results: SendResult[], organizerId: string, fileName: string): S
   });
 }
 
+function selectionProblem(files: File[]) {
+  if (!files.length) return "Choose the ticket file.";
+  const invalid = files.map(ticketFileProblem).find(Boolean);
+  if (invalid) return invalid;
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  return total > TICKET_MAX_BYTES ? "Choose up to 4 MB in total." : null;
+}
+
 function TicketForm({
   bookingIds,
   organizerId,
@@ -118,7 +126,7 @@ function TicketForm({
   onDone: (results: SendResult[]) => void;
   onCancel: () => void;
 }) {
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   // The file attached to the package is used unless the organizer picks another one here.
   const [useAttached, setUseAttached] = useState(!!attached);
   const [password, setPassword] = useState("");
@@ -129,18 +137,18 @@ function TicketForm({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    let send: File | null = file;
+    let send = files;
     if (useAttached && attached) {
       try {
-        send = await fileFromDataUrl(attached.name, attached.type, attached.data);
+        send = [await fileFromDataUrl(attached.name, attached.type, attached.data)];
       } catch {
         setError("The attached ticket could not be read. Choose the file again.");
         setUseAttached(false);
         return;
       }
     }
-    const problem = send ? ticketFileProblem(send) : "Choose the ticket file.";
-    if (problem || !send) {
+    const problem = selectionProblem(send);
+    if (problem) {
       setFileError(problem);
       return;
     }
@@ -153,7 +161,7 @@ function TicketForm({
       return;
     }
     setBusy(true);
-    const fileName = safeFileName(send.name);
+    const fileName = send.map((f) => safeFileName(f.name)).join(", ");
     const done: SendResult[] = [];
     try {
       // The server takes up to 25 bookings per request, so a long list goes in several, one after another.
@@ -165,7 +173,7 @@ function TicketForm({
           for (const id of batch) body.append("bookingId", id);
           body.set("email", organizerEmail);
           body.set("password", password);
-          body.set("file", send);
+          for (const file of send) body.append("file", file);
           const res = await fetch("/api/ticket", { method: "POST", body });
           const json = (await res.json().catch(() => null)) as { sent?: boolean; reason?: string; error?: string; results?: SendResult[] } | null;
           if (!res.ok || !Array.isArray(json?.results)) {
@@ -193,7 +201,7 @@ function TicketForm({
   return (
     <form noValidate aria-busy={busy} onSubmit={submit} className="space-y-4">
       <p className="text-ink-2">
-        Lakbay emails the file to the {n === 1 ? "person" : `${n} people`} who booked. Nothing is sent until you choose Email the ticket.
+        {n === 1 ? "All selected tickets will go to the person who booked in one email." : `All ${n} bookers will receive the same file. For individual tickets, select one booking at a time.`}
       </p>
       {useAttached && attached ? (
         <p className="flex flex-wrap items-center gap-2 rounded-md bg-harbor-wash px-3 py-2.5 text-harbor-ink">
@@ -205,22 +213,30 @@ function TicketForm({
           </Button>
         </p>
       ) : (
-      <Field label="Ticket file" hint="PDF, JPG or PNG, up to 4 MB." error={fileError ?? undefined}>
+      files.length ? (
+        <div className="space-y-2">
+          {files.map((f, i) => <p key={i} className="font-semibold [overflow-wrap:anywhere]">{f.name}</p>)}
+          {fileError && <p role="alert">{fileError}</p>}
+          <button type="button" disabled={busy} className="text-harbor underline" onClick={() => { setFiles([]); setFileError(null); }}>Change selection</button>
+        </div>
+      ) : (
+      <Field label={n === 1 ? "Ticket files" : "Ticket file"} hint="PDF, JPG or PNG, up to 4 MB total." error={fileError ?? undefined}>
         {(ids) => (
           <Input
             {...ids}
             type="file"
+            multiple={n === 1}
             accept={TICKET_ACCEPT}
             disabled={busy}
             onChange={(e) => {
-              const f = e.target.files?.[0] ?? null;
-              setFile(f);
-              setFileError(f ? ticketFileProblem(f) : null);
+              const selected = Array.from(e.target.files ?? []);
+              setFiles(selected);
+              setFileError(selected.length ? selectionProblem(selected) : null);
             }}
           />
         )}
       </Field>
-      )}
+      ))}
       <Field label="Your password" hint={`For ${organizerEmail}. Asked each time a ticket is emailed.`}>
         {(ids) => <Input {...ids} type="password" autoComplete="current-password" value={password} disabled={busy} onChange={(e) => setPassword(e.target.value)} />}
       </Field>
@@ -234,7 +250,7 @@ function TicketForm({
       <div className="flex flex-wrap gap-2 max-sm:flex-col">
         <Button type="submit" variant="primary" loading={busy}>
           {busy ? null : <Icon name="upload" size={18} />}
-          Email the ticket
+          {files.length > 1 ? "Email the tickets" : "Email the ticket"}
         </Button>
         <Button type="button" variant="quiet" onClick={onCancel} disabled={busy}>
           Cancel

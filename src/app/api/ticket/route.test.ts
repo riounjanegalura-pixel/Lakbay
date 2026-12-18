@@ -40,6 +40,34 @@ afterEach(() => {
 });
 
 describe("POST /api/ticket", () => {
+  it("accepts exactly 4 MB combined and rejects one extra byte or an invalid second file before delivery", async () => {
+    const { brevo } = shared();
+    const data = await form({}, new File([PDF, new Uint8Array(4 * 1024 * 1024 - 2 * PDF.length)], "first.pdf", { type: "application/pdf" })).formData();
+    const send = () => POST(new Request("http://localhost/api/ticket", { method: "POST", body: data }));
+    data.append("file", new File(["bad"], "second.pdf", { type: "application/pdf" }));
+    expect((await send()).status).toBe(400);
+    expect(brevo()).toHaveLength(0);
+    const first = data.get("file") as File;
+    data.set("file", first);
+    data.append("file", new File([PDF], "second.pdf", { type: "application/pdf" }));
+    expect((await send()).ok).toBe(true);
+    data.append("file", new File(["x"], "extra.pdf", { type: "application/pdf" }));
+    expect(await (await send()).json()).toMatchObject({ error: expect.stringContaining("4 MB") });
+    expect(brevo()).toHaveLength(1);
+  });
+
+  it("sends two tickets together only for a single booking", async () => {
+    const { brevo } = shared();
+    const data = await form({}).formData();
+    data.append("file", new File([PDF], "second.pdf", { type: "application/pdf" }));
+    const send = () => POST(new Request("http://localhost/api/ticket", { method: "POST", body: data }));
+    expect((await send()).ok).toBe(true);
+    expect(JSON.parse(String(brevo()[0][1]?.body)).attachment).toMatchObject([{ name: "ferry.pdf" }, { name: "second.pdf" }]);
+    data.append("bookingId", "bk_108");
+    expect((await send()).ok).toBe(false);
+    expect(brevo()).toHaveLength(1);
+  });
+
   it("emails the ticket to the person who booked, taken from the record", async () => {
     const { brevo } = shared();
     const res = await POST(form({}));

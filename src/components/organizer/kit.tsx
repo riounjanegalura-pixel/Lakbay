@@ -221,12 +221,12 @@ export function SlotsMeter({ taken, total, className }: { taken: number; total: 
           <span className="font-mono font-semibold tabular text-ink">{taken}</span> of{" "}
           <span className="font-mono tabular">{total}</span> slots taken
         </span>
-        <span className={cx("font-semibold", left === 0 ? "text-ink" : left <= 2 ? "text-warn" : "text-ink-2")}>
+        <span className={cx("font-semibold", left === 0 ? "text-blue-700" : left <= 2 ? "text-warn" : "text-ink-2")}>
           {left === 0 ? "Full" : `${left} left`}
         </span>
       </p>
       <span aria-hidden="true" className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-line">
-        <span className={cx("block h-full rounded-full", left === 0 ? "bg-ink-2" : "bg-harbor")} style={{ width: `${pct}%` }} />
+        <span className={cx("block h-full rounded-full", left === 0 ? "bg-blue-600" : "bg-harbor")} style={{ width: `${pct}%` }} />
       </span>
     </div>
   );

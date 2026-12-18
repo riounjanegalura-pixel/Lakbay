@@ -17,7 +17,7 @@ export const maxDuration = 60;
 
 /**
  * Emails a transport ticket (flight, bus, ferry) the organizer booked outside Lakbay to the people who booked.
- * The form carries one file and one or more `bookingId` fields (1 to 25, repeats ignored); each booker gets the same file.
+ * The form carries multiple files for a single booking, or one shared file for multiple `bookingId` fields (1 to 25, repeats ignored); each booker gets the same file.
  * The file only passes through to the email: it is never stored and never logged.
  *
  * The file, the rate limit and the organizer's sign-in are checked once per request. Then each booking is handled on
@@ -43,17 +43,25 @@ export async function POST(request: Request) {
   const ids = form.getAll("bookingId");
   const email = form.get("email");
   const password = form.get("password");
-  const file = form.get("file");
+  const files = form.getAll("file");
   if (!ids.length || !ids.every((id): id is string => typeof id === "string" && BOOKING_ID.test(id))) return bad();
   const bookingIds = [...new Set(ids)];
   if (bookingIds.length > MAX_BOOKINGS) return refuse(`Choose up to ${MAX_BOOKINGS} bookings at a time.`);
   if (typeof email !== "string" || typeof password !== "string" || !email || !password) return bad();
-  if (!(file instanceof File)) return refuse("Choose the ticket file.");
-  const problem = ticketFileProblem(file);
-  if (problem) return refuse(problem);
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes.length > TICKET_MAX_BYTES) return refuse("That file is over 4 MB. Choose a smaller file.");
-  if (!ticketBytesMatch(file.name, bytes)) return refuse("That file is not a real PDF, JPG or PNG. Choose the ticket file again.");
+  if (!files.length) return refuse("Choose the ticket file.");
+  if (files.length > 1 && bookingIds.length > 1) return refuse("Select one booking for multiple tickets.");
+  const attachments = [];
+  let total = 0;
+  for (const file of files) {
+    if (!(file instanceof File)) return refuse("Choose the ticket file.");
+    const problem = ticketFileProblem(file);
+    if (problem) return refuse(problem);
+    total += file.size;
+    if (total > TICKET_MAX_BYTES) return refuse("Choose ticket files totaling up to 4 MB.");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!ticketBytesMatch(file.name, bytes)) return refuse("That file is not a real PDF, JPG or PNG. Choose the ticket file again.");
+    attachments.push({ name: safeFileName(file.name), base64: Buffer.from(bytes).toString("base64") });
+  }
 
   const config = supabaseConfig(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   if (!mailReady() || !config) return notSent("Email is not set up on this server, so the ticket was not sent.", bookingIds);
@@ -67,8 +75,7 @@ export async function POST(request: Request) {
 
   const single = bookingIds.length === 1;
   const brand = data.organizers.find((o) => o.userId === organizer.id)?.brand || organizer.name;
-  const name = safeFileName(file.name);
-  const base64 = Buffer.from(bytes).toString("base64");
+  const name = attachments.map((file) => file.name).join(", ");
   const origin = new URL(request.url).origin;
   const results: Result[] = [];
   const done = (bookingId: string, reason?: string) => results.push(reason ? { bookingId, sent: false, reason } : { bookingId, sent: true });
@@ -99,12 +106,12 @@ export async function POST(request: Request) {
         ...noticeMail({
           name: booker.name,
           title: "Your transport ticket",
-          body: `${brand} booked your transport for ${trip} and sent you the ticket. It is attached to this email as ${name}. Keep it with you on the trip.`,
+          body: attachments.length > 1 ? `Your transport tickets for ${trip} are attached. Keep them with you on the trip.` : `${brand} booked your transport for ${trip} and sent you the ticket. It is attached to this email as ${name}. Keep it with you on the trip.`,
           url: `${origin}/bookings/${bookingId}`,
           cta: "Open your booking",
           rows: [["Booking", bookingId]],
         }),
-        attachment: { name, base64 },
+        attachment: attachments,
       });
       done(bookingId);
     } catch (e) {

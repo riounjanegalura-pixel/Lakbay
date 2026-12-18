@@ -29,7 +29,7 @@ export async function sendMail({
   subject: string;
   text: string;
   html: string;
-  attachment?: { name: string; base64: string };
+  attachment?: { name: string; base64: string } | { name: string; base64: string }[];
 }): Promise<void> {
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
@@ -41,7 +41,7 @@ export async function sendMail({
       subject,
       textContent: text,
       htmlContent: html,
-      ...(attachment ? { attachment: [{ name: safeFileName(attachment.name), content: attachment.base64 }] } : {}),
+      ...(attachment ? { attachment: [attachment].flat().map(({ name, base64 }) => ({ name: safeFileName(name), content: base64 })) } : {}),
     }),
   });
   if (!res.ok) throw new Error(`Brevo answered ${res.status}: ${await res.text()}`);

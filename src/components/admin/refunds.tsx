@@ -318,7 +318,15 @@ function Refunds({ ctx }: { ctx: AdminCtx }) {
         )}
       </ReasonDialog>
 
-      <Sheet open={sending !== null && viaPayMongo} onClose={() => setSending(null)} title="Process refund" description={sending ? `${formatPeso(sending.refund.amount)} to ${sending.view.booking.travelerNames[0]}` : undefined}>
+      <Sheet
+        open={sending !== null && viaPayMongo}
+        onClose={() => {
+          // Switching to manual entry also fires the QR dialog's native close event.
+          if (viaPayMongo) setSending(null);
+        }}
+        title="Process refund"
+        description={sending ? `${formatPeso(sending.refund.amount)} to ${sending.view.booking.travelerNames[0]}` : undefined}
+      >
         <div className="space-y-4 text-ink-2">
           {refundBody}
           {sending ? (

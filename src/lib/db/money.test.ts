@@ -81,16 +81,31 @@ describe("release to the organizer", () => {
       const x = setup(over);
       return releaseDate(booking(x, x.s), x.s.packages.find((p) => p.id === PKG)!.content);
     };
-    expect(at({ refundDaysBefore: 14 })).toBe(day(46));
-    expect(at({ refundDaysBefore: 45 })).toBe(day(30));
+    expect(at({ refundDaysBefore: 14 })).toBe(day(52));
+    expect(at({ refundDaysBefore: 3 })).toBe(day(57));
+    expect(at({ refundDaysBefore: 45 })).toBe(day(52));
     expect(at({})).toBe(day(59));
-    expect(at({ refundable: false })).toBe(day(30));
+    expect(at({ refundable: false })).toBe(day(52));
+  });
+
+  it("moves the seven-day payout cutoff with the departure but keeps the original refund deadline", () => {
+    const x = setup({ refundDaysBefore: 14 });
+    const b = booking(x, x.s);
+    const content = x.s.packages.find((p) => p.id === PKG)!.content;
+    for (const [start, blockedThrough] of [[75, 67], [50, 46]]) {
+      const dateChange = {
+        oldStart: day(60), oldEnd: day(63), newStart: day(start), newEnd: day(start + 3),
+        offeredAt: NOW.toISOString(), status: "accepted" as const,
+      };
+      expect(releaseDate({ ...b, dateChange }, { ...content, startDate: day(start) })).toBe(day(blockedThrough));
+    }
   });
 
   it("happens once, after that date, minus 10%", () => {
     const x = setup({ refundDaysBefore: 14, plan: "full" });
     const s = pay(x, 2000);
-    const early = endOfDay(day(46));
+    const early = endOfDay(day(52));
+    expect(canRelease(s, x.id, new Date(early.getTime() + 1))).toBe(true);
     expect(canRelease(s, x.id, early)).toBe(false);
     expect(() => release(x, s, early)).toThrow();
     expect(() => release(x, s, afterRelease(x, s), x.org)).toThrow(/administrator/i);

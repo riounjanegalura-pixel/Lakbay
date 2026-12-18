@@ -1,7 +1,6 @@
 "use client";
 
 import { PhotoPicker } from "./photo-picker";
-import { TicketAttach } from "./ticket-attach";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -260,7 +259,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
   const org = ctx.org;
   const [form, setForm] = useState<Form>(() => fromContent(base));
   const [photos, setPhotos] = useState<string[]>(base.photos);
-  const [ticketFile, setTicketFile] = useState<PackageTicketFile | undefined>(base.ticketFile);
+  const [ticketFile] = useState<PackageTicketFile | undefined>(base.ticketFile);
   // Run through the form once, so what is stored in another shape (key order) doesn't read as unsaved.
   const [saved, setSaved] = useState<PackageContent>(() => toContent(fromContent(base), base.photos, base.ticketFile));
   const [savedHere, setSavedHere] = useState(false);
@@ -515,9 +514,6 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 <PhotoPicker photos={photos} onChange={(p) => { setPhotos(p); setError(null); }} readOnly={readOnly} />
               </Section>
 
-              <Section title="Transport ticket (optional)" note="Attach the ticket file now. Lakbay never sends it by itself: you email it to each traveler when the time comes, usually 3 to 5 days before departure.">
-                <TicketAttach file={ticketFile} onChange={(f) => { setTicketFile(f); setError(null); }} readOnly={readOnly} />
-              </Section>
 
               <Section title="Day-by-day itinerary" note={published ? "Itinerary changes need admin approval." : undefined}>
                 <Itinerary

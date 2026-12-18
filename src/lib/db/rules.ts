@@ -427,20 +427,18 @@ export function missingForPublish(c: PackageContent, now?: Date): string[] {
   return missing;
 }
 
-/**
- * The first day after which Lakbay may release a booking's money is the day after this date: the later of the
- * full-payment deadline and the last day of the refund window. Non-refundable: the payment deadline.
- * No day limit: the day before the trip.
- */
+/** Last blocked day, inclusive. Release may start seven days before departure. */
 export function releaseDate(b: Booking, c: PackageContent): string {
   const terms = bookingTerms(b, c);
-  if (terms.refundable === false) return b.balanceDueDate;
+  const cutoff = daysBefore(terms.startDate, 8);
+  const blockedThrough = cutoff > b.balanceDueDate ? cutoff : b.balanceDueDate;
+  if (terms.refundable === false) return blockedThrough;
   const days = terms.refundDaysBefore;
   const limited = days !== undefined && days !== null;
   // After a move a day-limited window still counts from the old date, like bookingRefundEligibility.
   const start = limited && b.dateChange ? b.dateChange.oldStart : terms.startDate;
   const windowEnd = daysBefore(start, limited ? Math.max(days, 1) : 1);
-  return windowEnd > b.balanceDueDate ? windowEnd : b.balanceDueDate;
+  return windowEnd > blockedThrough ? windowEnd : blockedThrough;
 }
 
 /**
@@ -502,7 +500,7 @@ export function releaseRefusal(s: DbState, bookingId: string, now: Date): string
   if (b.dateChange?.status === "open") return "The traveler has new dates to answer.";
   if (heldAmount(b.id, s.payments, s.refunds, s.credits) <= 0) return "Lakbay holds no money for this booking.";
   const date = releaseDate(b, pkg.content);
-  if (now.getTime() <= endOfDay(date).getTime()) return `Release opens after ${date}.`;
+  if (now.getTime() <= endOfDay(date).getTime()) return `Release opens on ${daysBefore(date, -1)}.`;
   return null;
 }
 

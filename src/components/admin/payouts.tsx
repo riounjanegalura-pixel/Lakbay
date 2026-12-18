@@ -74,7 +74,7 @@ function Payouts({ ctx }: { ctx: AdminCtx }) {
   return (
     <>
       <PageHead title="Payouts">
-        Lakbay holds every payment. A booking&apos;s money can be released once, after the full-payment date and the refund window, less Lakbay&apos;s 10%. This
+        Lakbay holds every payment. A booking&apos;s money can be released once, at most 7 days before departure and only after the full-payment date and the refund window, less Lakbay&apos;s 10%. This
         records the release only.
       </PageHead>
       {flash.node}
