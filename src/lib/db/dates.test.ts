@@ -339,7 +339,7 @@ describe("a date edit closes when the trip starts", () => {
     const ok = savePackage(s, { packageId: "pk_siargao", organizerId: "u_org1", content: other }, start);
     expect(pkgOf(ok, "pk_siargao").content.meetingPoint).toBe("Sayak Airport arrivals");
     const justBefore = new Date(start.getTime() - 1);
-    expect(() => savePackage(s, { packageId: "pk_siargao", organizerId: "u_org1", content: edited(s, 10) }, justBefore)).toThrow(/30 days/);
+    expect(() => savePackage(s, { packageId: "pk_siargao", organizerId: "u_org1", content: edited(s, 10) }, justBefore)).toThrow(/balance due date/);
     const before = savePackage(s, { packageId: "pk_siargao", organizerId: "u_org1", content: edited(s, 40) }, justBefore);
     expect(pkgOf(before, "pk_siargao").pendingEdit?.startDate).toBe(plus(pkgOf(s, "pk_siargao").content.startDate, 40));
   });

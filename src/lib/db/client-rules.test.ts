@@ -36,15 +36,15 @@ describe("booking rules", () => {
     expect(() => request(s, ben.id, { travelerNames: ["Ben Lim", "Kid Lim"], travelerBirthdates: ["2008-12-01", seventeen] })).not.toThrow();
   });
 
-  it("balance is due 30 days before departure, and a late booking pays in full", () => {
-    expect(BALANCE_DAYS).toBe(30);
+  it("balance follows the organizer’s date, and a late booking pays in full", () => {
+    expect(BALANCE_DAYS).toBe(1);
     const far = setup(60);
-    const late = { ...far.c, balanceDueDate: day(55) };
-    expect(balanceDueFor(late)).toBe(day(30));
+    const late = { ...far.c, balanceDueDate: day(59) };
+    expect(balanceDueFor(late)).toBe(day(59));
     expect(balanceDueFor({ ...far.c, balanceDueDate: day(10) })).toBe(day(10));
     far.pkg.content = late;
     const r = request(far.s, far.ben.id, { plan: "down_plus_balance" });
-    expect(r.state.bookings.find((b) => b.id === r.bookingId)!.balanceDueDate).toBe(day(30));
+    expect(r.state.bookings.find((b) => b.id === r.bookingId)!.balanceDueDate).toBe(day(59));
     const near = setup(20);
     expect(() => request(near.s, near.ben.id, { plan: "down_plus_balance" })).toThrow(/Pay in full/);
   });

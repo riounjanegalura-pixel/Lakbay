@@ -35,9 +35,11 @@ describe("listing deadlines in Manila", () => {
     pkg.content.balanceDueDate = "2026-11-30";
     expect(() => savePackage(s, { ...input, content: pkg.content }, NOW)).toThrow(/past/);
     expect(() => submitPackageForReview(s, input, NOW)).toThrow(/balance due date/);
-    Object.assign(pkg.content, { startDate: "2026-12-30", endDate: "2027-01-02", balanceDueDate: "2026-12-01" });
-    expect(() => submitPackageForReview(s, input, NOW)).toThrow(/30 days/);
-    pkg.content.startDate = "2026-12-31";
+    Object.assign(pkg.content, { startDate: "2026-12-27", endDate: "2026-12-28", balanceDueDate: "2026-12-27" });
+    expect(() => submitPackageForReview(s, input, NOW)).toThrow(/balance due date/);
+    pkg.content.balanceDueDate = "2026-12-26";
+    expect(() => submitPackageForReview(s, input, new Date("2026-12-19T02:00:00Z"))).not.toThrow();
+    pkg.content.balanceDueDate = "2026-12-01";
     const pending = submitPackageForReview(s, input, NOW);
     const review = { adminId: "u_admin", packageId: pkg.id };
     expect(siargao(approvePackage(pending, review, NOW)).status).toBe("published");

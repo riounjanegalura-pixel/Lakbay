@@ -169,7 +169,7 @@ const CHECKLIST: { item: string; key: Key; label: string }[] = [
   { item: "destination", key: "destination", label: "Destination" },
   { item: "meeting point", key: "meetingPoint", label: "Meeting point" },
   { item: "dates", key: "startDate", label: "Start and end dates" },
-  { item: "balance due date", key: "balanceDueDate", label: "Balance due date, 30 days or more before departure" },
+  { item: "balance due date", key: "balanceDueDate", label: "Balance due date before departure" },
   { item: "day-by-day itinerary", key: "itinerary", label: "A title and details for every day" },
   { item: "inclusions", key: "inclusions", label: "At least one inclusion" },
   { item: "price per joiner", key: "pricePerSeat", label: "Price per joiner" },
@@ -209,10 +209,10 @@ function problems(f: Form, opts: { today?: string; full: boolean; minSlots: numb
   if (!e.minSlots && f.minSlots.trim() && min < 1) e.minSlots = "Enter at least 1, or leave it empty for no minimum.";
   else if (!e.minSlots && !e.totalSlots && f.minSlots.trim() && slots > 0 && min > slots) e.minSlots = `The minimum can't be more than the total slots (${slots}).`;
   if (opts.today && f.startDate && f.startDate < daysBefore(opts.today, -BALANCE_DAYS))
-    e.startDate = "Choose a departure at least 30 days from today.";
+    e.startDate = "Choose a departure after today.";
   if (f.startDate && f.endDate && f.endDate < f.startDate) e.endDate = "The end date can't be before the start date.";
   if (opts.today && f.balanceDueDate && f.balanceDueDate < opts.today) e.balanceDueDate = "Choose today or a later date.";
-  else if (f.balanceDueDate && f.startDate && f.balanceDueDate > daysBefore(f.startDate, BALANCE_DAYS)) e.balanceDueDate = `The balance is due at least ${BALANCE_DAYS} days before departure.`;
+  else if (f.balanceDueDate && f.startDate && f.balanceDueDate > daysBefore(f.startDate, BALANCE_DAYS)) e.balanceDueDate = `Choose a date before departure.`;
 
   if (opts.full) {
     const need = (k: Key, ok: boolean, msg: string) => {
@@ -508,7 +508,7 @@ function Editor({ ctx, pkg, base, taken }: { ctx: OrgCtx; pkg: Package; base: Pa
                 <Field
                   id="f-balanceDueDate"
                   label="Balance due date"
-                  hint="Choose today or later, at least 30 days before departure."
+                  hint="Choose today or a later date before departure."
                   error={shown("balanceDueDate")}
                 >
                   {(ids) => <Input {...ids} type="date" min={today} max={form.startDate ? daysBefore(form.startDate, BALANCE_DAYS) : undefined} value={form.balanceDueDate} onChange={(e) => set("balanceDueDate", e.target.value)} onBlur={blur("balanceDueDate")} />}

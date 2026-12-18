@@ -468,7 +468,7 @@ export function requestBooking(state: DbState, input: RequestBookingInput, now =
     throw new RuleError("Another of your trips is very close to this one. Tick the box to say you have seen it.");
   if (input.plan === "down_plus_balance") {
     if (now.getTime() > endOfDay(balanceDueFor(c)).getTime())
-      throw new RuleError(`Full payment is due ${BALANCE_DAYS} days before departure and that date has passed. Pay in full.`);
+      throw new RuleError(`The balance due date has passed. Pay in full.`);
     if (c.downPaymentPerSeat >= c.pricePerSeat) throw new RuleError("This trip has no down-payment option.");
   }
 
@@ -2536,7 +2536,6 @@ export function rescheduleDeparture(
   const today = manilaDate(now);
   let balance = before.balanceDueDate ? addDays(before.balanceDueDate, shiftDays) : before.balanceDueDate;
   if (balance && balance < today) balance = today;
-  // The package keeps the 30-day rule; a traveler accepting a late move gets today instead (respondToDateChange).
   const latest = daysBefore(input.startDate, BALANCE_DAYS);
   if (balance && balance > latest) balance = latest;
 

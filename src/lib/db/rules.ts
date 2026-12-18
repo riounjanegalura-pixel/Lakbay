@@ -15,7 +15,7 @@ export const GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 /** Warn the organizer this many days before departure if the minimum is not reached. */
 export const MIN_ALERT_DAYS = 14;
 /** Full payment is due at least this many days before departure. */
-export const BALANCE_DAYS = 30;
+export const BALANCE_DAYS = 1;
 /** A cash refund reaches the traveler within this many days of being asked for or decided. */
 export const REFUND_DAYS = 7;
 export const refundDueBy = (r: { requestedAt: string; decidedAt?: string }) => new Date(Date.parse(r.decidedAt ?? r.requestedAt) + REFUND_DAYS * 86_400_000).toISOString();
@@ -305,7 +305,7 @@ export type RefundEligibility =
   | { kind: "eligible"; deadline: string | null }
   | { kind: "closed"; deadline: string };
 
-/** The balance due date a new booking gets: the organizer's date, but never later than 30 days before departure. */
+/** The balance due date a new booking gets: the organizer's date, but no later than the day before departure. */
 export function balanceDueFor(c: Pick<PackageContent, "startDate" | "balanceDueDate">): string {
   if (!c.startDate) return c.balanceDueDate;
   const latest = daysBefore(c.startDate, BALANCE_DAYS);
@@ -395,7 +395,6 @@ export function missingForPublish(c: PackageContent, now?: Date): string[] {
   if (!c.startDate || !c.endDate) missing.push("dates");
   else if (c.endDate < c.startDate) missing.push("an end date on or after the start date");
   else if (now && startOfDay(c.startDate).getTime() <= now.getTime()) missing.push("a start date in the future");
-  else if (now && c.startDate < daysBefore(manilaDate(now), -BALANCE_DAYS)) missing.push("a start date at least 30 days from today");
   if (!c.meetingPoint.trim()) missing.push("meeting point");
   if (c.itinerary.length === 0 || c.itinerary.some((d) => !d.title.trim() || !d.details.trim()))
     missing.push("day-by-day itinerary");
@@ -409,7 +408,7 @@ export function missingForPublish(c: PackageContent, now?: Date): string[] {
     if (price !== undefined && !(Number.isInteger(price) && price >= 0 && price <= c.pricePerSeat)) missing.push(`${label} price (whole pesos, up to the adult price)`);
   if (!c.balanceDueDate) missing.push("balance due date");
   else if (now && c.balanceDueDate < manilaDate(now)) missing.push("balance due date today or later");
-  else if (c.startDate && c.balanceDueDate > daysBefore(c.startDate, BALANCE_DAYS)) missing.push("balance due date at least 30 days before departure");
+  else if (c.startDate && c.balanceDueDate > daysBefore(c.startDate, BALANCE_DAYS)) missing.push("balance due date before departure");
   if (!c.refundPolicy.trim()) missing.push("refund policy");
   const fee = c.processingFeePercent;
   if (fee !== undefined && !(Number.isInteger(fee) && fee >= 0 && fee <= 100)) missing.push("processing fee (a whole percent, 0 to 100)");
