@@ -24,7 +24,7 @@ import { SignInGate, notTravelerText, shortName } from "@/components/account/ses
 import { ChatBadge } from "@/components/bookings/chat-badge";
 import { splitDestination } from "@/components/trips/trip-meta";
 import { GroupChat } from "@/components/bookings/group-view";
-import { CHAT_BOX, Composer, MessageList, useNow, useOpenChat } from "./chat";
+import { CHAT_BOX, CHAT_FILL_PANE, CHAT_FILL_PANE_GROUP, Composer, MessageList, useNow, useOpenChat } from "./chat";
 import { listTime } from "./chat-layout";
 
 export const threadHref = (channel: string) => `/messages?thread=${encodeURIComponent(channel)}`;
@@ -164,7 +164,7 @@ function GroupConversation({ db, user, bookingId }: { db: DbState; user: User; b
           View booking
         </ButtonLink>
       </header>
-      <GroupChat g={g} viewerId={user.id} active unread={chat.unread} firstUnreadId={chat.firstUnreadId} />
+      <GroupChat g={g} viewerId={user.id} fill={CHAT_FILL_PANE_GROUP} active unread={chat.unread} firstUnreadId={chat.firstUnreadId} />
     </>
   );
 }
@@ -230,7 +230,7 @@ function Conversation({ db, user, channel, packageId }: { db: DbState; user: Use
   const msgs = threadMessages(db, channel);
   const { place } = splitDestination(trip.c.destination);
   return (
-    <div ref={box} className={CHAT_BOX}>
+    <div ref={box} className={cx(CHAT_BOX, CHAT_FILL_PANE)}>
       <header className="mb-4 border-b border-line pb-3">
         <h2 id="conv-h" className="text-xl font-bold leading-tight md:text-2xl">
           <Link href={`/organizers/${trip.pkg.organizerId}`} className="no-underline hover:underline pointer-coarse:inline-block pointer-coarse:min-h-11">

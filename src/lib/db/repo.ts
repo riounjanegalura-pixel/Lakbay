@@ -210,7 +210,7 @@ export const repo = {
   removeChecklistItem: wrap((s, input: { bookingId: string; travelerId: string; id: string }) => actions.removeChecklistItem(s, input)),
 
   // Joiner replacement, check-in
-  requestSwap: wrap((s, input: { bookingId: string; travelerId: string; index: number; name: string; birthdate: string }) => actions.requestSwap(s, input)),
+  requestSwap: wrap((s, input: Parameters<typeof actions.requestSwap>[1]) => actions.requestSwap(s, input)),
   decideSwap: wrap((s, input: { bookingId: string; organizerId: string; approve: boolean }) => actions.decideSwap(s, input)),
   setCheckIn: wrap((s, input: { bookingId: string; organizerId: string; index: number; present: boolean }) => actions.setCheckIn(s, input)),
   markTicketSent: wrap((s, input: { bookingId: string; organizerId: string; fileName: string }) => actions.markTicketSent(s, input)),

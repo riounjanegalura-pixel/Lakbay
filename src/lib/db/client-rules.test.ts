@@ -177,7 +177,7 @@ describe("child and infant prices", () => {
   it("refuses a swap into a different price band", () => {
     const x = family({ childPricePerSeat: 1500, infantPricePerSeat: 500 });
     x.b.status = "confirmed";
-    const swap = (birthdate: string) => () => requestSwap(x.s, { bookingId: x.id, travelerId: x.ben.id, index: 1, name: "New Kid", birthdate }, NOW);
+    const swap = (birthdate: string) => () => requestSwap(x.s, { bookingId: x.id, travelerId: x.ben.id, index: 1, name: "New Kid", birthdate, idFile: { name: "id.jpg", data: "data:image/jpeg;base64,/9j/" } }, NOW);
     expect(swap(x.born(30))).toThrow(/price/);
     expect(swap(x.born(9))).not.toThrow();
   });

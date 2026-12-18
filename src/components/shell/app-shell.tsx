@@ -33,7 +33,8 @@ import { PublicHeader } from "./public-header";
 import { AppSidebar } from "./app-sidebar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { InitialsTile } from "./account-menu";
-import { accountLine, creditLine, isVerifiedOrganizer } from "./account-menu-model";
+import { accountLine, creditExpiry, creditLine, isVerifiedOrganizer } from "./account-menu-model";
+import { CreditChip, type CreditInfo } from "./credit-chip";
 import { SidebarProvider } from "@/components/shadcn/sidebar";
 import { RAIL_KEY, RAIL_WIDE_QUERY } from "./shell-boot";
 import { LogoMark, Wordmark } from "./wordmark";
@@ -88,7 +89,9 @@ export function AppShell({ role: roleProp, children }: { role: Role | "auto"; ch
         verified: isVerifiedOrganizer(user.role, organizer),
       }
     : null;
-  const credit = db && user ? creditLine(user.role, creditBalance(db, user.id, nowOf(db))) : null;
+  const creditText = db && user ? creditLine(user.role, creditBalance(db, user.id, nowOf(db))) : null;
+  const credit: CreditInfo | null =
+    db && user && creditText ? { label: creditText, expires: creditExpiry(db.credits ?? [], user.id, nowOf(db)) } : null;
   const openBell = () => setBellOpen(true);
   const router = useRouter();
   const signOut = () => {
@@ -277,7 +280,7 @@ function RouteFocus() {
   return null;
 }
 
-type TabBarProps = { items: NavItem[]; unread: Badges; account: Account | null; credit: string | null; onSignOut: () => void };
+type TabBarProps = { items: NavItem[]; unread: Badges; account: Account | null; credit: CreditInfo | null; onSignOut: () => void };
 
 function TabBarLive(props: TabBarProps) {
   return <TabBar {...props} pathname={usePathname()} />;
@@ -383,16 +386,7 @@ function TabBar({ items, pathname, unread, account, credit, onSignOut }: TabBarP
               <Icon name="chevron-right" size={18} className="flex-none text-ink-3" />
             </Link>
           ) : null}
-          {credit ? (
-            <Link
-              href="/wallet"
-              onClick={() => setMoreOpen(false)}
-              className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-x-2 rounded-lg border border-line bg-card px-3 py-2 font-semibold text-ink no-underline"
-            >
-              <span className="min-w-0">{credit}</span>
-              <Icon name="chevron-right" size={18} className="flex-none text-ink-3" />
-            </Link>
-          ) : null}
+          {credit ? <CreditChip credit={credit} onOpen={() => setMoreOpen(false)} className="mb-3" /> : null}
           <ul className="-mx-2 flex flex-col">
             {[...more, HELP_ITEM].map((item) => {
               const on = pathname !== null && isActive(item, pathname);

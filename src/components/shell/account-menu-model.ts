@@ -1,5 +1,7 @@
 import type { IconName } from "@/components/ui/icon";
 import type { Organizer, Role } from "@/lib/db/repo";
+import { spendableCredits } from "@/lib/db/rules";
+import type { Credit } from "@/lib/db/types";
 import { formatPeso } from "@/lib/format";
 import { ROLE_LABEL } from "./nav";
 
@@ -47,4 +49,12 @@ export function accountLabel(name: string, role: Role, organizer: AccountOrganiz
 export function creditLine(role: Role, balance: number): string | null {
   if (role !== "traveler" || !(balance > 0)) return null;
   return `Lakbay credit ${formatPeso(balance)}`;
+}
+
+/** The last day of the soonest-expiring credit the traveler can spend today (YYYY-MM-DD), else null. */
+export function creditExpiry(credits: Credit[], travelerId: string, now: Date): string | null {
+  const soonest = spendableCredits({ credits }, travelerId, now)
+    .map((c) => c.expiresOn)
+    .sort()[0];
+  return soonest ?? null;
 }

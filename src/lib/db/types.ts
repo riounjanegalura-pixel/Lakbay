@@ -284,6 +284,11 @@ export interface JoinerSwap {
   name: string;
   birthdate: string;
   requestedAt: string;
+  /**
+   * The new joiner's government ID (a photo or PDF as a data URL) for the organizer to check. Removed with the
+   * request once the organizer decides. Missing on requests made before this was asked for.
+   */
+  idFile?: { name: string; data: string };
 }
 
 export interface EmergencyContact {

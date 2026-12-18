@@ -1,13 +1,17 @@
 "use client";
 
-import { manifest, organizerPackages, repo, toCsv, type ManifestRow } from "@/lib/db/repo";
-import { formatDateRange, formatTime } from "@/lib/format";
+import { useEffect, useRef, useState } from "react";
+import { SELF_SENT_TICKET, manifest, organizerPackages, repo, ticketRefusal, toCsv, type Booking, type ManifestRow } from "@/lib/db/repo";
+import { formatDate, formatDateRange, formatTime } from "@/lib/format";
 import { BackTo } from "@/components/bookings/booking-frame";
 import { Button } from "@/components/ui/button";
-import { StatusChip } from "@/components/ui/chip";
+import { Chip, StatusChip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
-import { EmptyState, Money } from "@/components/ui/surface";
+import { EmptyState, Money, Notice } from "@/components/ui/surface";
 import { OrganizerScreen, PageHead, type OrgCtx } from "./kit";
+import { errorText } from "./kit";
+import { TicketSend } from "./ticket-send";
+import { eligibleIds, peopleText, problemsOf, pruneSelection, selectState, sentCount, toggleAll, toggleBooking, withoutSent, type SendResult } from "./ticket-select";
 
 /** The printed list a coordinator carries: who is going, who to call, who still owes. */
 export function PassengerList({ id }: { id: string }) {
@@ -22,7 +26,85 @@ const PAID: Partial<Record<ManifestRow["paymentStatus"], string>> = {
   refund_requested: "Refund requested",
 };
 
+const shortDay = (iso: string) => formatDate(iso, { month: "short", day: "numeric" });
+
+/** Whether this booking's transport ticket went out. Only on screen: the printed list stays plain. */
+function TicketStatus({ ticket, refusal, bookingId, organizerId, touch, actions = true }: { ticket: Booking["ticket"]; refusal: string | null; bookingId: string; organizerId: string; touch?: boolean; actions?: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const run = (fn: () => void, message: string) => {
+    setError(null);
+    try {
+      fn();
+      setDone(message);
+    } catch (err) {
+      setDone(null);
+      setError(errorText(err));
+    }
+  };
+  // Quiet and small; a 44px target on the phone list.
+  const quiet = `btn btn-quiet btn-sm ${touch ? "min-h-11" : ""}`;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      {ticket ? (
+        <>
+          <span>
+            {ticket.fileName === SELF_SENT_TICKET ? "Sent by you" : "Sent"} {shortDay(ticket.sentAt)}
+          </span>
+          {ticket.claimedAt ? (
+            <Chip tone="ok" icon="check">
+              Claimed
+            </Chip>
+          ) : actions ? (
+            <button type="button" className={quiet} onClick={() => run(() => repo.markTicketClaimed({ bookingId, organizerId }), "Marked claimed.")}>
+              Mark claimed
+            </button>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <span className="text-ink-3">{refusal ?? "Not sent"}</span>
+          {refusal === null && actions ? (
+            <button
+              type="button"
+              className={quiet}
+              onClick={() => run(() => repo.markTicketSent({ bookingId, organizerId, fileName: SELF_SENT_TICKET }), "Recorded as sent by you.")}
+            >
+              I sent it myself
+            </button>
+          ) : null}
+        </>
+      )}
+      {error ? (
+        <span role="alert" className="basis-full text-sm text-danger">
+          {error}
+        </span>
+      ) : null}
+      {done ? (
+        <span role="status" className="basis-full text-sm text-ok">
+          {done}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** A tick box whose "some selected" state is shown as a dash. */
+function SelectAll({ state, onChange, label, className }: { state: ReturnType<typeof selectState>; onChange: (on: boolean) => void; label: string; className: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = state === "some";
+  }, [state]);
+  return <input ref={ref} type="checkbox" className={className} checked={state === "all"} onChange={(e) => onChange(e.target.checked)} aria-label={label} />;
+}
+
 function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
+  // Who gets the ticket, by booking: the ticket goes to the person who booked, not to each joiner.
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [outcome, setOutcome] = useState<SendResult[] | null>(null);
+  // A booking that can no longer get a ticket drops out of the selection, so it does not come back ticked if it regains eligibility.
+  const stillEligible = pruneSelection(selected, eligibleIds(manifest(ctx.db, id).rows, (b) => ticketRefusal(ctx.db, b, ctx.user.id)));
+  if (stillEligible.size !== selected.size) setSelected(stillEligible);
   const row = organizerPackages(ctx.db, ctx.user.id).find((r) => r.pkg.id === id);
   if (!row) {
     return (
@@ -36,6 +118,22 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
   }
   const c = row.pkg.content;
   const { rows, unconfirmedSeats, totalBalance } = manifest(ctx.db, id);
+  const refusalOf = (bookingId: string) => ticketRefusal(ctx.db, bookingId, ctx.user.id);
+  const bookingOf = (bookingId: string) => ctx.db.bookings.find((b) => b.id === bookingId);
+  const nameOfBooking = (bookingId: string) => rows.find((r) => r.bookingId === bookingId)?.bookedBy ?? bookingId;
+  const eligible = eligibleIds(rows, refusalOf);
+  // A payment may change while the page is open: only a booking that can still get a ticket counts.
+  const chosen = pruneSelection(selected, eligible);
+  const chosenIds = eligible.filter((b) => chosen.has(b));
+  const allState = selectState(chosen, eligible);
+  const pick = (bookingId: string, on: boolean) => {
+    setOutcome(null);
+    setSelected((prev) => toggleBooking(prev, bookingId, on));
+  };
+  const pickAll = (on: boolean) => {
+    setOutcome(null);
+    setSelected((prev) => toggleAll(prev, eligible, on));
+  };
   const dates = formatDateRange(c.startDate, c.endDate);
   const meet = `${c.meetingPoint}${c.callTime ? `, call time ${formatTime(c.callTime)}` : ""}`;
 
@@ -83,18 +181,54 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
           {unconfirmedSeats ? ` · ${unconfirmedSeats} more not yet confirmed, so not listed` : ""}
         </p>
         {rows.length ? (
-          <div className="flex flex-wrap gap-2 print:hidden">
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            {chosenIds.length ? (
+              <span role="status" className="sr-only">
+                {peopleText(chosenIds.length)} selected
+              </span>
+            ) : null}
             <Button variant="secondary" size="sm" onClick={download}>
               <Icon name="download" size={16} />
               Export CSV
             </Button>
-            <Button variant="primary" size="sm" onClick={() => window.print()}>
+            <TicketSend
+              bookingIds={chosenIds}
+              organizerId={ctx.user.id}
+              organizerEmail={ctx.user.email}
+              attached={c.ticketFile}
+              onSent={(results) => setSelected((prev) => withoutSent(prev, results))}
+              onFinished={(results) => setOutcome(results)}
+            />
+            <Button variant="secondary" size="sm" onClick={() => window.print()}>
               <Icon name="printer" size={16} />
               Print
             </Button>
           </div>
         ) : null}
       </div>
+
+      {outcome ? (
+        <div className="mb-4 space-y-3 print:hidden">
+          {sentCount(outcome) ? (
+            <p role="status" className="text-sm font-semibold text-ok">
+              Ticket emailed to {peopleText(sentCount(outcome))}.
+            </p>
+          ) : null}
+          {sentCount(outcome) < outcome.length ? (
+            <div role="alert">
+              <Notice tone="danger" icon="alert" title="Not sent to everyone">
+                <ul className="list-disc space-y-0.5 pl-5">
+                  {problemsOf(outcome, nameOfBooking).map((p) => (
+                    <li key={p.bookingId}>
+                      {p.name}: {p.reason}
+                    </li>
+                  ))}
+                </ul>
+              </Notice>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {rows.length === 0 ? (
         <EmptyState icon="users" title="No confirmed joiners yet" as="h2">
@@ -104,8 +238,16 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
         <>
         {/* Narrow columns (phones, tablets): the table would hide contacts and balances past the right edge. */}
         <div className="@container">
+        <div className="mb-2 flex items-center gap-3 px-3 text-sm text-ink-2 @3xl:hidden print:hidden">
+          <label className="flex min-h-11 cursor-pointer items-center gap-3">
+            <SelectAll state={allState} onChange={pickAll} label="Select all to send a ticket" className="size-6 flex-none" />
+            <span>{eligible.length ? "Select all to send a ticket" : "No one can get a ticket yet"}</span>
+          </label>
+        </div>
         <ul aria-label="Passengers" className="divide-y divide-line rounded-lg border border-line bg-card @3xl:hidden print:hidden">
-          {rows.map((r) => (
+          {rows.map((r) => {
+            const refusal = refusalOf(r.bookingId);
+            return (
             <li key={`${r.bookingId}-${r.no}`} className="px-3 py-3">
               <label className="flex min-h-11 cursor-pointer items-center gap-3">
                 <input
@@ -139,24 +281,64 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
                 <p>
                   <Phone label={`Emergency: ${r.emergencyName || "—"}`} number={r.emergencyPhone} />
                 </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <label className={`flex min-h-11 items-center gap-2 ${refusal ? "cursor-not-allowed text-ink-3" : "cursor-pointer"}`} title={refusal ?? undefined}>
+                    <input
+                      type="checkbox"
+                      className="size-6 flex-none"
+                      checked={chosen.has(r.bookingId)}
+                      disabled={refusal !== null}
+                      onChange={(e) => pick(r.bookingId, e.target.checked)}
+                      aria-label={`Send ticket to ${r.bookedBy} for ${r.name}`}
+                    />
+                    <span>Send ticket</span>
+                  </label>
+                  <span className="text-ink-2">
+                    {bookingOf(r.bookingId)?.ticket || !refusal ? "Ticket: " : ""}<TicketStatus ticket={bookingOf(r.bookingId)?.ticket} refusal={refusal} bookingId={r.bookingId} organizerId={ctx.user.id} touch actions={rows.findIndex((x) => x.bookingId === r.bookingId) === rows.indexOf(r)} />
+                  </span>
+                </div>
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
         <div className="relative overflow-x-auto rounded-lg border border-line bg-card @max-3xl:hidden print:block! print:overflow-visible print:border-0" tabIndex={0} role="region" aria-label="Passenger table">
-          <table className="manifest w-full min-w-[46rem] border-collapse text-left text-sm print:min-w-0">
+          <table className="manifest w-full min-w-[58rem] border-collapse text-left text-sm print:min-w-0">
             <thead>
               <tr className="border-b border-line-2 text-ink-3">
+                <th scope="col" className="whitespace-nowrap px-3 py-2 font-semibold print:hidden">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                    <SelectAll state={allState} onChange={pickAll} label="Select all to send a ticket" className="size-5 flex-none" />
+                    <span>Send to</span>
+                  </label>
+                </th>
                 {["Present", "Name", "Age", "Contact", "Emergency contact", "Payment", "Balance"].map((h) => (
                   <th key={h} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold">
                     {h}
                   </th>
                 ))}
+                <th scope="col" className="whitespace-nowrap px-3 py-2 font-semibold print:hidden">
+                  Ticket
+                </th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {rows.map((r) => {
+                const refusal = refusalOf(r.bookingId);
+                return (
                 <tr key={`${r.bookingId}-${r.no}`} className="border-b border-line align-top last:border-0">
+                  <td className="px-3 py-1 print:hidden">
+                    <label className={`flex min-h-11 min-w-11 items-center ${refusal ? "cursor-not-allowed" : "cursor-pointer"}`} title={refusal ?? undefined}>
+                      <input
+                        type="checkbox"
+                        className="size-5 flex-none"
+                        checked={chosen.has(r.bookingId)}
+                        disabled={refusal !== null}
+                        onChange={(e) => pick(r.bookingId, e.target.checked)}
+                        aria-label={`Send ticket to ${r.bookedBy} for ${r.name}`}
+                      />
+                    </label>
+                  </td>
                   <td className="px-3 py-1">
                     {/* A real tick box on screen; on paper it prints as a box to mark (ticked if already checked in). */}
                     <label className="flex min-h-11 min-w-11 cursor-pointer items-center gap-2">
@@ -187,8 +369,12 @@ function List({ ctx, id }: { ctx: OrgCtx; id: string }) {
                     <span className="hidden print:inline">{PAID[r.paymentStatus] ?? r.paymentStatus}</span>
                   </td>
                   <td className="px-3 py-2">{r.balance === null ? <span className="text-ink-3">see {r.bookedBy}</span> : <Money amount={r.balance} />}</td>
+                  <td className="px-3 py-2 print:hidden">
+                    <TicketStatus ticket={bookingOf(r.bookingId)?.ticket} refusal={refusal} bookingId={r.bookingId} organizerId={ctx.user.id} actions={rows.findIndex((x) => x.bookingId === r.bookingId) === rows.indexOf(r)} />
+                  </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

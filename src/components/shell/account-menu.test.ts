@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Organizer } from "@/lib/db/repo";
 import { NAV } from "./nav";
-import { creditLine, accountLabel, accountLine, accountMenuItems, isVerifiedOrganizer } from "./account-menu-model";
+import type { Credit } from "@/lib/db/types";
+import { creditExpiry, creditLine, accountLabel, accountLine, accountMenuItems, isVerifiedOrganizer } from "./account-menu-model";
 
 const org = (verification: Organizer["verification"]): Pick<Organizer, "brand" | "verification"> => ({
   brand: "Tabing Dagat Trips",
@@ -95,5 +96,30 @@ describe("creditLine (Lakbay credit in the sidebar and More sheet)", () => {
   it("hides for organizers and admins", () => {
     expect(creditLine("organizer", 1500)).toBeNull();
     expect(creditLine("admin", 1500)).toBeNull();
+  });
+});
+
+describe("creditExpiry (soonest day a spendable credit runs out)", () => {
+  const now = new Date("2026-12-17T04:00:00Z");
+  const lot = (id: string, expiresOn: string, amount = 500, travelerId = "t1"): Credit => ({
+    id,
+    travelerId,
+    total: amount,
+    amount,
+    issuedAt: "2026-06-01T00:00:00Z",
+    expiresOn,
+    sourceBookingId: "b1",
+  });
+  it("is the soonest expiry among spendable credits", () => {
+    expect(creditExpiry([lot("a", "2027-12-17"), lot("b", "2027-03-01")], "t1", now)).toBe("2027-03-01");
+  });
+  it("ignores expired, empty and other travelers' credits", () => {
+    const credits = [lot("a", "2026-12-16"), lot("b", "2027-01-01", 0), lot("c", "2027-02-01", 500, "t2"), lot("d", "2027-09-09")];
+    expect(creditExpiry(credits, "t1", now)).toBe("2027-09-09");
+  });
+  it("counts the last day itself, and is null with nothing spendable", () => {
+    expect(creditExpiry([lot("a", "2026-12-17")], "t1", now)).toBe("2026-12-17");
+    expect(creditExpiry([], "t1", now)).toBeNull();
+    expect(creditExpiry([lot("a", "2026-01-01")], "t1", now)).toBeNull();
   });
 });

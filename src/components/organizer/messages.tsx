@@ -9,7 +9,7 @@ import { Chip } from "@/components/ui/chip";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, Notice } from "@/components/ui/surface";
-import { CHAT_BOX, Composer, MessageList, useNow, useOpenChat } from "@/components/messages/chat";
+import { CHAT_BOX, CHAT_FILL_PANE, Composer, MessageList, useNow, useOpenChat } from "@/components/messages/chat";
 import { listTime } from "@/components/messages/chat-layout";
 import { splitDestination } from "@/components/trips/trip-meta";
 import { OrganizerScreen, PageHead, type OrgCtx } from "./kit";
@@ -184,7 +184,7 @@ function Conversation({ ctx, t }: { ctx: OrgCtx; t: ThreadRow }) {
   const tripHref = pkg.status === "published" || pkg.status === "cancelled" ? `/organizer/departures/${pkg.id}` : `/organizer/packages/${pkg.id}`;
   const first = t.traveler.name.split(/\s+/)[0] || t.traveler.name;
   return (
-    <div ref={box} className={CHAT_BOX}>
+    <div ref={box} className={cx(CHAT_BOX, CHAT_FILL_PANE)}>
       <header className="mb-4 border-b border-line pb-4">
         <p className="font-mono text-sm font-semibold uppercase tracking-wide text-harbor tabular">
           {place} · {formatDateRange(t.trip.c.startDate, t.trip.c.endDate)}

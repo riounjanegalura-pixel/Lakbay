@@ -24,7 +24,7 @@ const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} M
 const bytesOf = (dataUrl: string) => Math.round(((dataUrl.length - dataUrl.indexOf(",") - 1) * 3) / 4);
 
 /** Shrink a photo to a JPEG data URL of roughly 200 KB with a canvas. */
-async function shrink(file: File): Promise<string> {
+async function shrink(file: File, what: string): Promise<string> {
   let bmp: ImageBitmap;
   try {
     bmp = await createImageBitmap(file);
@@ -54,7 +54,7 @@ async function shrink(file: File): Promise<string> {
     maxSide = Math.round(maxSide * 0.72);
   }
   bmp.close();
-  throw new Error("This photo is too detailed to shrink. Crop it to the receipt and try again.");
+  throw new Error(`This photo is too detailed to shrink. Crop it to the ${what} and try again.`);
 }
 
 const readPdf = (file: File) =>
@@ -66,17 +66,18 @@ const readPdf = (file: File) =>
     reader.readAsDataURL(file);
   });
 
-export async function prepareReceipt(file: File): Promise<Receipt> {
+/** `what` names the document in error messages ("receipt", "ID"). */
+export async function prepareReceipt(file: File, what = "receipt"): Promise<Receipt> {
   const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
   const isImage = IMAGE_TYPES.includes(file.type) || (!file.type && /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name));
-  if (!isPdf && !isImage) throw new Error("Choose a photo (JPG, PNG, WEBP) or a PDF of the receipt.");
+  if (!isPdf && !isImage) throw new Error(`Choose a photo (JPG, PNG, WEBP) or a PDF of the ${what}.`);
   if (file.size > MAX_INPUT) throw new Error(`This file is ${kb(file.size)}. Choose one under 10 MB.`);
-  if (file.size === 0) throw new Error("This file is empty. Choose the receipt again.");
+  if (file.size === 0) throw new Error(`This file is empty. Choose the ${what} again.`);
   if (isPdf) {
     if (file.size > MAX_PDF) throw new Error(`This PDF is ${kb(file.size)}. Choose one under 300 KB, or upload a screenshot instead.`);
     return { name: file.name, data: await readPdf(file), kind: "pdf", size: file.size };
   }
-  const data = await shrink(file);
+  const data = await shrink(file, what);
   const name = file.name.replace(/\.(heic|heif|png|webp|gif)$/i, ".jpg");
   return { name, data, kind: "image", size: bytesOf(data) };
 }
@@ -91,6 +92,8 @@ export function ReceiptUpload({
   error,
   onError,
   label = "Receipt",
+  what = "receipt",
+  hint = "A photo or screenshot (JPG, PNG, WEBP) up to 10 MB, or a PDF under 300 KB. Photos are shrunk to about 200 KB.",
   inputRef: outerRef,
 }: {
   value: Receipt | null;
@@ -98,6 +101,9 @@ export function ReceiptUpload({
   error: string | null;
   onError: (msg: string | null) => void;
   label?: string;
+  /** Names the document in messages: "receipt" or "ID". */
+  what?: string;
+  hint?: string;
   inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const id = useId();
@@ -112,7 +118,7 @@ export function ReceiptUpload({
     setBusy(true);
     setStatus(file.type === "application/pdf" ? "" : "Preparing your photo");
     try {
-      const r = await prepareReceipt(file);
+      const r = await prepareReceipt(file, what);
       onChange(r);
       setStatus(`${r.name} attached, ${r.kind === "pdf" ? "PDF" : kb(r.size)}.`);
     } catch (e) {
@@ -124,8 +130,6 @@ export function ReceiptUpload({
       if (ref.current) ref.current.value = "";
     }
   };
-
-  const hint = "A photo or screenshot (JPG, PNG, WEBP) up to 10 MB, or a PDF under 300 KB. Photos are shrunk to about 200 KB.";
 
   return (
     <div>
@@ -158,7 +162,7 @@ export function ReceiptUpload({
         {busy ? (
           <>
             <span className="spinner size-6 animate-spin rounded-full border-2 border-harbor border-r-transparent" aria-hidden="true" />
-            <span className="font-semibold text-ink-2">Preparing your receipt…</span>
+            <span className="font-semibold text-ink-2">Preparing your {what}…</span>
           </>
         ) : (
           <>
@@ -175,7 +179,7 @@ export function ReceiptUpload({
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line-2 bg-card p-3">
           {value.kind === "image" && value.data ? (
             // eslint-disable-next-line @next/next/no-img-element -- a local data URL preview, not a remote asset
-            <img src={value.data} alt="Preview of your receipt" width={64} height={80} className="h-20 w-16 flex-none rounded-sm border border-line object-cover" />
+            <img src={value.data} alt={`Preview of your ${what}`} width={64} height={80} className="h-20 w-16 flex-none rounded-sm border border-line object-cover" />
           ) : (
             <span className="grid h-20 w-16 flex-none place-items-center rounded-sm border border-line bg-paper-2 text-ink-2">
               <Icon name="file" size={28} />
@@ -196,7 +200,7 @@ export function ReceiptUpload({
               variant="quiet"
               onClick={() => {
                 onChange(null);
-                setStatus("Receipt removed.");
+                setStatus(`${what.charAt(0).toUpperCase()}${what.slice(1)} removed.`);
                 requestAnimationFrame(() => ref.current?.focus());
               }}
             >
@@ -216,7 +220,7 @@ export function ReceiptUpload({
         </p>
       ) : null}
       <p role="status" className="sr-only">
-        {busy ? "Preparing your receipt" : status}
+        {busy ? `Preparing your ${what}` : status}
       </p>
     </div>
   );

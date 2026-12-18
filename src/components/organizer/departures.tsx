@@ -31,7 +31,6 @@ import { BlockedButton, BornOn, DateAnswerChip, Facts, MoneyOutsideNote, Organiz
 import { RefundStateChip } from "./refunds";
 import { DepartureGroupChat } from "./group-chat";
 import { SwapReview } from "./swap-review";
-import { TicketUpload } from "./ticket-upload";
 
 /* ── List ───────────────────────────────────────────────────────────────── */
 
@@ -702,7 +701,6 @@ function JoinerCard({ ctx, joiner, now, onCancelOverdue }: { ctx: OrgCtx; joiner
           ["Remaining", <Money key="r" amount={v.remaining} className={v.overdue ? "text-danger" : undefined} />],
         ]}
       />
-      <TicketUpload db={ctx.db} booking={b} organizerId={organizerId} organizerEmail={ctx.user.email} />
       {v.overdue && v.graceEndsAt ? (
         <div className="mt-4 rounded-md border border-danger/25 bg-danger-wash/60 p-3">
           <p className="text-sm text-ink">

@@ -65,8 +65,34 @@ export function useOpenChat({
   return { box, newFrom: newFrom ?? null };
 }
 
-/** Keeps the end of a chat clear of the phone tab bar when scrolled to. */
-export const CHAT_BOX = "scroll-mb-[calc(var(--tabbar-h)+var(--safe-bottom)+0.5rem)] md:scroll-mb-4";
+/**
+ * The box around a chat's log and composer. It keeps the end of the chat clear of the phone tab bar when
+ * scrolled to, and is a column so the composer (`.composer`) sits at the bottom of the room the page has,
+ * with any spare room between it and the log (no blank area under it).
+ */
+export const CHAT_BOX =
+  "flex flex-col scroll-mb-[calc(var(--tabbar-h)+var(--safe-bottom)+0.5rem)] md:scroll-mb-4 [&>.composer]:mt-auto [&>:has(+.composer)]:mb-4";
+
+/*
+ * How tall the box is at least: the viewport, less what the shell puts around it (app header, page padding,
+ * the "All conversations" link where there is one). The box then reaches down into the page's bottom
+ * padding by the difference to where the sticky composer rests (0.5rem over the tab bar, 1rem on desktop),
+ * so a short chat ends with the composer in the same place a long one scrolls to. The constants are whole
+ * class names so Tailwind finds them.
+ *
+ * These numbers are measured against the shell (app header, main padding, page heads) and must be retuned
+ * with it. They err toward a small gap, never toward extra page scroll: the group page leaves room for a trip
+ * name or meeting point that wraps to two more lines.
+ */
+/** Messages screens (traveler and organizer): phone, md and lg differ by the back link and the page padding. */
+export const CHAT_FILL_PANE =
+  "-mb-4 min-h-[calc(100dvh-13.25rem-var(--safe-bottom))] md:-mb-6 md:min-h-[calc(100dvh-10.25rem)] lg:min-h-[calc(100dvh-6.75rem)]";
+/** A group chat in the Messages pane: the same, with its heading above the box. */
+export const CHAT_FILL_PANE_GROUP =
+  "-mb-4 min-h-[calc(100dvh-18.25rem-var(--safe-bottom))] md:-mb-6 md:min-h-[calc(100dvh-15.25rem)] lg:min-h-[calc(100dvh-11.75rem)]";
+/** The chat tab on a booking's group page: the page heading and tabs sit above the box. */
+export const CHAT_FILL_PAGE =
+  "-mb-4 min-h-[calc(100dvh-34.5rem-var(--safe-bottom))] md:-mb-6 md:min-h-[calc(100dvh-26.25rem)]";
 
 /**
  * A conversation as a log (role="log" is polite by default, so new messages

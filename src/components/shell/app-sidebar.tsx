@@ -23,6 +23,7 @@ import { Icon } from "@/components/ui/icon";
 import type { Role, User } from "@/lib/db/repo";
 import { AccountMenu } from "./account-menu";
 import { type AccountOrganizer } from "./account-menu-model";
+import { CreditChip, type CreditInfo } from "./credit-chip";
 import { ROLE_LABEL, isActive, type NavItem } from "./nav";
 
 /** Counts per nav href (unread notifications, the organizer's and admin's waiting queues). */
@@ -66,8 +67,8 @@ export function AppSidebar({
   /** The signed-in person, or null while the store loads. Their own role drives the account menu. */
   user: Pick<User, "name" | "role"> | null;
   organizer: AccountOrganizer | null;
-  /** "Lakbay credit ₱X" for a traveler holding credit, else null. */
-  credit: string | null;
+  /** The label and soonest expiry of a traveler's Lakbay credit, else null. */
+  credit: CreditInfo | null;
   onSignOut: () => void;
   onOpenNotifications: () => void;
 }) {
@@ -111,14 +112,7 @@ export function AppSidebar({
 
       {/* Height reserved while the store loads, so the places above never shift. */}
       <SidebarFooter className="min-h-16 border-t border-sidebar-border">
-        {credit ? (
-          <Link
-            href="/wallet"
-            className="block rounded-md px-2 py-1 text-sm font-semibold text-ink-2 no-underline hover:bg-card hover:text-ink group-data-[collapsible=icon]:hidden"
-          >
-            {credit}
-          </Link>
-        ) : null}
+        {credit ? <CreditChip credit={credit} className="group-data-[collapsible=icon]:hidden" /> : null}
         {user ? <AccountMenu user={user} role={user.role} organizer={organizer} onSignOut={onSignOut} /> : null}
       </SidebarFooter>
       <SidebarRail />

@@ -43,7 +43,7 @@ describe("POST /api/ticket", () => {
   it("emails the ticket to the person who booked, taken from the record", async () => {
     const { brevo } = shared();
     const res = await POST(form({}));
-    expect(await res.json()).toEqual({ sent: true });
+    expect(await res.json()).toEqual({ sent: true, results: [{ bookingId: "bk_107", sent: true }] });
     expect(brevo()).toHaveLength(1);
     const body = JSON.parse(String(brevo()[0][1]?.body));
     expect(body.to).toEqual([{ email: "ben@gmail.com" }]);
@@ -120,5 +120,130 @@ describe("POST /api/ticket", () => {
     expect(res.status).toBe(502);
     const { error } = await res.json();
     expect(error).toBe("The email could not be sent. Try again.");
+  });
+
+  describe("several bookings in one request", () => {
+    const many = (ids: string[]) => {
+      const req = form({});
+      return req.formData().then((f) => {
+        f.delete("bookingId");
+        for (const id of ids) f.append("bookingId", id);
+        return new Request(req.url, { method: "POST", headers: { "x-forwarded-for": req.headers.get("x-forwarded-for")! }, body: f });
+      });
+    };
+
+    const SAMPLE = "This joiner has a sample email address, so no email was sent.";
+    const traveler = (id: string) => createSeed().bookings.find((b) => b.id === id)!.travelerId;
+    const real = (...ids: string[]) => (s: DbState) => {
+      s.users = s.users.map((u) => (ids.includes(u.id) ? { ...u, email: `${u.id}@gmail.com` } : u));
+    };
+    const to = (brevo: () => [string, RequestInit?][]) => brevo().map(([, init]) => JSON.parse(String(init?.body)).to[0].email);
+
+    it("emails every booking and sends the file once per booker", async () => {
+      const [a, b] = [traveler("bk_107"), traveler("bk_109")];
+      const { brevo } = shared(real(a, b));
+      const json = await (await POST(await many(["bk_107", "bk_109"]))).json();
+      expect(json.sent).toBe(true);
+      expect(json.results).toEqual([
+        { bookingId: "bk_107", sent: true },
+        { bookingId: "bk_109", sent: true },
+      ]);
+      expect(to(brevo)).toEqual([`${a}@gmail.com`, `${b}@gmail.com`]);
+    });
+
+    it("skips a booking that is not confirmed and still sends the other", async () => {
+      const { brevo } = shared((s) => {
+        s.bookings.find((b) => b.id === "bk_103")!.status = "cancelled";
+      });
+      const res = await POST(await many(["bk_103", "bk_107"]));
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.sent).toBe(false);
+      expect(json.reason).toBe("Only a confirmed booking can get a ticket.");
+      expect(json.results).toEqual([
+        { bookingId: "bk_103", sent: false, reason: "Only a confirmed booking can get a ticket." },
+        { bookingId: "bk_107", sent: true },
+      ]);
+      expect(brevo()).toHaveLength(1);
+    });
+
+    it("removes duplicate booking ids", async () => {
+      const { brevo } = shared();
+      const json = await (await POST(await many(["bk_107", "bk_107"]))).json();
+      expect(json.results).toEqual([{ bookingId: "bk_107", sent: true }]);
+      expect(to(brevo)).toEqual(["ben@gmail.com"]);
+    });
+
+    it("rejects more than 25 bookings before anything is read", async () => {
+      const { fetchMock } = shared();
+      const ids = Array.from({ length: 26 }, (_, i) => `bk_${200 + i}`);
+      const res = await POST(await many(ids));
+      expect(res.status).toBe(400);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("reports a sample email as skipped while sending the rest", async () => {
+      const second = traveler("bk_109");
+      const { brevo } = shared((s) => {
+        s.users = s.users.map((u) => (u.id === "u_ben" ? { ...u, email: "ben@example.test" } : u));
+        real(second)(s);
+      });
+      const json = await (await POST(await many(["bk_107", "bk_109"]))).json();
+      expect(json.sent).toBe(false);
+      expect(json.reason).toBe(SAMPLE);
+      expect(json.results).toEqual([
+        { bookingId: "bk_107", sent: false, reason: SAMPLE },
+        { bookingId: "bk_109", sent: true },
+      ]);
+      expect(to(brevo)).toEqual([`${second}@gmail.com`]);
+    });
+
+    it("keeps going when one email fails and leaks no details", async () => {
+      const [a, b] = [traveler("bk_107"), traveler("bk_109")];
+      const s = createSeed();
+      real(a, b)(s);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (String(url).includes("lakbay_state")) return Response.json([{ data: s }]);
+          return String(init?.body).includes(`${a}@gmail.com`) ? new Response("secret detail", { status: 400 }) : new Response("{}", { status: 201 });
+        }),
+      );
+      const json = await (await POST(await many(["bk_107", "bk_109"]))).json();
+      expect(json.sent).toBe(false);
+      expect(json.results).toEqual([
+        { bookingId: "bk_107", sent: false, reason: "The email could not be sent. Try again." },
+        { bookingId: "bk_109", sent: true },
+      ]);
+      expect(JSON.stringify(json)).not.toMatch(/secret|gmail/);
+    });
+
+    it("refuses a booking of another organizer and mails only the organizer's own", async () => {
+      const seed = createSeed();
+      const own = seed.packages.find((p) => p.id === seed.bookings.find((b) => b.id === "bk_107")!.packageId)!.organizerId;
+      const other = seed.bookings.find((b) => seed.packages.find((p) => p.id === b.packageId)!.organizerId !== own)!;
+      const { brevo } = shared(real(other.travelerId));
+      const json = await (await POST(await many([other.id, "bk_107"]))).json();
+      expect(json.results).toEqual([
+        { bookingId: other.id, sent: false, reason: "Only this trip's organizer can send its tickets." },
+        { bookingId: "bk_107", sent: true },
+      ]);
+      expect(to(brevo)).toEqual(["ben@gmail.com"]);
+    });
+
+    it("lists every requested booking as not sent when email is not set up", async () => {
+      vi.stubEnv("BREVO_API_KEY", "");
+      shared();
+      const json = await (await POST(await many(["bk_107", "bk_109"]))).json();
+      const reason = "Email is not set up on this server, so the ticket was not sent.";
+      expect(json).toEqual({
+        sent: false,
+        reason,
+        results: [
+          { bookingId: "bk_107", sent: false, reason },
+          { bookingId: "bk_109", sent: false, reason },
+        ],
+      });
+    });
   });
 });

@@ -195,6 +195,11 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
   const putBack: { expiredId: string; fundIds: string[] }[] = [];
 
   for (const b of s.bookings) {
+    // A change waiting on a booking that is no longer confirmed can't be decided: drop it with its ID.
+    if (b.swap && b.status !== "confirmed") {
+      delete b.swap;
+      changed = true;
+    }
     const pkg = s.packages.find((p) => p.id === b.packageId);
     if (!pkg) continue;
 
@@ -207,6 +212,7 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
       if (new Date(b.holdExpiresAt).getTime() <= now.getTime()) {
         const why = "No payment arrived within 24 hours.";
         b.status = "expired";
+        delete b.swap; // the new joiner's ID is only kept while a change can still be decided
         b.holdExpiresAt = null;
         b.holdReason = null;
         log(b, "expired", "system", now, why);
@@ -253,6 +259,7 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
       !s.refunds.some((r) => r.bookingId === b.id && (isOpenRefund(r)))
     ) {
       b.status = "completed";
+      delete b.swap; // the new joiner's ID is only kept while a change can still be decided
       log(b, "completed", "system", now);
       notify(s, b.travelerId, "Trip completed", `How was ${pkg.content.name}? You can leave a review.`, `/bookings/${b.id}/review`, now);
       changed = true;
@@ -265,6 +272,7 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
     // seat stays empty because there is no time left to sell it again.
     if (!reviewed && pkg.status === "published" && balanceForfeited(b, payments, s.refunds, pkg.content.startDate, now)) {
       b.status = "cancelled";
+      delete b.swap; // the new joiner's ID is only kept while a change can still be decided
       b.seatsKept = true;
       b.cancelKind = "overdue";
       b.holdExpiresAt = null;
@@ -288,6 +296,7 @@ export function reconcile(state: DbState, now: Date = nowOf(state)): DbState {
       // A decided late-payment review already settled the money: the booking just completes, never the overdue forfeit.
       const went = reviewed || !!b.checkedIn?.length;
       b.status = went ? "completed" : "cancelled";
+      delete b.swap; // the new joiner's ID is only kept while a change can still be decided
       if (!went) {
         b.seatsKept = true;
         b.cancelKind = "overdue";
@@ -629,6 +638,7 @@ function assertRoom(s: DbState, b: Booking) {
 /** The trip filled before this booking's money came in: it closes and takes no seat. What arrives is owed back in full. */
 function closeAsFull(b: Booking, now: Date) {
   b.status = "cancelled";
+  delete b.swap; // the new joiner's ID is only kept while a change can still be decided
   b.cancelKind = "full";
   b.holdExpiresAt = null;
   b.holdReason = null;
@@ -949,6 +959,7 @@ export function decideLatePayment(
   if (closes) {
     // Closed by this decision, not cancelled for a reason that refunds everything (see verifyReceipt).
     b.status = "cancelled";
+    delete b.swap; // the new joiner's ID is only kept while a change can still be decided
     b.cancelKind = "late_review";
     b.holdExpiresAt = null;
     b.holdReason = null;
@@ -1068,6 +1079,7 @@ export function cancelBooking(state: DbState, input: { bookingId: string; travel
     throw new RuleError("Part of the payment has arrived. Send the rest, or let the hold end and it is refunded in full.");
   returnCredit(s, b, now);
   b.status = "cancelled";
+  delete b.swap; // the new joiner's ID is only kept while a change can still be decided
   b.holdExpiresAt = null;
   b.holdReason = null;
   b.reason = input.reason?.trim() || undefined;
@@ -1115,6 +1127,7 @@ export function cancelForCredit(state: DbState, input: { bookingId: string; trav
   const pkg = packageOf(s, b.packageId);
   const { credit } = creditPreview(b, pkg.content, s.payments, s.refunds, s.credits);
   b.status = "cancelled";
+  delete b.swap; // the new joiner's ID is only kept while a change can still be decided
   b.holdExpiresAt = null;
   b.holdReason = null;
   b.reason = input.reason?.trim() || undefined;
@@ -1160,6 +1173,7 @@ export function cancelForRefund(state: DbState, input: { bookingId: string; trav
   const pkg = packageOf(s, b.packageId);
   const { credit: amount, percent } = creditPreview(b, pkg.content, s.payments, s.refunds, s.credits);
   b.status = "cancelled";
+  delete b.swap; // the new joiner's ID is only kept while a change can still be decided
   b.holdExpiresAt = null;
   b.holdReason = null;
   b.reason = input.reason?.trim() || undefined;
@@ -1328,6 +1342,7 @@ export function rebookBooking(
   const where = `${c.name}, ${formatDateRange(c.startDate, c.endDate)}`;
 
   b.status = "cancelled";
+  delete b.swap; // the new joiner's ID is only kept while a change can still be decided
   b.holdExpiresAt = null;
   b.holdReason = null;
   b.reason = `Moved to ${where}.`;
@@ -1464,6 +1479,7 @@ export function releaseSeat(state: DbState, input: { bookingId: string; traveler
   const b = bookingOf(s, input.bookingId);
   const pkg = packageOf(s, b.packageId);
   b.status = "cancelled";
+  delete b.swap; // the new joiner's ID is only kept while a change can still be decided
   // Only a paid booking with no refund gets here: same rule as a date change, the seats are not sold twice.
   b.seatsKept = true;
   b.holdExpiresAt = null;
@@ -1785,6 +1801,7 @@ export function leaveSuspendedTrip(state: DbState, input: { bookingId: string; t
   if (!isSuspended(s, pkg.organizerId)) throw new RuleError("The organizer is not suspended, so the usual refund terms apply.");
   if (!upcomingBookings(s, pkg.organizerId, now).some((x) => x.b.id === b.id)) throw new RuleError("This booking can no longer be cancelled this way.");
   b.status = "cancelled";
+  delete b.swap; // the new joiner's ID is only kept while a change can still be decided
   b.holdExpiresAt = null;
   b.holdReason = null;
   b.reason = "The organizer was suspended.";
@@ -1841,6 +1858,7 @@ function cancelTrip(s: DbState, pkg: Package, reason: string, actor: "organizer"
     }
     if (b.status !== "awaiting_payment" && b.status !== "confirmed") continue;
     b.status = "cancelled";
+    delete b.swap; // the new joiner's ID is only kept while a change can still be decided
     b.holdExpiresAt = null;
     b.holdReason = null;
     b.reason = reason;
@@ -1908,6 +1926,7 @@ export function respondToDateChange(
   const reason = "Declined the new trip dates";
   const paid = verifiedPaid(s.payments, b.id);
   b.status = "cancelled";
+  delete b.swap; // the new joiner's ID is only kept while a change can still be decided
   b.holdExpiresAt = null;
   b.holdReason = null;
   b.reason = reason;
@@ -1991,6 +2010,7 @@ function finishRefund(s: DbState, b: Booking, r: Refund, reference: string, acto
 function endWithRefund(s: DbState, b: Booking, r: Refund, actor: Role, now: Date) {
   if (r.keepsBooking || (b.status !== "awaiting_payment" && b.status !== "confirmed")) return;
   b.status = "cancelled";
+  delete b.swap; // the new joiner's ID is only kept while a change can still be decided
   b.holdExpiresAt = null;
   b.holdReason = null;
   b.reason = b.reason ?? "Cancelled after a refund.";
@@ -2014,6 +2034,7 @@ export function cancelOverdueBooking(state: DbState, input: { bookingId: string;
   // The down payment is not refundable (payment terms): Lakbay keeps it for the organizer. The seat can be sold again,
   // since this is before the forfeit day. A refund the traveler already asked for is left as it is.
   b.status = "cancelled";
+  delete b.swap; // the new joiner's ID is only kept while a change can still be decided
   b.reason = input.reason.trim();
   b.cancelKind = "overdue";
   log(b, "cancelled", "organizer", now, b.reason);
@@ -2262,9 +2283,13 @@ export function swapRefusal(state: DbState, bookingId: string, now = nowOf(state
   return null;
 }
 
+/** Longest ID file the shared record takes: a 300 KB PDF (or a photo shrunk to 200 KB) as a data URL. */
+const SWAP_ID_MAX_CHARS = 420_000;
+const SWAP_ID_TYPE = /^data:(image\/(jpeg|png|webp)|application\/pdf);base64,/;
+
 export function requestSwap(
   state: DbState,
-  input: { bookingId: string; travelerId: string; index: number; name: string; birthdate: string },
+  input: { bookingId: string; travelerId: string; index: number; name: string; birthdate: string; idFile?: { name: string; data: string } },
   now = nowOf(state),
 ): DbState {
   const s = clone(state);
@@ -2281,12 +2306,16 @@ export function requestSwap(
   const d = input.birthdate;
   if (!isCalendarDate(d) || d > today || d < "1900-01-01") throw new RuleError("Enter the new joiner's birth date.");
   if (input.index === 0 && (ageOn(d, today) ?? 0) < 18) throw new RuleError("The person booking must be 18 or older.");
+  const idFile = input.idFile;
+  if (!idFile || !idFile.name.trim() || !idFile.data) throw new RuleError("Upload the new joiner's ID.");
+  if (!SWAP_ID_TYPE.test(idFile.data)) throw new RuleError("The ID must be a photo (JPG, PNG, WEBP) or a PDF.");
+  if (idFile.data.length > SWAP_ID_MAX_CHARS) throw new RuleError("The ID file is too large. Use a photo under 200 KB or a PDF under 300 KB.");
   // The seat keeps the price it was booked at, so the newcomer must fall in a band that costs the same.
   const c = packageOf(s, b.packageId).content;
   const booked = b.seatPrices?.[input.index];
   if (booked !== undefined && ageBand(d, c.startDate) !== ageBand(b.travelerBirthdates?.[input.index] ?? "", c.startDate) && seatPrice(c, d) !== booked)
     throw new RuleError("That joiner falls under a different price for their age, so they can't take this seat.");
-  b.swap = { index: input.index, name, birthdate: d, requestedAt: iso(now) };
+  b.swap = { index: input.index, name, birthdate: d, requestedAt: iso(now), idFile: { name: idFile.name.trim().slice(0, 120), data: idFile.data } };
   const pkg = packageOf(s, b.packageId);
   const note = `${b.travelerNames[input.index]} to ${name}`;
   log(b, "swap_requested", "traveler", now, note);
@@ -2670,6 +2699,7 @@ export function resolveReport(
     const trip = packageOf(s, b.packageId).content;
     if ((b.status === "awaiting_payment" || b.status === "confirmed") && now.getTime() <= endOfDay(trip.endDate).getTime()) {
       b.status = "cancelled";
+      delete b.swap; // the new joiner's ID is only kept while a change can still be decided
       b.holdExpiresAt = null;
       b.holdReason = null;
       b.reason = r.resolution;

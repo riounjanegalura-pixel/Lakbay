@@ -17,6 +17,7 @@ export function Sheet({
   footer,
   dismiss = "any",
   fullOnPhone,
+  locked = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -28,6 +29,8 @@ export function Sheet({
   dismiss?: "any" | "closerequest";
   /** Take the whole screen below 640px. */
   fullOnPhone?: boolean;
+  /** Work is in flight: Esc, the backdrop and the close button do nothing until it ends. */
+  locked?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -57,12 +60,22 @@ export function Sheet({
       className={fullOnPhone ? "sheet sheet-full flex-col [&[open]]:flex" : "sheet flex-col [&[open]]:flex"}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
+      onCancel={(e) => {
+        if (locked) e.preventDefault();
+      }}
       onClose={(e) => {
         // React bubbles close from a dialog opened inside this one.
-        if (e.target === e.currentTarget) onClose();
+        if (e.target !== e.currentTarget) return;
+        // A second Esc (or Android back) can still close a locked dialog: put it back while the work runs.
+        if (locked && open) {
+          const d = ref.current;
+          if (d && !d.open) d.showModal();
+          return;
+        }
+        onClose();
       }}
       onClick={(e) => {
-        if (dismiss === "any" && e.target === e.currentTarget) onClose();
+        if (dismiss === "any" && !locked && e.target === e.currentTarget) onClose();
       }}
       {...{ closedby: dismiss }}
     >
@@ -80,6 +93,7 @@ export function Sheet({
         <button
           type="button"
           onClick={onClose}
+          disabled={locked}
           className="btn btn-quiet btn-sm -mr-2 -mt-1 px-2 min-h-11 min-w-11"
           aria-label="Close"
         >

@@ -9,7 +9,8 @@ import { BOOKING_STATUS } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
 import { Tabs } from "@/components/ui/tabs";
 import { shortName } from "@/components/account/session";
-import { CHAT_BOX, Composer, MessageList, useOpenChat } from "@/components/messages/chat";
+import { cx } from "@/components/ui/cx";
+import { CHAT_BOX, CHAT_FILL_PAGE, Composer, MessageList, useOpenChat } from "@/components/messages/chat";
 import { DayByDay } from "@/components/trips/trip-detail";
 import { BookingPageHead, FrameSkeleton, Gate, ownedBooking } from "./booking-frame";
 import { ChatBadge } from "./chat-badge";
@@ -144,11 +145,26 @@ function Announcements({ g }: { g: Group }) {
   );
 }
 
-export function GroupChat({ g, viewerId, active, unread, firstUnreadId }: { g: Group; viewerId: string; active: boolean; unread: number; firstUnreadId: string | null }) {
+export function GroupChat({
+  g,
+  viewerId,
+  active,
+  unread,
+  firstUnreadId,
+  fill = CHAT_FILL_PAGE,
+}: {
+  g: Group;
+  viewerId: string;
+  /** How tall the chat is at least (a `CHAT_FILL_*` class): it depends on what is above it. */
+  fill?: string;
+  active: boolean;
+  unread: number;
+  firstUnreadId: string | null;
+}) {
   const byId = new Map(g.messages.map((m) => [m.id, m]));
   const { box, newFrom } = useOpenChat({ active, userId: viewerId, channel: g.channel, unread, firstUnreadId });
   return (
-    <div ref={box} className={CHAT_BOX}>
+    <div ref={box} className={cx(CHAT_BOX, fill)}>
       <p className="mb-4 text-sm text-ink-3">
         Only confirmed joiners and {g.trip.organizer.brand} can read and post here. Other joiners see your first name and last initial, never your
         booking.

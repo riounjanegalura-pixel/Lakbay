@@ -214,7 +214,7 @@ describe("M6: the booker stays an adult", () => {
   it("refuses a minor replacing the first joiner", () => {
     const x = base();
     const a = paid(x);
-    expect(() => A.requestSwap(a.s, { bookingId: a.id, travelerId: x.ben, index: 0, name: "Kid Lim", birthdate: "2015-01-01" }, NOW)).toThrow(/18/);
+    expect(() => A.requestSwap(a.s, { bookingId: a.id, travelerId: x.ben, index: 0, name: "Kid Lim", birthdate: "2015-01-01", idFile: { name: "id.jpg", data: "data:image/jpeg;base64,/9j/" } }, NOW)).toThrow(/18/);
   });
 });
 
