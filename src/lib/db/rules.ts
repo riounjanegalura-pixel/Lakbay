@@ -460,7 +460,7 @@ export function creditPreview(b: Booking, c: PackageContent, payments: Payment[]
 }
 
 /**
- * A refund the admin can send with no GCash number: every peso came by test QR, which PayMongo sends back itself.
+ * A test QR refund can be simulated without a GCash number by whoever holds the payment.
  * Live QR refunds are off (see the refund route).
  */
 export function payMongoNeedsNoNumber(payments: Payment[], refunds: Refund[]): boolean {

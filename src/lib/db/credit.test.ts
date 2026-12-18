@@ -314,6 +314,16 @@ describe("review findings", () => {
     Object.assign(s.payments.find((p) => p.bookingId === r.bookingId)!, { method: "qr", intentId: "pi_1", test: true });
     expect(adminRefundWork(s).count).toBe(before + 1);
     expect(recordRefund(s, input, NOW).refunds.find((x) => x.id === refundId)!.status).toBe("recorded");
+    const organizer = { ...input, actorId: "u_org1" };
+    expect(() => recordRefund(s, organizer, NOW)).toThrow(/Lakbay still holds/);
+    const released = structuredClone(s);
+    released.bookings.find((x) => x.id === r.bookingId)!.release = { at: NOW.toISOString(), amount: 2700, cut: 300 };
+    const done = recordRefund(released, organizer, NOW);
+    expect(done.refunds.find((x) => x.id === refundId)?.status).toBe("recorded");
+    expect(done.notifications.some((n) => n.title === "Refund simulated")).toBe(true);
+    expect(() => recordRefund(done, organizer, NOW)).toThrow(/already sent/);
+    released.payments.find((p) => p.bookingId === r.bookingId)!.test = false;
+    expect(() => recordRefund(released, organizer, NOW)).toThrow(/GCash/);
     // Live QR refunds are off, so that one waits for a number.
     s.payments.find((p) => p.bookingId === r.bookingId)!.test = false;
     expect(adminRefundWork(s).count).toBe(before);

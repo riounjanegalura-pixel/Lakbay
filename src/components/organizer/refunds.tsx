@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { bookingTerms, organizerRefunds, refundSender, repo, type RefundRow, type RefundStatus } from "@/lib/db/repo";
+import { PayMongoRefund, refundableQr } from "@/components/admin/paymongo-refund";
+import { bookingTerms, payMongoNeedsNoNumber, organizerRefunds, refundSender, repo, type RefundRow, type RefundStatus } from "@/lib/db/repo";
 import { formatDateTime, formatPeso } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Chip, type Tone } from "@/components/ui/chip";
@@ -85,6 +86,10 @@ function Refunds({ ctx }: { ctx: OrgCtx }) {
               first={myTurn(r)}
               error={error?.id === r.refund.id ? error.text : null}
               onRecord={() => setSending(r)}
+              onSimulate={(reference) => {
+                repo.recordRefund({ refundId: r.refund.id, actorId: ctx.user.id, reference, payMongo: true });
+                flash.show(<>Refund simulated for {lead(r)}. No money moved.</>);
+              }}
             />
           </ul>
         )}
@@ -134,18 +139,21 @@ function RefundCard({
   first,
   error,
   onRecord,
+  onSimulate,
 }: {
   row: RefundRow;
   first: boolean;
   error: string | null;
   onRecord: () => void;
+  onSimulate: (reference: string) => void;
 }) {
   const { refund: rf, view: v } = row;
   const b = v.booking;
   const lead = b.travelerNames[0];
   const id = `rf-${rf.id}`;
   const requested = false;
-  const mine = rf.status === "approved" && refundSender(b) === "organizer" && !!b.refundGcash;
+  const mine = rf.status === "approved" && refundSender(b) === "organizer";
+  const simulate = mine && payMongoNeedsNoNumber(v.payments, v.refunds);
   const byTraveler = rf.origin === "traveler";
   const byLakbay = rf.origin === "admin";
   return (
@@ -186,7 +194,14 @@ function RefundCard({
           </summary>
           <p className="px-3.5 pb-3 text-ink-2">{bookingTerms(v.booking, v.trip.c).refundPolicy}</p>
         </details>
-      ) : mine ? (
+      ) : simulate ? (
+        <div className="mt-4 space-y-3 text-ink-2">
+          <h3 className="font-semibold text-ink">Process refund</h3>
+          <p>{rf.keepsBooking ? "Only the extra goes back. The booking stays." : "Recording cancels the booking if it is still active."}</p>
+          <p>Lakbay keeps the 10% fee.</p>
+          <PayMongoRefund key={rf.id} intentIds={refundableQr(v.payments, v.refunds)} test onDone={onSimulate} />
+        </div>
+      ) : mine && b.refundGcash ? (
         <p className="mt-4 text-ink-2">
           Send <Money amount={rf.amount} className="font-semibold text-ink" /> to {lead} by GCash (
           <span className="font-mono tabular">{b.refundGcash}</span>), then record the reference number here.
@@ -209,7 +224,7 @@ function RefundCard({
       ) : null}
 
       <div className="mt-4 flex gap-2">
-        {mine ? (
+        {mine && b.refundGcash && !simulate ? (
           <Button variant={first ? "primary" : "secondary"} className="flex-1 sm:flex-none" onClick={onRecord} aria-haspopup="dialog">
             <Icon name="refund" size={18} />
             Record refund sent<span className="sr-only"> to {lead}</span>

@@ -1979,7 +1979,7 @@ export function recordRefund(state: DbState, input: { refundId: string; actorId:
   if (actor !== refundSender(b)) throw new RuleError(refundSender(b) === "admin" ? "Lakbay still holds this money, so Lakbay sends it." : "The money was released to the organizer, who sends it.");
   const reference = input.reference.trim();
   if (!reference) throw new RuleError("Enter the reference number of the money you sent.");
-  const byPayMongo = input.payMongo && actor === "admin" && payMongoNeedsNoNumber(s.payments.filter((p) => p.bookingId === b.id), s.refunds.filter((x) => x.bookingId === b.id));
+  const byPayMongo = input.payMongo && (actor === "admin" || reference.startsWith("TEST-REFUND-")) && payMongoNeedsNoNumber(s.payments.filter((p) => p.bookingId === b.id), s.refunds.filter((x) => x.bookingId === b.id));
   if (!b.refundGcash && !input.claimLinks?.length && !byPayMongo && r.amount > 0)
     throw new RuleError("The traveler has not given a GCash number for this refund yet.");
   if (input.accountId !== undefined) {
@@ -1989,7 +1989,9 @@ export function recordRefund(state: DbState, input: { refundId: string; actorId:
   }
   if (input.claimLinks?.length) r.claimLinks = input.claimLinks;
   finishRefund(s, b, r, reference, actor, now);
-  notify(s, b.travelerId, "Refund sent", input.claimLinks?.length ? `${pkg.content.name}: open your booking and claim your refund within 3 days.` : `${pkg.content.name}: your refund was sent. Reference ${reference}.`, `/bookings/${b.id}`, now);
+  if (byPayMongo && reference.startsWith("TEST-REFUND-")) {
+    notify(s, b.travelerId, "Refund simulated", pkg.content.name + ": test refund recorded. No money moved. Reference " + reference, "/bookings/" + b.id, now);
+  } else notify(s, b.travelerId, "Refund sent", input.claimLinks?.length ? `${pkg.content.name}: open your booking and claim your refund within 3 days.` : `${pkg.content.name}: your refund was sent. Reference ${reference}.`, `/bookings/${b.id}`, now);
   refreshPayment(s, b);
   return s;
 }
